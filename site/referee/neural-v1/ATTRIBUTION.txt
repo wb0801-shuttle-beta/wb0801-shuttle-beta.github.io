@@ -1,0 +1,10 @@
+羽林之巅 Beta / Shuttle Dynasty Beta — Asset credits
+
+ART-K1.3 人物、脸型、发型、球衣、球拍及 V01/V02 徽章为项目原创候选美术，由 ChatGPT 辅助制作。V02 徽章基于制作人提供的 Google Gemini 辅助原画进行像素化及衍生绘制。项目制作人批准上述合法素材用于本公开 Beta。
+
+Referee speech was synthesized for Shuttle Dynasty from our English and Chinese scoring phrases using hexgrad/Kokoro-82M v1.0. Fixed voices: af_heart (English) and zf_xiaobei (Chinese). The bank uses the official files at revision f3ff3571791e39611d31c381e3a41a3af07b4987. Phrases were trimmed, faded, normalized and assembled into two 24 kHz PCM clip banks.
+Model and authorship: https://huggingface.co/hexgrad/Kokoro-82M/blob/f3ff3571791e39611d31c381e3a41a3af07b4987/README.md
+Official voice list: https://huggingface.co/hexgrad/Kokoro-82M/blob/f3ff3571791e39611d31c381e3a41a3af07b4987/VOICES.md
+Model license: Apache License 2.0; see Apache-2.0.txt. The model, voice tensors, and source training recordings are not included with the Beta. Generation inputs and file checksums are recorded in provenance.json.
+
+Training-source acknowledgements reproduced from the model card: Koniwa (tnc), https://github.com/koniwa/koniwa (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/); SIWIS, https://datashare.ed.ac.uk/handle/10283/2353 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). These credits identify sources acknowledged by upstream, not individual training utterances or a claim of a universal output license.

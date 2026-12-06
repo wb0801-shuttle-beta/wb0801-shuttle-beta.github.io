@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "lookup": "asset_index by frame key + bottom + pattern ID and version; no runtime nested ZIP needed",
+  "patterns": [
+    {
+      "id": "kit.pattern.01",
+      "name": "经典侧线",
+      "version": 1
+    },
+    {
+      "id": "kit.pattern.02",
+      "name": "撞色肩胸",
+      "version": 1
+    },
+    {
+      "id": "kit.pattern.03",
+      "name": "斜纹竞技",
+      "version": 1
+    },
+    {
+      "id": "kit.pattern.04",
+      "name": "纵向拼色",
+      "version": 1
+    }
+  ]
+}

@@ -1,0 +1,997 @@
+import { ATTRIBUTE_KEYS } from '../../src/core/attributes.js';
+import { applyTemplate, changeDraftRating, createDraft, draftRatingBounds, editDraft, resetDraft } from '../../src/core/creation-draft.js';
+import { createWatch } from '../../src/watch/player.js';
+import { createReferee } from '../../src/watch/referee.js';
+import { createAthleticsAudio } from '../../src/watch/athletics-audio.js';
+import { WRITER_EDITION, newStarterDescriptor } from '../../src/athletics-preview/profile.js';
+import { activeTrial, knownTrials, messageFor, openTrial, restoreTrial, slotName, trialReference } from '../../src/athletics-preview/session.js';
+import { entryActions, projectAction, readMedical, teamAction, weekAction } from '../../src/athletics-preview/play.js';
+import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, rankingView, rosterPeople, rosterView, teamView,
+  trainingView, watchProjection, watchView, worldView } from './views.js';
+import { appearanceOptions, decoratePixel, mountAppearanceCourt, previewFounder, previewFounding, previewLookOptions, setViewerStyle, visualStorage } from './pixel-ui.js';
+import { managedIds, recoveryPlan, trainingRows } from '../../src/athletics-preview/career-view.js';
+import { inspectInjuryTraining } from '../../src/training/injury.js';
+import { TRAINING_INTENSITIES } from '../../src/training/conditioning.js';
+import { clubView,openingView } from './club-ui.js';
+import { recruitmentView } from './recruitment-ui.js';
+import { eventEntryPicker,guidedOperations,operationsHelp,rosterControls,rosterSeatCommand,rosterSeatView } from './operations-ui.js';
+import { canOpenLegacyRecruitment } from '../../src/athletics-preview/recruitment.js';
+import { isWorldTrial, nextWorldCommand } from '../../src/world/career.js';
+import { FOUNDER_LOOK_OPTIONS,founderLookFromSeed } from '../../src/watch/pixel-identity.js';
+import { createPairId,isPairCategory } from '../../src/core/identity.js';
+import { readClubRoster } from '../../src/core/roster.js';
+
+if (location.origin === "https://wb0801.github.io") throw new Error('Beta requires its own origin');
+const main = document.querySelector('#main');
+const nav = document.querySelector('#nav');
+const notice = document.querySelector('#notice');
+const menu = document.querySelector('#career-menu');
+const file = document.querySelector('#backup-file');
+const audio = createAthleticsAudio(visualStorage);
+const voice = createReferee(globalThis,{ context:audio.context, destination:audio.voiceBus });
+const controller = navigator.serviceWorker;
+let trial, tab = 'home', selection, rating = 'WS', speed = 1;
+let busy = false, updated = false, stopAfterSave = false, message = '', automatic = false;
+let player, court, animation, lastStamp, playingClip = false;
+let selectedAthlete, profileFrom = 'roster', rosterFilter = {}, scheduleFilter = {}, worldFilter = {};
+let draftWeek, readNotices = new Set();
+let recruitFilter={}, selectedCandidate, recruitScroll=0, revealTimer;
+const visualSeed=()=>crypto.randomUUID().replaceAll('-','');
+const initialCreation=()=>{
+  const appearanceSeed=visualSeed();
+  return applyTemplate(createDraft({profile:{name:'',sex:'female',association:'MYS',
+    hand:'right',adultHeight:173,appearanceSeed,founderLook:founderLookFromSeed('female',appearanceSeed)}}),'balanced');
+};
+let creation=isSecureContext ? initialCreation() : null, creationStep='profile', foundingDraft;
+let lookTrait='hair', lookOpen=false, rosterSeat, entryProject, rosterScroll=0;
+let practiceTemplate;
+const recruitmentGate=(program,week)=>program?.clubId && ['recruitment-next','candidate-review'].includes(program.phase) &&
+  (program.recruitment?.version || canOpenLegacyRecruitment(program,week));
+const trainingDrafts = new Map(), resultModes = new Map();
+const sound = () => ({ settings:audio.settings(),ready:audio.ready() });
+let selectedVoice, enabledOnce = false;
+
+async function enableAudio(force = false) {
+  const ready = await audio.enable();
+  if (!ready) {
+    if (force) status('此浏览器暂未开启声音。可在观赛设置再次启用。');
+    return;
+  }
+  const profile = audio.settings().voice;
+  if (force || selectedVoice !== profile) {
+    selectedVoice = profile;
+    await voice.prepare(profile);
+  }
+  for (const control of main.querySelectorAll('[data-action="audio-enable"]')) {
+    control.disabled = true;
+    control.textContent = '声音已启用';
+  }
+  for (const control of main.querySelectorAll('[data-action="audio-disable"]')) control.disabled = false;
+  if (force) status(profile === 'off' ? '声音已启用，裁判播报关闭。' : voice.status().status);
+}
+
+function prepareViews() {
+  selectedAthlete = undefined;
+  rosterFilter = {};
+  rosterSeat=entryProject=undefined;
+  rosterScroll=0;
+  scheduleFilter = {};
+  worldFilter = {};
+  recruitFilter={};
+  selectedCandidate=undefined;
+  recruitScroll=0;
+  foundingDraft=undefined;
+  resultModes.clear();
+  draftWeek = undefined;
+  trainingDrafts.clear();
+  try { readNotices = new Set(JSON.parse(visualStorage.getItem('read-notices:'+trial.state.careerId) ?? '[]')); }
+  catch { readNotices = new Set(); }
+}
+
+function status(text = '') {
+  message = text;
+  notice.textContent = text;
+  notice.hidden = !text;
+}
+const ctx = () => trial.profile.source.context;
+const options = extra => ({ managedAthleteIds: managedIds(trial), ...extra });
+const choosePlay = (id, team, extra) => team ? teamAction(trial.state,id,ctx(),options(extra)) : projectAction(trial.state,id,options(extra));
+const acknowledgement = (error, selection) => {
+  const review = error.details;
+  if (error.code !== 'confirmation-required' || !Array.isArray(review)) return null;
+  const projection = watchProjection(trial, selection);
+  const players = projection.members.flat();
+  return players.filter((_,index) => review[index]?.match?.status === 'confirmation-required');
+};
+
+function clearPlayback(keepVoice = false) {
+  cancelAnimationFrame(animation);
+  lastStamp = undefined;
+  player = null;
+  court?.dispose();
+  court = null;
+  if (!keepVoice) voice.stop();
+  audio.clipEnded();
+  playingClip = false;
+  delete main.dataset.playback;
+}
+
+function drawWatch() {
+  if (!player || !court) return;
+  const { frame, score } = player.view();
+  court.draw(frame);
+  if (playingClip) audio.observeFrame(frame);
+  document.querySelector('#watch-score').textContent = score.points.join(' : ');
+  document.querySelector('#watch-games').textContent = score.games.length
+    ? '已结束局分 · ' + score.games.map(game => game.join(' : ')).join(' / ') : tab==='practice' ? '两球教学挑战 · 独立练习' : '三局两胜 · 15 分制';
+}
+
+function refreshAllocation() {
+  const {ratings,unallocated}=creation.allocation;
+  main.querySelector('#budget').value='剩余 '+unallocated+' 点';
+  main.querySelector('[data-action="creation-fill"]').disabled=!unallocated;
+  main.querySelector('[data-action="creation-modes"]').disabled=unallocated!==0;
+  for (const row of main.querySelectorAll('[data-rating-row]')) {
+    const key=row.dataset.ratingRow;
+    const {min,max}=draftRatingBounds(creation,key);
+    row.querySelector('[data-rating-value]').value=String(ratings[key]);
+    for (const action of row.querySelectorAll('button')) {
+      action.disabled=Number(action.dataset.delta)<0 ? ratings[key]===min : ratings[key]===max;
+    }
+  }
+}
+
+function readCreationProfile(form) {
+  const data=Object.fromEntries(new FormData(form));
+  creation=editDraft(creation,{profile:{...creation.profile,...data}});
+}
+
+function refreshLooks(focus) {
+  const controls=main.querySelector('[data-look-controls]');
+  controls.innerHTML=founderLooks(creation.profile.founderLook,lookTrait);
+  previewFounder(main.querySelector('[data-creation-portrait]'),creation.profile);
+  previewLookOptions(controls,creation.profile);
+  if (focus) controls.querySelector(focus)?.focus({preventScroll:true});
+}
+
+function showPicker(markup) {
+  if (!markup) return;
+  let dialog=main.querySelector('#player-picker');
+  if (dialog?.open) {
+    const template=document.createElement('template');
+    template.innerHTML=markup;
+    dialog.replaceChildren(...template.content.querySelector('dialog').childNodes);
+    dialog.querySelector('h2').tabIndex=-1;
+    dialog.querySelector('h2').focus();
+  } else {
+    main.insertAdjacentHTML('beforeend',markup);
+    dialog=main.querySelector('#player-picker');
+    dialog.addEventListener('close',()=>{
+      if (!dialog.isConnected) return;
+      dialog.remove();
+      rosterSeat=entryProject=undefined;
+    });
+    dialog.showModal();
+  }
+  decoratePixel(dialog,trial);
+}
+
+function updateRosterPeople(form) {
+  rosterFilter=Object.fromEntries(new FormData(form));
+  const list=main.querySelector('#roster-people');
+  list.innerHTML=rosterPeople(trial,rosterFilter);
+  decoratePixel(list,trial);
+}
+
+function render(keepVoice = false) {
+  clearPlayback(keepVoice);
+  clearTimeout(revealTimer);
+  const saved = activeTrial(visualStorage);
+  nav.hidden = !trial;
+  menu.hidden = !trial;
+  const program=trial?.state.program;
+  const gated=recruitmentGate(program,trial?.state.clock.absoluteWeek);
+  const batch=program?.recruitment?.batch;
+  if (tab==='home' && (gated || batch)) tab='recruitment';
+  nav.innerHTML = trial ? navView(tab,Boolean(program && (!program.clubId || gated || batch))) : '';
+  if (!trial && tab !== 'files') {
+    audio.setScene('menu');
+    main.innerHTML=creationView(Boolean(saved),creation,creationStep);
+    if (creationStep==='ratings') refreshAllocation();
+    else {
+      const looks=main.querySelector('.founder-looks');
+      looks.open=lookOpen;
+      looks.addEventListener('toggle',()=>{if(looks.isConnected) lookOpen=looks.open;});
+      refreshLooks();
+    }
+    return;
+  }
+  audio.setScene(tab === 'watch' ? null : 'manage');
+  if (tab === 'recruitment') {
+    main.innerHTML=recruitmentView(trial,recruitFilter,selectedCandidate);
+    const reveal=main.querySelector('[data-reveal]');
+    if (reveal && !trial.pending().length && !trial.blocked && !updated) {
+      const delay=matchMedia('(prefers-reduced-motion: reduce)').matches ? 90 : 820+Number(reveal.dataset.revealCount)*125;
+      revealTimer=setTimeout(()=>void operate(()=>finishReveal(reveal.dataset.reveal)),delay);
+    }
+  }
+  else if (tab === 'club') main.innerHTML=clubView(trial);
+  else if (tab === 'files') main.innerHTML = fileView(trial,Boolean(saved),knownTrials(visualStorage).filter(row => row.slot !== trial?.slot),sound());
+  else if (tab === 'events') main.innerHTML = eventsView(trial,scheduleFilter,resultModes);
+  else if (tab === 'roster') main.innerHTML = rosterControls(trial)+rosterView(trial,rosterFilter);
+  else if (tab === 'athlete') main.innerHTML = athleteView(trial,selectedAthlete,profileFrom);
+  else if (tab === 'world') main.innerHTML = worldView(trial,worldFilter);
+  else if (tab === 'training') {
+    if (draftWeek !== trial.state.clock.absoluteWeek) {
+      draftWeek = trial.state.clock.absoluteWeek;
+      trainingDrafts.clear();
+    }
+    main.innerHTML = trainingView(trial,trainingDrafts);
+    refreshWarnings();
+  }
+  else if (tab === 'ranking') main.innerHTML = rankingView(trial,rating);
+  else if (tab === 'team') main.innerHTML = chooseTeamView();
+  else if (tab === 'watch') {
+    const projection = watchProjection(trial,selection);
+    if (projection.terminal) { tab = 'events'; render(keepVoice); return; }
+    if (!projection.initial) audio.setScene('pre');
+    main.innerHTML = watchView(trial,selection,projection,sound());
+    if (projection.initial) mountClip(projection.initial);
+    document.querySelector('#watch-speed').value = String(speed);
+  } else if (trial.state.program && !trial.state.program.clubId) main.innerHTML=openingView(trial);
+  else {
+    const inManagementTeaching=program?.operations && program.phase==='training-next';
+    main.innerHTML = (program?.operations ? guidedOperations(trial) : '')+(inManagementTeaching ? '' : homeView(trial,readNotices));
+    if (program?.clubId) {
+      const expiry=program.recruitment?.candidates?.filter(card=>card.expiresAtWeek===trial.state.clock.absoluteWeek+1).length;
+      const shortcutTarget=main.querySelector('.hero') ?? main;
+      shortcutTarget.insertAdjacentHTML(shortcutTarget===main ? 'afterbegin' : 'afterend','<section class="card stack">'+
+        (!program.operations && program.phase==='training-next' ? '<p>候选教学已完成。可在俱乐部账簿启用多人经营。</p>' : '')+
+        (expiry ? '<p>有 '+expiry+' 位候选会在进入下一周时到期。</p>' : '')+
+        '<div class="buttons"><button type="button" class="soft" data-action="nav" data-tab="club">俱乐部账簿</button>'+
+        '<button type="button" class="soft" data-action="nav" data-tab="recruitment">球员招募</button></div></section>');
+      if (program.operations?.tutorial?.completed || program.mode==='direct-club' && program.operations) main.insertAdjacentHTML('beforeend',operationsHelp);
+    }
+  }
+  decoratePixel(main,trial);
+  const foundation=main.querySelector('#m7-found');
+  if (foundation) {
+    if (foundingDraft) {
+      for (const [name,value] of Object.entries(foundingDraft)) foundation.elements[name].value=value;
+    }
+    previewFounding(foundation,trial);
+    for (const type of ['input','change','click']) foundation.addEventListener(type,()=>{
+      foundingDraft=Object.fromEntries(new FormData(foundation));
+    });
+  }
+  if (updated && trial) status(messageFor({ status:'writer-updated' }));
+  else if (trial?.blocked) status(messageFor({ status:trial.blocked }));
+  else if (trial?.pending().length && !message) status(messageFor({ status:'pending' }));
+}
+
+function navigate(next) {
+  automatic = false;
+  rosterSeat=entryProject=undefined;
+  tab = next;
+  if (next!=='recruitment') selectedCandidate=undefined;
+  status();
+  render();
+  window.scrollTo({ top: 0 });
+  main.focus({ preventScroll:true });
+}
+
+async function load(saved) {
+  if (!saved) return;
+  const opened = await openTrial(saved.descriptor,{ ...appearanceOptions,slot:saved.slot });
+  trial?.close();
+  trial = opened;
+  prepareViews();
+  navigate('home');
+}
+
+async function operate(run) {
+  if (busy || updated) return;
+  busy = true;
+  if (trial) status('正在确认操作…');
+  stopAfterSave = false;
+  main.setAttribute('aria-busy','true');
+  try { await run(); if (message === '正在确认操作…') status(); }
+  catch (error) {
+    const note=messageFor(error);
+    const dialog=main.querySelector('dialog[open]');
+    if (dialog) {
+      let inline=dialog.querySelector('[data-operation-error]');
+      if (!inline) {
+        inline=document.createElement('p');
+        inline.dataset.operationError='';
+        inline.setAttribute('role','alert');
+        dialog.querySelector('h2').after(inline);
+      }
+      inline.textContent=note;
+    } else status(note);
+  }
+  finally { busy = false; main.removeAttribute('aria-busy'); }
+}
+
+async function commit(command, capture = false) {
+  const result = await trial.commit(command,{ capture });
+  if (!['committed','already-confirmed'].includes(result.status)) {
+    if (['stale-parent','writer-updated','retired-effect-needs-review','retired-intent','logical-conflict'].includes(result.status)) render();
+    throw Object.assign(new Error(messageFor(result)), { code:result.code ?? result.status, details:result.details });
+  }
+  return result;
+}
+
+async function register(id,entrantId) {
+  if (weekAction(trial.state).action?.kind === 'publish') await commit(weekAction(trial.state));
+  if (isWorldTrial(trial)) {
+    await commit({ type:'world-field',projectId:id,includePlayer:true,...(entrantId ? {entrantId} : {}) });
+    render();
+    status('报名和资格已确认。现在可以发布签表。');
+    return;
+  }
+  const apps = trial.profile.applications[id];
+  for (let counter=0; counter<12 && !stopAfterSave; counter++) {
+    const [command] = entryActions(trial.state,apps);
+    if (!command) break;
+    try { await commit(command); }
+    catch (error) {
+      render();
+      throw error;
+    }
+  }
+  render();
+  status(stopAfterSave ? '报名流程在最近一次确认后暂停。' : '报名和资格已确认。现在可以发布签表。');
+}
+
+async function advanceWorldWeek() {
+  const week=trial.state.clock.absoluteWeek;
+  for (let i=0; i<120 && trial.state.clock.absoluteWeek===week && !stopAfterSave && !updated; i++) {
+    const command=nextWorldCommand(trial.state,ctx());
+    try { await commit(command); }
+    catch (error) { render(); throw error; }
+    status(`已确认本周 ${i+1} 步 · 窗口关闭后可继续。`);
+    await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  const changed=trial.state.clock.absoluteWeek!==week;
+  if (changed) { scheduleFilter={}; tab='home'; }
+  render();
+  if (changed) window.scrollTo({ top:0 });
+  status(changed ? '本周训练、比赛及积分已确认。' : '保留最近确认进度，可以继续处理本周。');
+}
+
+async function simulate(id, team, single) {
+  automatic = false;
+  clearPlayback();
+  if (single) selection = null;
+  let saved = 0;
+  let last;
+  status('比赛进行中 · 每段结束后自动保存。');
+  for (let counter=0; counter<128 && !stopAfterSave; counter++) {
+    last = choosePlay(id,team);
+    if (!last || single && last.type !== 'match' && last.action?.kind !== 'child') break;
+    const action = team ? last.action.action : last.action;
+    const slot = team ? last.action.tieKey + '/' + last.action.index : last.slotKey;
+    const original = selection?.simSlot;
+    if (single && original && slot !== original) break;
+    if (single) selection = { id, team, slotKey:last.slotKey, child:last.action?.index, simSlot:slot };
+    try { await commit(last); }
+    catch (error) {
+      if (error.code === 'confirmation-required') {
+        selection = { id,team,slotKey:last.slotKey,child:last.action?.index };
+        tab = 'watch';
+        render();
+        offerInjuryConfirmation(error);
+        return;
+      }
+      render();
+      throw error;
+    }
+    saved++;
+    status(`比赛进行中 · 已保存 ${saved} 段。可离开页面，之后从已确认位置继续。`);
+    if (single && action?.kind !== 'start' && watchProjection(trial,selection).terminal) break;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (counter === 127) { status('本次已保存进度，可继续模拟。'); return; }
+  }
+  selection = null;
+  tab = 'events';
+  scheduleFilter = {};
+  resultModes.set(id,'mine');
+  render();
+  status(stopAfterSave ? '已停在最近一次确认的比赛进度。' :
+    single ? '本场已结束。可查看实际比分。' : '本项目比赛已结束。请查看并确认赛果。');
+}
+
+function mountClip(initial, clip = null) {
+  const canvas = document.querySelector('#court');
+  if (!canvas) return;
+  clearPlayback(true);
+  audio.setScene(null);
+  court = mountAppearanceCourt(canvas,trial,watchProjection(trial,selection),selection.team);
+  let server = initial.score.server;
+  const athletes = trial.state.development.career.entities.athletes;
+  player = createWatch(initial,{ replay:clip, labels:initial.players.map(row => athletes.find(athlete => athlete.id === row.id)?.name),
+    onEvents(events) {
+      voice.consume(events,server,speed);
+      audio.observeEvents(events);
+      server = events.findLast(event => event.kind === 'point')?.winner ?? server;
+    } });
+  player.setSpeed(speed);
+  drawWatch();
+  if (clip) {
+    playingClip = true;
+    main.dataset.playback = 'playing';
+    const next = document.querySelector('#watch-next');
+    next.disabled = true;
+    next.textContent = '本段播放中';
+    for (const control of main.querySelectorAll('#tactics select,#tactics button')) control.disabled = true;
+    player.play();
+    animation = requestAnimationFrame(playFrame);
+  }
+}
+
+function playFrame(stamp) {
+  if (!player || !['watch','practice'].includes(tab) || document.hidden) return;
+  const dt = lastStamp === undefined ? 0 : Math.min(80,stamp - lastStamp);
+  lastStamp = stamp;
+  player.advance(dt);
+  drawWatch();
+  if (player.view().playing) animation = requestAnimationFrame(playFrame);
+  else {
+    playingClip = false;
+    if (tab==='practice') {
+      if (trial.state.program.phase==='challenge') void operate(()=>practiceNext(practiceTemplate,true));
+      else concludePractice();
+      return;
+    }
+    render(true);
+    if (tab === 'events') status('比赛已结束，赛果已保存。');
+    else if (automatic) {
+      const { initial } = watchProjection(trial,selection);
+      const review = readMedical(trial.state,initial);
+      if (review ? review.injuries.length === 0 : !initial.interval) void operate(() => watchNext());
+    }
+  }
+}
+
+async function practiceNext(template,watch) {
+  try {
+    if (!watch) {
+      while (trial.state.program.phase==='challenge') await commit({type:'m7-practice',template});
+      concludePractice();
+      return;
+    }
+    const {clip}=await commit({type:'m7-practice',template},true);
+    if (!clip) { navigate('home'); return; }
+    practiceTemplate=template;
+    const founder=trial.state.development.career.entities.athletes.find(row=>row.id===trial.state.development.career.opening.athleteId);
+    const friend=trial.state.program.friend;
+    if (tab!=='practice') {
+      tab='practice';
+      main.innerHTML='<section class="card stack"><h1>好友挑战</h1><div class="scoreboard"><span id="practice-left"></span>'+
+        '<b id="watch-score"></b><span id="practice-right"></span></div>'+
+        '<p class="muted" id="watch-games"></p><canvas class="court" id="court" aria-label="教学球场"></canvas>'+
+        '<p>短发球落在前发球区。注意对手从后场回到网前的距离。</p>'+
+        '<div class="buttons"><button type="button" class="soft" data-action="watch-pause">暂停／继续</button>'+
+        '<button type="button" class="soft" data-action="practice-skip">跳过播放</button></div></section>';
+      main.querySelector('#practice-left').textContent=founder.name;
+      main.querySelector('#practice-right').textContent=friend.name;
+    }
+    clearPlayback();
+    audio.setScene(null);
+    court=mountAppearanceCourt(main.querySelector('#court'),trial,{members:[[founder.id],[friend.id]]},false);
+    player=createWatch(clip.initial,{replay:clip,labels:[founder.name,friend.name],onEvents:events=>audio.observeEvents(events)});
+    playingClip=true;
+    player.play();
+    drawWatch();
+    animation=requestAnimationFrame(playFrame);
+  } catch (error) {
+    navigate('home');
+    throw error;
+  }
+}
+
+function concludePractice() {
+  const score=trial.state.program.rallies.at(-1)?.points;
+  navigate('home');
+  if (score) status('挑战结束 · '+score.join(' : '));
+}
+
+function offerInjuryConfirmation(error) {
+  const acknowledge = acknowledgement(error,selection);
+  if (!acknowledge?.length) { status(messageFor(error)); return; }
+  const trigger = document.querySelector('#watch-next');
+  trigger.textContent = '已了解伤病风险，确认参赛';
+  selection.acknowledged = acknowledge;
+  status(messageFor(error));
+}
+
+async function watchNext(extra = {}) {
+  const { id,team,slotKey,acknowledged } = selection;
+  const next = choosePlay(id,team,{ slotKey,acknowledged,...extra });
+  if (!next) { navigate('events'); return; }
+  if (playingClip) return;
+  const action = team ? next.action.action : next.action;
+  try {
+    const result = await commit(next, action?.kind === 'advance');
+    status('进度已保存。');
+    if (result.clip?.batches?.length) mountClip(result.clip.initial,result.clip);
+    else {
+      render();
+      if (automatic && action?.kind === 'start' && tab === 'watch') {
+        await watchNext();
+      }
+    }
+  } catch (error) {
+    if (error.code === 'confirmation-required') { offerInjuryConfirmation(error); return; }
+    throw error;
+  }
+}
+
+function selectWatch(id, team) {
+  const next = choosePlay(id,team);
+  selection = { id,team,slotKey:next?.slotKey,child:team ? next?.action?.index : undefined };
+  voice.reset();
+  audio.resetMatch();
+  navigate('watch');
+}
+
+async function setupTeam(id, whole = false) {
+  do {
+    const next = choosePlay(id,true);
+    if (!next || next.action.kind === 'child') break;
+    await commit(next);
+    if (!whole || next.action.kind === 'confirm-tie') break;
+  } while (!stopAfterSave);
+  render();
+}
+
+async function download() {
+  const text = await trial.download();
+  const url = URL.createObjectURL(new Blob([text],{ type:'application/octet-stream' }));
+  const link = Object.assign(document.createElement('a'),{ href:url, download:'shuttle-athletics.sdc' });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),2000);
+  status('完整备份已生成。请将文件保存到独立位置。');
+}
+
+const shortcuts = {
+  nav: data => {
+    stopAfterSave=true;
+    const back=tab==='athlete' && data.tab==='roster';
+    navigate(data.tab);
+    if (back) {
+      window.scrollTo({top:rosterScroll});
+      main.querySelector('[data-action="athlete"][data-id="'+CSS.escape(selectedAthlete)+'"]')?.focus({preventScroll:true});
+    }
+  },
+  rank: data => { rating = data.category; render(); },
+  'train-focus': data => { navigate('training'); main.querySelector('[data-plan="'+CSS.escape(data.id)+'"]')?.scrollIntoView({block:'start'}); },
+  athlete: data => {
+    if (tab==='roster') rosterScroll=window.scrollY;
+    selectedAthlete=data.id; profileFrom=['world','ranking'].includes(data.from)?data.from:'roster'; navigate('athlete');
+  },
+  'roster-seat': data => {
+    const {state}=trial;
+    const index=Number(data.index);
+    const group=readClubRoster(state.development.career,state.program.clubId).categories.find(row=>row.category===data.category);
+    rosterSeat={category:data.category,index,memberId:group.slots[index]?.id,editing:false,first:null};
+    showPicker(rosterSeatView(trial,rosterSeat));
+  },
+  'roster-edit': () => {
+    rosterSeat={...rosterSeat,editing:true,first:null};
+    showPicker(rosterSeatView(trial,rosterSeat));
+  },
+  'entry-picker': data => {
+    entryProject=data.id;
+    showPicker(eventEntryPicker(trial,entryProject));
+  },
+  'read-notice': data => {
+    readNotices.add(data.id);
+    try { visualStorage.setItem('read-notices:'+trial.state.careerId, JSON.stringify([...readNotices].slice(-128))); }
+    catch { /* Reading preferences do not change the authoritative save. */ }
+    render();
+    const summary = [...main.querySelectorAll('summary')].find(row => row.textContent.startsWith('待办与通知'));
+    if (summary) summary.parentElement.open = true;
+  },
+  'suggest-training': () => fillTraining(row => row.recommended),
+  'rest-training': () => fillTraining(() => recoveryPlan),
+  'previous-training': () => fillTraining(row => row.previousAllowed ? row.previous : null),
+  'result-mode': data => { resultModes.set(data.id,data.mode); render(); },
+  'audio-enable': () => { enabledOnce = true; void enableAudio(true); },
+  'audio-disable': () => {
+    audio.disable();
+    voice.stop();
+    for (const control of main.querySelectorAll('[data-action="audio-enable"]')) {
+      control.disabled = false;
+      control.textContent = '启用声音';
+    }
+    for (const control of main.querySelectorAll('[data-action="audio-disable"]')) control.disabled = true;
+    status('声音已静音。');
+  },
+  import: () => file.click(),
+  new: () => {
+    trial?.close(); trial=null;
+    creation=initialCreation(); creationStep='profile'; lookOpen=false; lookTrait='hair';
+    navigate('home');
+  },
+  'creation-profile': () => { creationStep='profile'; navigate('home'); },
+  'creation-portrait': () => {
+    readCreationProfile(main.querySelector('#creation-profile'));
+    creation=editDraft(creation,{profile:{...creation.profile,founderLook:founderLookFromSeed(creation.profile.sex,visualSeed())}});
+    refreshLooks();
+  },
+  'look-tab': data => {
+    lookTrait=data.trait;
+    refreshLooks('[data-action="look-tab"][data-trait="'+lookTrait+'"]');
+  },
+  'look-option': data => {
+    if (!FOUNDER_LOOK_OPTIONS[data.trait]?.includes(data.value)) return;
+    creation=editDraft(creation,{profile:{...creation.profile,
+      founderLook:{...creation.profile.founderLook,[data.trait]:data.value}}});
+    refreshLooks('[data-look-option][data-value="'+data.value+'"]');
+  },
+  'creation-adjust': data => {
+    creation=changeDraftRating(creation,data.key,Number(data.delta));
+    refreshAllocation();
+  },
+  'creation-reset': () => {
+    creation=creation.templateId ? applyTemplate(creation,creation.templateId) : resetDraft(creation);
+    refreshAllocation();
+  },
+  'creation-fill': () => {
+    while (creation.allocation.unallocated) {
+      for (const key of ATTRIBUTE_KEYS) creation=changeDraftRating(creation,key,1);
+    }
+    refreshAllocation();
+  },
+  'creation-modes': () => {
+    if (!creation.allocation.unallocated) main.querySelector('#creation-modes').showModal();
+  },
+  watch: data => selectWatch(data.id, data.team === 'true'),
+  team: data => { selection = { id:data.id,team:true }; navigate('team'); },
+  'watch-pause': () => {
+    automatic = false;
+    stopAfterSave = true;
+    if (!playingClip) { status('已暂停，保留最近一次保存。'); return; }
+    const wasPlaying = player.view().playing;
+    cancelAnimationFrame(animation);
+    lastStamp = undefined;
+    if (wasPlaying) {
+      player.pause();
+      voice.stop();
+      audio.clipEnded();
+      status('画面已暂停。');
+    } else {
+      player.play();
+      animation = requestAnimationFrame(playFrame);
+    }
+  },
+};
+async function recruit(command,message) {
+  await commit(command);
+  render();
+  if (message) status(message);
+}
+
+async function finishReveal(batchId) {
+  if (trial.state.program.recruitment.batch?.id!==batchId) return;
+  await commit({type:'r-reveal-batch',batchId});
+  recruitFilter={};
+  recruitScroll=0;
+  navigate('recruitment');
+  main.querySelector('#r-candidates-title')?.focus();
+}
+
+function returnToCandidates() {
+  const candidate=selectedCandidate;
+  selectedCandidate=undefined;
+  render();
+  window.scrollTo({top:recruitScroll});
+  const target=candidate && main.querySelector('[data-action="r-select"][data-id="'+CSS.escape(candidate)+'"]');
+  (target || main.querySelector('#r-candidates-title'))?.focus({preventScroll:true});
+}
+
+async function changeSeat(id) {
+  const seat=rosterSeat;
+  const command=rosterSeatCommand(trial,seat,id);
+  if (!command) { showPicker(rosterSeatView(trial,seat)); return; }
+  await commit(command);
+  rosterSeat=undefined;
+  render();
+  const newMember=command.athleteIds ? createPairId(trial.state.careerId,seat.category,...command.athleteIds) : id;
+  const row='[data-action="roster-seat"][data-category="'+seat.category+'"]';
+  const target=newMember && main.querySelector(row+'[data-member="'+CSS.escape(newMember)+'"]');
+  (target || main.querySelector(row+'[data-index="'+seat.index+'"]'))?.focus({preventScroll:true});
+  status('阵容已保存。');
+}
+
+const workloads = {
+  'practice-skip': ()=>{ clearPlayback(); return practiceNext(practiceTemplate,false); },
+  'creation-start': async ({mode}) => {
+    if (trial || creationStep!=='ratings' || creation.allocation.unallocated ||
+      !main.querySelector('#creation-modes')?.open) return;
+    const {appearanceSeed,founderLook,...profile}=creation.profile;
+    const made=newStarterDescriptor({...profile,adultHeight:Number(profile.adultHeight),
+      ratings:creation.allocation.ratings,template:creation.templateId??'balanced',mode,operations:true});
+    made.tokens.presentationSeed=appearanceSeed;
+    made.founderLook=founderLook;
+    const opened=await openTrial(made,{...appearanceOptions,create:true,slot:slotName()});
+    trial=opened;
+    prepareViews();
+    rating=profile.sex==='female' ? 'WS' : 'MS';
+    navigate('home');
+  },
+  'club-enable': () => recruit({type:'club-enable'},'经营功能已确认。'),
+  'club-sponsor': () => recruit({type:'club-sponsor'},'主要赞助已确认，周结算时入账。'),
+  'club-read-roster': async () => { await commit({type:'club-review-roster'}); navigate('training'); },
+  'club-read-accounts': async () => { await commit({type:'club-review-accounts'}); navigate('home'); },
+  'club-tutorial-events': async () => { await commit({type:'club-tutorial-events'});navigate('events'); },
+  'club-tutorial-finish': async () => { await commit({type:'club-tutorial-finish'});navigate('home');status('已完成序章，可以自由行动。'); },
+  'roster-choice': ({id}) => {
+    if (isPairCategory(rosterSeat.category) && !rosterSeat.first) {
+      rosterSeat={...rosterSeat,first:id};
+      showPicker(rosterSeatView(trial,rosterSeat));
+      return;
+    }
+    return changeSeat(id);
+  },
+  'roster-remove': () => changeSeat(),
+  'entry-choice': async ({id}) => { await register(entryProject,id); entryProject=undefined; },
+  'club-withdraw': data => recruit({type:'club-withdraw',projectId:data.id,participantId:data.participant},'已退出，未出行的预留已释放。'),
+  'r-activate': () => recruit({type:'r-activate'},'招募已启用，沿用原有券余额。'),
+  'r-special': () => recruit({type:'r-draw',pool:'random',count:10,special:true}),
+  'r-discard-one': data => {
+    if (confirm('摒弃这位候选？此操作无法撤回。')) return recruit({type:'r-discard',ids:[data.id]},'候选已摒弃。');
+  },
+  'r-reveal-batch': data => finishReveal(data.id),
+  'r-finish-intro': async () => { await commit({type:'r-finish-intro'}); navigate('home'); },
+  'r-select': data => {
+    if (!data.id) { returnToCandidates(); return; }
+    recruitScroll=window.scrollY;
+    selectedCandidate=data.id;
+    navigate('recruitment');
+  },
+  'r-bulk': () => {
+    recruitFilter={...recruitFilter,bulk:!recruitFilter.bulk};
+    render();
+    main.querySelector('[data-action="r-bulk"]')?.focus({preventScroll:true});
+  },
+  'r-page': data => { recruitFilter={...recruitFilter,page:Number(data.page)}; navigate('recruitment'); },
+  resume: () => load(activeTrial(visualStorage)), reload: async () => { await trial.reload(); render(); status('已重读最近确认的进度。'); },
+  'open-slot': data => load(trialReference(data.slot,visualStorage)),
+  export: download, retry: async () => { const result = await trial.retry(); render(); status(['committed','already-confirmed'].includes(result.status)
+    ? '已按原请求核对并确认。' : result.status === 'no-action' ? '没有待核对请求。' : messageFor(result)); },
+  week: async () => { const command = weekAction(trial.state); await commit(command); render(); status(command.type === 'advance-week'
+    ? '本周训练和恢复已结算。' : '赛事记录及榜单状态已保存。'); },
+  'world-week': advanceWorldWeek,
+  register: data => register(data.id),
+  project: async data => { await commit(choosePlay(data.id,false)); render(); },
+  'field-review': async data => { await commit(choosePlay(data.id,false,{ resolve:true })); render(); },
+  'simulate-match': data => simulate(data.id,data.team === 'true' || tab === 'watch' && selection.team,true),
+  'simulate-project': data => simulate(data.id,data.team === 'true',false),
+  'team-next': () => setupTeam(selection.id,true),
+  'watch-next': () => { automatic = true; return watchNext(); },
+  'medical-retire': data => watchNext({ retire:Number(data.side) }),
+};
+
+function chooseTeamView() { return teamView(trial,selection.id,choosePlay(selection.id,true)); }
+
+function draftOf(element) {
+  return Object.fromEntries(['direction','focus','intensity'].map(key => [key,element.querySelector(`[name="${key}"]`).value]));
+}
+
+function fillTraining(planFor) {
+  const cards = new Map([...main.querySelectorAll('[data-plan]')].map(row => [row.dataset.plan,row]));
+  for (const row of trainingRows(trial)) {
+    const card = cards.get(row.athlete.id), plan = planFor(row);
+    if (!card || !plan) continue;
+    const focus = card.querySelector('[name="focus"]');
+    card.querySelector('[name="direction"]').value = plan.direction;
+    focus.innerHTML = focusOptions(plan.direction,plan.focus);
+    card.querySelector('[name="intensity"]').value = plan.intensity;
+    trainingDrafts.set(row.athlete.id,plan);
+  }
+  refreshWarnings();
+}
+
+function refreshWarnings() {
+  const cards = main.querySelectorAll('[data-plan]');
+  if (!cards.length) return;
+  const health = new Map(trial.state.development.development.athletes.map(row => [row.athleteId,row.health]));
+  let blocked = false;
+  for (const card of cards) {
+    const restriction = inspectInjuryTraining(health.get(card.dataset.plan),draftOf(card));
+    const invalid = restriction.status !== 'allowed';
+    card.querySelector('[data-plan-warning]').textContent = invalid ? '伤病限制 · 当前最高强度为'+TRAINING_INTENSITIES[restriction.maxIntensity].label : '';
+    blocked ||= invalid;
+  }
+  main.querySelector('#training-form [type="submit"]').disabled = blocked;
+}
+
+document.addEventListener('click', event => {
+  const action = event.target.closest('button[data-action]')?.dataset;
+  if (!action) return;
+  if (shortcuts[action.action]) {
+    if (busy && !['watch-pause'].includes(action.action)) { status('正在保存，稍后可以切换页面。'); return; }
+    shortcuts[action.action](action);
+  } else if (workloads[action.action]) void operate(() => workloads[action.action](action));
+});
+document.addEventListener('pointerup',event => {
+  if (enabledOnce || !event.isTrusted || !audio.settings().enabled || event.target.closest('[data-action^="audio-"]')) return;
+  enabledOnce = true;
+  void enableAudio();
+});
+document.addEventListener('keydown',event => {
+  if (!enabledOnce && event.isTrusted && ['Enter',' '].includes(event.key) && audio.settings().enabled) {
+    enabledOnce = true;
+    void enableAudio();
+  }
+});
+menu.addEventListener('click',() => { if (!busy) navigate('files'); });
+
+document.addEventListener('change',event => {
+  const { name, value, form } = event.target;
+  if (event.target.dataset.action === 'visual-mode') {
+    setViewerStyle(value);
+    if (player) {
+      court?.dispose();
+      court=mountAppearanceCourt(document.querySelector('#court'),trial,watchProjection(trial,selection),selection.team);
+      drawWatch();
+    } else render();
+    return;
+  }
+  if (event.target.id === 'watch-speed') {
+    speed = Number(value); player?.setSpeed(speed); audio.setSpeed(speed);
+    if (speed > 2) voice.stop();
+    return;
+  }
+  if (event.target.hasAttribute('data-sound-voice')) {
+    audio.update({ voice:value });
+    voice.stop();
+    if (audio.settings().enabled) { enabledOnce = true; void enableAudio(); }
+    return;
+  }
+  if (form?.id === 'training-form') {
+    const plan = event.target.closest('[data-plan]');
+    if (name === 'direction') plan.querySelector('[name="focus"]').innerHTML = focusOptions(value);
+    trainingDrafts.set(plan.dataset.plan,draftOf(plan));
+    refreshWarnings();
+  }
+  if (form?.id === 'schedule-filter') {
+    scheduleFilter = Object.fromEntries(new FormData(form));
+    render();
+  }
+  if (form?.id==='r-pending-discard' && name==='candidate') {
+    form.querySelector('.recruit-bulk-submit').disabled=!form.querySelector('input:checked');
+  }
+  if (form?.id==='roster-filter' && name==='category') updateRosterPeople(form);
+  if (event.target.id==='creation-template') {
+    creation=value ? applyTemplate(creation,value) : resetDraft(creation);
+    refreshAllocation();
+  }
+  if (form?.id==='creation-profile' && name==='sex') {
+    readCreationProfile(form);
+    refreshLooks();
+  }
+});
+document.addEventListener('input',event => {
+  const { soundLevel } = event.target.dataset;
+  if (soundLevel) audio.update({ levels:{ ...audio.settings().levels,[soundLevel]:Number(event.target.value) } });
+  if (event.target.form?.id==='roster-filter' && event.target.name==='query') updateRosterPeople(event.target.form);
+  if (event.target.hasAttribute('data-choice-query')) {
+    const choices=event.target.closest('[data-player-choices]');
+    const term=event.target.value.trim().toLocaleLowerCase();
+    for(const row of choices.querySelectorAll('[data-player-search]')) {
+      row.hidden=!row.dataset.playerSearch.toLocaleLowerCase().includes(term);
+    }
+    const empty=choices.querySelector('[data-choice-empty]');
+    if(empty) empty.hidden=Boolean(choices.querySelector('li:not([hidden]) > button'));
+  }
+});
+document.addEventListener('submit',event => {
+  if (event.target.id === 'wardrobe' || event.target.method==='dialog') return;
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.target));
+  if (event.target.id === 'roster-filter') { updateRosterPeople(event.target); return; }
+  if (event.target.id === 'world-filter' && !busy) { worldFilter = data; render(); return; }
+  if (event.target.id === 'r-filter' && !busy) { recruitFilter = {...recruitFilter,...data,page:0}; render(); return; }
+  void operate(async () => {
+    if (event.target.id==='creation-profile') {
+      if (!data.name.trim()) { status('请输入球员姓名。'); return; }
+      readCreationProfile(event.target);
+      creationStep='ratings';
+      navigate('home');
+    } else if (event.target.id==='m7-training') {
+      const plans={control:{direction:'control',focus:'control',intensity:'standard'},
+        footwork:{direction:'physical',focus:'footwork',intensity:'light'},
+        serve:{direction:'serveReturn',focus:'serve',intensity:'standard'}};
+      await commit({type:'m7-training',plan:plans[data.kind]});
+      await advanceWorldWeek();
+    } else if (event.target.id==='m7-practice') {
+      await practiceNext(data.template,event.submitter?.name==='watch');
+    } else if (event.target.id==='m7-found') {
+      await commit({type:'m7-found',...data});
+      foundingDraft=undefined;
+      navigate('home');
+      status('俱乐部、启动资金及首次招募券记录已一次确认。');
+    } else if (event.target.id==='r-draw') {
+      await recruit({type:'r-draw',pool:data.pool,count:Number(event.submitter?.value??1),special:false});
+    } else if (event.target.id==='r-pending-discard') {
+      const ids=new FormData(event.target).getAll('candidate');
+      if (!ids.length) status('请先勾选要摒弃的候选。');
+      else if (confirm('摒弃选中的 '+ids.length+' 位候选？此操作无法撤回。')) {
+        await recruit({type:'r-discard',ids},'选中候选已摒弃。');
+      }
+    } else if (event.target.id==='r-sign') {
+      await commit({type:'r-sign',candidateId:data.candidateId,years:Number(data.years),assignment:data.assignment||null});
+      returnToCandidates();
+      status('签约成功。可在阵容查看新球员。');
+    } else if (event.target.id === 'training-form') {
+      const plans = [...event.target.querySelectorAll('[data-plan]')].map(card => ({ athleteId:card.dataset.plan, plan:draftOf(card) }));
+      await commit(plans.length === 1 ? { type:'training-plan', ...plans[0] } : { type:'team-training', plans });
+      render();
+      status('本周训练已确认。');
+    } else if (event.target.id === 'tactics') {
+      if (playingClip) return;
+      automatic = false;
+      await watchNext({ tactic:{ side:Number(event.submitter.dataset.side),template:data.template } });
+    }
+  });
+});
+file.addEventListener('change', () => {
+  const backup = file.files[0];
+  file.value = '';
+  if (!backup) return;
+  void operate(async () => {
+    if (backup.size > 96 * 1024 * 1024 + 8192) throw new RangeError('backup exceeds intake budget');
+    status('正在核验完整备份。');
+    const restored = await restoreTrial(await backup.text(),appearanceOptions);
+    trial?.close();
+    trial = restored;
+    prepareViews();
+    navigate('home');
+    status(trial.state.program ? '已核对并继续最新确认进度。' : '已恢复到独立存档。原有生涯保留。');
+  });
+});
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) audio.suspend();
+  else if (audio.ready()) audio.setScene(tab === 'watch' ? null : trial ? 'manage' : 'menu');
+  if (document.hidden && playingClip) {
+    player.pause();
+    cancelAnimationFrame(animation);
+    voice.stop();
+  } else if (trial && !busy && !playingClip) void operate(async () => {
+    const before = trial.session.id;
+    await trial.reload();
+    if (before !== trial.session.id) { render(); status('已同步最新的确认进度。'); }
+  });
+});
+
+let controlled = Boolean(controller?.controller);
+controller?.addEventListener('controllerchange', () => {
+  if (controlled) { updated = true; stopAfterSave = true; status(messageFor({ status:'writer-updated' })); }
+  controlled = true;
+});
+controller?.addEventListener('message', event => {
+  if (event.data?.kind === 'writer-epoch' && event.data.epoch > WRITER_EDITION) {
+    updated = true;
+    stopAfterSave = true;
+    status(messageFor({ status:'writer-updated' }));
+  }
+});
+if (controller && isSecureContext) {
+  controller.register('./sw.js',{ type:'module', updateViaCache:'none' }).catch(() => status('离线入口尚未建立。'));
+}
+if (!isSecureContext) {
+  main.innerHTML='<section class="card stack"><h1>请使用可信的试玩地址</h1>'+
+    '<p>请从已提供的 HTTPS 完整地址重新打开，再访问存档及离线功能。</p></section>';
+} else {
+  try {
+    const saved = activeTrial(visualStorage);
+    if (saved) await load(saved); else render();
+  } catch (error) {
+    main.innerHTML = fileView(null,false);
+    status(messageFor(error));
+  }
+}

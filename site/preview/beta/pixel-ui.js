@@ -1,0 +1,203 @@
+import { flagFor, PIXEL_VARIANT, resolveFounderLook, resolveVisualDNA } from '../../src/watch/pixel-identity.js';
+import { loadPixelCatalog } from '../../src/watch/pixel-assets.js';
+import { mountPixelCourt } from '../../src/watch/pixel-court.js';
+import { controlledAthletes } from '../../src/athletics-preview/club-program.js';
+import { mountWatchCourt } from '../../src/watch/court.js';
+import { matchWardrobes, normalizeWardrobe } from '../../src/watch/pixel-wardrobe.js';
+
+export const pixelEnabled = document.documentElement.dataset.visual === PIXEL_VARIANT;
+const preference = 'sd:beta:view';
+const realm = 'sd:beta:';
+const api = {
+  getItem:key => localStorage.getItem(realm+key),
+  setItem:(key,value) => localStorage.setItem(realm+key,value),
+  removeItem:key => localStorage.removeItem(realm+key),
+};
+// M5.4 needs only the Storage API and enumeration of its own draft/outbox keys.
+const storage = new Proxy(api,{
+  ownKeys:() => Object.keys(localStorage).filter(key=>key.startsWith(realm)).map(key=>key.slice(realm.length)),
+  getOwnPropertyDescriptor:() => ({ enumerable:true,configurable:true }),
+});
+export const visualStorage = pixelEnabled ? storage : localStorage;
+export const appearanceOptions = pixelEnabled ? { database:"shuttle-dynasty-pg4-isolated-beta",storage } : {};
+export const requestedStyle = () => pixelEnabled && localStorage.getItem(preference) !== 'classic';
+export function setViewerStyle(next) { localStorage.setItem(preference,next); }
+let catalogPromise, catalog;
+const traceEnabled = pixelEnabled && new URLSearchParams(location.search).has('art-probe');
+
+function load() {
+  return catalogPromise ??= loadPixelCatalog().then(value => (catalog=value));
+}
+
+const gearKey = trial => 'sd:beta:kit:'+trial.state.careerId;
+function gearOf(trial) {
+  let stored;
+  try { stored=JSON.parse(localStorage.getItem(gearKey(trial))); } catch { /* Reset local cosmetics only. */ }
+  return normalizeWardrobe(trial.state.program?.wardrobe ?? stored,catalog.crests);
+}
+const athletesOf = trial=>[...trial.state.development.career.entities.athletes,...(trial.state.program?.friend?[trial.state.program.friend]:[])];
+const founderIdentity=(trial,founder)=>resolveFounderLook(founder.sex,trial.descriptor.founderLook) ?? resolveVisualDNA(founder);
+const signedDNA = trial => {
+  const identities=new Map(trial.state.program?.signatures?.filter(row=>row.source).map(row=>[row.athleteId,row.source.visualDNA]));
+  const founder=athletesOf(trial).find(row=>row.id===trial.state.development.career.opening.athleteId);
+  if (founder) identities.set(founder.id,founderIdentity(trial,founder));
+  return identities;
+};
+const codesOf = trial => new Map(trial.state.development.career.entities.associations.map(row=>[row.id,row.code]));
+const painter = (source,width,height) => {
+  const image=document.createElement('canvas');
+  image.width=width;image.height=height;image.getContext('2d').drawImage(source,0,0);
+  return image;
+};
+
+export function previewFounder(mark,{sex,appearanceSeed,founderLook}) {
+  if (!pixelEnabled || !mark) return;
+  const dna=resolveFounderLook(sex,founderLook) ?? resolveVisualDNA({sex,appearance:{seed:appearanceSeed,revision:1}});
+  const signature=JSON.stringify(dna);
+  mark.dataset.dna=signature;
+  void load().then(assets=>assets.portrait(dna)).then(image=>{
+    if (mark.isConnected && mark.dataset.dna===signature) mark.replaceChildren(painter(image,28,28));
+  }).catch(()=>{});
+}
+
+export function previewLookOptions(container,profile) {
+  if (!pixelEnabled || !container) return;
+  for (const option of container.querySelectorAll('[data-look-option]')) {
+    const {trait,value}=option.dataset;
+    previewFounder(option.querySelector('span'),{...profile,founderLook:{...profile.founderLook,[trait]:value}});
+  }
+}
+
+export function previewFounding(form,trial) {
+  if (!form) return;
+  const controls=[...form.querySelectorAll('[data-crest-choice]')];
+  const sync=()=>{
+    for (const choice of controls) choice.setAttribute('aria-pressed',String(choice.value===form.elements.crest.value));
+  };
+  form.addEventListener('click',event=>{
+    const choice=event.target.closest('[data-crest-choice]');
+    if (!choice) return;
+    form.elements.crest.value=choice.value;
+    sync();
+    form.elements.crest.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  sync();
+  if (!pixelEnabled) return;
+  const founder=athletesOf(trial).find(row=>row.id===trial.state.development.career.opening.athleteId);
+  const dna=founderIdentity(trial,founder);
+  let sequence=0;
+  void load().then(assets=>{
+    if (!form.isConnected) return;
+    const update=async ()=>{
+      const version=++sequence;
+      const gear=Object.fromEntries(new FormData(form));
+      const [style]=matchWardrobes({identity:assets.teams,registry:assets.crests,gear,managedSides:[true,false]});
+      const [sprite,crest]=await Promise.all([
+        assets.frame(dna,style,'front','idle',founder.hand==='left').ready,
+        assets.crestIcon(style.crest,style.crestVersion)
+      ]);
+      if (!form.isConnected || version!==sequence) return;
+      if (sprite) form.querySelector('[data-found-player]').replaceChildren(painter(sprite,96,80));
+      if (crest) form.querySelector('[data-found-crest]').replaceChildren(painter(crest,crest.width,crest.height));
+    };
+    for (const choice of controls) {
+      Promise.resolve(assets.crestIcon(choice.value,2)).then(image=>{
+        if (image && choice.isConnected) choice.prepend(painter(image,image.width,image.height));
+      }).catch(()=>{});
+    }
+    form.addEventListener('input',()=>{void update().catch(()=>{});});
+    return update();
+  }).catch(()=>{});
+}
+
+function mountWardrobe(root,trial) {
+  const panel=root.querySelector('[data-wardrobe]');
+  if (!panel || !catalog) return;
+  const gear=gearOf(trial);
+  panel.hidden=false;
+  const form=panel.querySelector('form');
+  const pattern=form.elements.pattern;
+  for (const row of catalog.kits.patterns) pattern.add(new Option(row.name,row.id));
+  for (const row of catalog.crests.crests) form.elements.crest.add(new Option(row.name,row.id));
+  for (const key of ['pattern','bottom','crest','primary','secondary','racket']) form.elements[key].value=gear[key];
+  const showCrest=(id,version) => Promise.resolve(catalog.crestIcon(id,version)).then(image=>{
+    if (image && panel.isConnected) panel.querySelector('[data-club-mark]').replaceChildren(painter(image,image.width,image.height));
+  });
+  void showCrest(gear.crest,gear.crestVersion).catch(()=>{});
+  form.addEventListener('change',() => { void showCrest(form.elements.crest.value,2).catch(()=>{}); });
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const options=Object.fromEntries(new FormData(form));
+    localStorage.setItem(gearKey(trial),JSON.stringify(normalizeWardrobe(options,catalog.crests)));
+    panel.querySelector('[data-style-status]').textContent='球衣已保存至此浏览器。';
+  });
+}
+export function decoratePixel(root,trial) {
+  if (!pixelEnabled || !trial) return;
+  void load().then(assets => {
+    if (!root.isConnected || root.querySelector('[data-wardrobe] form select[name="pattern"] option')) return;
+    const athletes=new Map(athletesOf(trial).map(row=>[row.id,row]));
+    const recruitment=trial.state.program?.recruitment;
+    const identities=signedDNA(trial);
+    for (const candidate of recruitment?.candidates??[]) {
+      athletes.set(candidate.id,candidate.athlete);
+      identities.set(candidate.id,candidate.visualDNA);
+    }
+    const associations=codesOf(trial);
+    for (const mark of root.querySelectorAll('[data-portrait]')) {
+      const athlete=athletes.get(mark.dataset.portrait);
+      const dna=identities.get(mark.dataset.portrait) ?? (athlete && resolveVisualDNA(athlete));
+      if (!dna) continue;
+      void assets.portrait(dna).then(image=>{
+        if (!mark.isConnected) return;
+        mark.replaceChildren(painter(image,28,28));
+        mark.dataset.dna=JSON.stringify(dna);
+        mark.hidden=false;
+      }).catch(()=>{});
+    }
+    for (const marker of root.querySelectorAll('[data-association]')) {
+      const code=associations.get(athletes.get(marker.dataset.association)?.associationId);
+      marker.textContent=flagFor(code) ?? code ?? '';
+      marker.setAttribute('aria-label',code ?? '');
+      marker.hidden=!code;
+    }
+    mountWardrobe(root,trial);
+    const renderer = root.querySelector('[data-action="visual-mode"]');
+    if (renderer) {
+      renderer.hidden=false;renderer.value=requestedStyle() ? 'pixel' : 'classic';
+    }
+  }).catch(()=>{
+    const note=root.querySelector('[data-art-status]');
+    if (note) { note.hidden=false;note.textContent='像素资源无法读取，使用经典画面。'; }
+  });
+}
+
+export function mountAppearanceCourt(canvas,trial,projection,team) {
+  const classic = () => { canvas.dataset.renderer='classic';return mountWatchCourt(canvas); };
+  if (!requestedStyle()) return classic();
+  let view=classic(), disposed=false, recent;
+  void load().then(assets=>{
+    if (disposed) return;
+    const athletes=athletesOf(trial);
+    const byId=new Map(athletes.map(row=>[row.id,row]));
+    const associations=codesOf(trial);
+    const identities=signedDNA(trial);
+    const roster=new Map(athletes.map(row=>[row.id,identities.get(row.id) ?? resolveVisualDNA(row)]));
+    const owned=controlledAthletes(trial.state,trial.profile.source.context);
+    const managedSides=projection.members.map(ids=>ids.some(id=>owned.includes(id)));
+    const nations=team ? projection.members.map(ids=>associations.get(byId.get(ids[0])?.associationId)) : null;
+    const uniforms=matchWardrobes({ identity:assets.teams,registry:assets.crests,gear:gearOf(trial),nations,managedSides });
+    view.dispose();
+    view=mountPixelCourt(canvas,{ assets,roster,uniforms,trace:traceEnabled ? ({ frame,people })=>{
+      canvas.dispatchEvent(new CustomEvent('pixel-sample',{ bubbles:true,detail:{
+        seq:frame.sequence,logicalMs:frame.logicalMs,rally:frame.rally,stroke:frame.stroke?.key,
+        points:frame.score.points,shuttle:frame.shuttle?.position,uniforms:uniforms.map(row=>[row.kit.id,row.crest,row.crestVersion]),
+        viewFrame:frame,wardrobes:uniforms,
+        people:people.map(({ player,view,pose,left,image,foot,band,placement })=>({ id:player.athleteId,
+          dna:roster.get(player.athleteId),view,pose,left,ready:Boolean(image),foot,band,placement,position:player.position,role:player.role })),
+      } }));
+    } : null });
+    if (recent) view.draw(recent);
+  }).catch(()=>{});
+  return { draw(frame) { recent=frame;view.draw(frame); },dispose() { disposed=true;recent=null;view.dispose(); } };
+}

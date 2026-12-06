@@ -1,0 +1,494 @@
+{
+  "version": "ART-K1.2-heads-v01",
+  "status": "candidate_pending_visual_review",
+  "headPx": [
+    28,
+    28
+  ],
+  "baseVersion": "ART-K1.1-v01",
+  "palette": {
+    "source": {
+      "skin": [
+        "#a96551",
+        "#d88e65",
+        "#f3b783",
+        "#ffdbab"
+      ],
+      "hair": [
+        "#292638",
+        "#40384a",
+        "#635060",
+        "#907183"
+      ],
+      "primary": [
+        "#213e69",
+        "#3466a0",
+        "#4b91c6",
+        "#81c8e0"
+      ],
+      "secondary": [
+        "#635e49",
+        "#c2c2ad",
+        "#e8e8d3"
+      ],
+      "trim": [
+        "#8c503c",
+        "#e2a25d",
+        "#ffe0a0"
+      ],
+      "pants": [
+        "#273346",
+        "#3d4e63",
+        "#586d7b"
+      ],
+      "racket": [
+        "#284348",
+        "#52aeae",
+        "#acf1d5"
+      ]
+    },
+    "skin": [
+      [
+        "#a66e55",
+        "#d9a17a",
+        "#ffe0bb",
+        "#fff1d4"
+      ],
+      [
+        "#a96551",
+        "#d88e65",
+        "#f3b783",
+        "#ffdbab"
+      ],
+      [
+        "#89513d",
+        "#b9774f",
+        "#dc9c69",
+        "#f7c994"
+      ],
+      [
+        "#713e34",
+        "#995f43",
+        "#c48157",
+        "#e5b38a"
+      ],
+      [
+        "#58382f",
+        "#80513e",
+        "#ac7352",
+        "#d29c6f"
+      ],
+      [
+        "#392d30",
+        "#583b36",
+        "#80533f",
+        "#b58263"
+      ]
+    ],
+    "hair": [
+      [
+        "#292638",
+        "#40384a",
+        "#635060",
+        "#907183"
+      ],
+      [
+        "#222735",
+        "#323949",
+        "#566176",
+        "#8293a4"
+      ],
+      [
+        "#492c31",
+        "#714139",
+        "#a46c4b",
+        "#cc9868"
+      ],
+      [
+        "#552e32",
+        "#88483c",
+        "#bd7652",
+        "#e6a472"
+      ],
+      [
+        "#5a4a39",
+        "#9a794a",
+        "#cba66a",
+        "#f1d391"
+      ],
+      [
+        "#3c414f",
+        "#666d7b",
+        "#9cabb4",
+        "#d2d9df"
+      ]
+    ],
+    "kit": [
+      {
+        "name": "Tide",
+        "primary": [
+          "#213e69",
+          "#3466a0",
+          "#4b91c6",
+          "#81c8e0"
+        ],
+        "secondary": [
+          "#635e49",
+          "#c2c2ad",
+          "#e8e8d3"
+        ],
+        "trim": [
+          "#8c503c",
+          "#e2a25d",
+          "#ffe0a0"
+        ],
+        "pants": [
+          "#273346",
+          "#3d4e63",
+          "#586d7b"
+        ],
+        "racket": [
+          "#284348",
+          "#52aeae",
+          "#acf1d5"
+        ]
+      },
+      {
+        "name": "Ember",
+        "primary": [
+          "#72364a",
+          "#b84b56",
+          "#e76f62",
+          "#ffb393"
+        ],
+        "secondary": [
+          "#3d405b",
+          "#646d8b",
+          "#a1a6ba"
+        ],
+        "trim": [
+          "#775d36",
+          "#d4ac57",
+          "#fff0ab"
+        ],
+        "pants": [
+          "#302c46",
+          "#4d435d",
+          "#786582"
+        ],
+        "racket": [
+          "#5b3c65",
+          "#bd81c4",
+          "#f6c8ed"
+        ]
+      }
+    ],
+    "racket": [
+      [
+        "#284348",
+        "#52aeae",
+        "#acf1d5"
+      ],
+      [
+        "#5b3c65",
+        "#bd81c4",
+        "#f6c8ed"
+      ]
+    ]
+  },
+  "headAnchor": "unchanged K1.1 frames.headTop",
+  "catalog": [
+    {
+      "id": "M.face.01",
+      "name": "经典",
+      "views": {
+        "front": "assets/heads/M_front_face1.png",
+        "rear": "assets/heads/M_rear_face1.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "M.face.02",
+      "name": "沉稳",
+      "views": {
+        "front": "assets/heads/M_front_face2.png",
+        "rear": "assets/heads/M_rear_face2.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "M.face.03",
+      "name": "圆脸笑眼",
+      "views": {
+        "front": "assets/heads/M_front_face3.png",
+        "rear": "assets/heads/M_rear_face3.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.face.04",
+      "name": "窄脸专注",
+      "views": {
+        "front": "assets/heads/M_front_face4.png",
+        "rear": "assets/heads/M_rear_face4.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.face.05",
+      "name": "方颌坚定",
+      "views": {
+        "front": "assets/heads/M_front_face5.png",
+        "rear": "assets/heads/M_rear_face5.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.face.06",
+      "name": "柔和长脸",
+      "views": {
+        "front": "assets/heads/M_front_face6.png",
+        "rear": "assets/heads/M_rear_face6.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.face.07",
+      "name": "雀斑活力",
+      "views": {
+        "front": "assets/heads/M_front_face7.png",
+        "rear": "assets/heads/M_rear_face7.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.face.08",
+      "name": "浓眉从容",
+      "views": {
+        "front": "assets/heads/M_front_face8.png",
+        "rear": "assets/heads/M_rear_face8.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.hair.01",
+      "name": "碎短发",
+      "views": {
+        "front": "assets/heads/M_front_hair1.png",
+        "rear": "assets/heads/M_rear_hair1.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "M.hair.02",
+      "name": "侧分短发",
+      "views": {
+        "front": "assets/heads/M_front_hair2.png",
+        "rear": "assets/heads/M_rear_hair2.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "M.hair.03",
+      "name": "平头",
+      "views": {
+        "front": "assets/heads/M_front_hair3.png",
+        "rear": "assets/heads/M_rear_hair3.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.hair.04",
+      "name": "卷发",
+      "views": {
+        "front": "assets/heads/M_front_hair4.png",
+        "rear": "assets/heads/M_rear_hair4.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.hair.05",
+      "name": "中分",
+      "views": {
+        "front": "assets/heads/M_front_hair5.png",
+        "rear": "assets/heads/M_rear_hair5.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.hair.06",
+      "name": "后梳",
+      "views": {
+        "front": "assets/heads/M_front_hair6.png",
+        "rear": "assets/heads/M_rear_hair6.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.hair.07",
+      "name": "微长碎发",
+      "views": {
+        "front": "assets/heads/M_front_hair7.png",
+        "rear": "assets/heads/M_rear_hair7.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "M.hair.08",
+      "name": "短刺发",
+      "views": {
+        "front": "assets/heads/M_front_hair8.png",
+        "rear": "assets/heads/M_rear_hair8.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.face.01",
+      "name": "经典",
+      "views": {
+        "front": "assets/heads/F_front_face1.png",
+        "rear": "assets/heads/F_rear_face1.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "F.face.02",
+      "name": "沉稳",
+      "views": {
+        "front": "assets/heads/F_front_face2.png",
+        "rear": "assets/heads/F_rear_face2.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "F.face.03",
+      "name": "圆脸笑眼",
+      "views": {
+        "front": "assets/heads/F_front_face3.png",
+        "rear": "assets/heads/F_rear_face3.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.face.04",
+      "name": "窄脸专注",
+      "views": {
+        "front": "assets/heads/F_front_face4.png",
+        "rear": "assets/heads/F_rear_face4.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.face.05",
+      "name": "方颌坚定",
+      "views": {
+        "front": "assets/heads/F_front_face5.png",
+        "rear": "assets/heads/F_rear_face5.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.face.06",
+      "name": "柔和长脸",
+      "views": {
+        "front": "assets/heads/F_front_face6.png",
+        "rear": "assets/heads/F_rear_face6.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.face.07",
+      "name": "雀斑活力",
+      "views": {
+        "front": "assets/heads/F_front_face7.png",
+        "rear": "assets/heads/F_rear_face7.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.face.08",
+      "name": "浓眉从容",
+      "views": {
+        "front": "assets/heads/F_front_face8.png",
+        "rear": "assets/heads/F_rear_face8.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.hair.01",
+      "name": "短波波",
+      "views": {
+        "front": "assets/heads/F_front_hair1.png",
+        "rear": "assets/heads/F_rear_hair1.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "F.hair.02",
+      "name": "侧扎发",
+      "views": {
+        "front": "assets/heads/F_front_hair2.png",
+        "rear": "assets/heads/F_rear_hair2.png"
+      },
+      "preserved": true
+    },
+    {
+      "id": "F.hair.03",
+      "name": "齐刘海",
+      "views": {
+        "front": "assets/heads/F_front_hair3.png",
+        "rear": "assets/heads/F_rear_hair3.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.hair.04",
+      "name": "短卷发",
+      "views": {
+        "front": "assets/heads/F_front_hair4.png",
+        "rear": "assets/heads/F_rear_hair4.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.hair.05",
+      "name": "中分短发",
+      "views": {
+        "front": "assets/heads/F_front_hair5.png",
+        "rear": "assets/heads/F_rear_hair5.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.hair.06",
+      "name": "高马尾",
+      "views": {
+        "front": "assets/heads/F_front_hair6.png",
+        "rear": "assets/heads/F_rear_hair6.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.hair.07",
+      "name": "齐肩发",
+      "views": {
+        "front": "assets/heads/F_front_hair7.png",
+        "rear": "assets/heads/F_rear_hair7.png"
+      },
+      "preserved": false
+    },
+    {
+      "id": "F.hair.08",
+      "name": "丸子头",
+      "views": {
+        "front": "assets/heads/F_front_hair8.png",
+        "rear": "assets/heads/F_rear_hair8.png"
+      },
+      "preserved": false
+    }
+  ],
+  "notes": [
+    "Do not renumber old IDs. All 01/02 files unchanged. Rear faces are shells; facial identity conveyed primarily by hair in rear view.",
+    "Existing 28px head envelope preserved; full motion visual validation pending."
+  ]
+}

@@ -1,0 +1,608 @@
+{
+  "version": 1,
+  "teams": [
+    {
+      "id": "club.demo.tide",
+      "name": "TIDE 蓝队",
+      "kind": "club_demo",
+      "crest": "crest.wave",
+      "home": {
+        "id": "tide.home",
+        "name": "蓝 / 白",
+        "primary": [
+          "#203f63",
+          "#3466a0",
+          "#5a91d1",
+          "#7ebaff"
+        ],
+        "secondary": [
+          "#92979a",
+          "#e0e8ed",
+          "#ffffff"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "away": {
+        "id": "tide.away",
+        "name": "白 / 蓝",
+        "primary": [
+          "#8b9093",
+          "#e0e8ed",
+          "#ffffff",
+          "#ffffff"
+        ],
+        "secondary": [
+          "#224268",
+          "#3466a0",
+          "#5188c6"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "crestVersion": 1
+    },
+    {
+      "id": "club.demo.ember",
+      "name": "EMBER 红队",
+      "kind": "club_demo",
+      "crest": "crest.flame",
+      "home": {
+        "id": "ember.home",
+        "name": "红 / 深灰",
+        "primary": [
+          "#722e35",
+          "#b84b56",
+          "#eb737f",
+          "#ff99a7"
+        ],
+        "secondary": [
+          "#2c3343",
+          "#444f67",
+          "#636f89"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "away": {
+        "id": "ember.away",
+        "name": "浅灰 / 红",
+        "primary": [
+          "#8c8d8e",
+          "#e2e4e5",
+          "#ffffff",
+          "#ffffff"
+        ],
+        "secondary": [
+          "#783138",
+          "#b84b56",
+          "#e06a76"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "crestVersion": 1
+    },
+    {
+      "id": "nation.MAS",
+      "name": "马来西亚",
+      "kind": "national_generic",
+      "crest": null,
+      "home": {
+        "id": "mas.home",
+        "name": "黄 / 深蓝",
+        "primary": [
+          "#8f7319",
+          "#e6b929",
+          "#ffec4e",
+          "#ffff70"
+        ],
+        "secondary": [
+          "#17243e",
+          "#24385f",
+          "#405680"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "away": {
+        "id": "mas.away",
+        "name": "深蓝 / 黄",
+        "primary": [
+          "#16233b",
+          "#24385f",
+          "#485e89",
+          "#6a82b1"
+        ],
+        "secondary": [
+          "#96781b",
+          "#e6b929",
+          "#ffe146"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      }
+    },
+    {
+      "id": "nation.JPN",
+      "name": "日本",
+      "kind": "national_generic",
+      "crest": null,
+      "home": {
+        "id": "jpn.home",
+        "name": "红 / 白",
+        "primary": [
+          "#7a2a2e",
+          "#c4434a",
+          "#f96a72",
+          "#ff9098"
+        ],
+        "secondary": [
+          "#979794",
+          "#e8e9e3",
+          "#ffffff"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "away": {
+        "id": "jpn.away",
+        "name": "白 / 红",
+        "primary": [
+          "#90908d",
+          "#e8e9e3",
+          "#ffffff",
+          "#ffffff"
+        ],
+        "secondary": [
+          "#7f2c30",
+          "#c4434a",
+          "#ed6269"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      }
+    },
+    {
+      "id": "nation.DEN",
+      "name": "丹麦",
+      "kind": "national_generic",
+      "crest": null,
+      "home": {
+        "id": "den.home",
+        "name": "红 / 白",
+        "primary": [
+          "#6b1e26",
+          "#ad303e",
+          "#df5565",
+          "#ff798a"
+        ],
+        "secondary": [
+          "#9c9996",
+          "#f0ece6",
+          "#ffffff"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      },
+      "away": {
+        "id": "den.away",
+        "name": "白 / 红",
+        "primary": [
+          "#95928f",
+          "#f0ece6",
+          "#ffffff",
+          "#ffffff"
+        ],
+        "secondary": [
+          "#701f28",
+          "#ad303e",
+          "#d44d5c"
+        ],
+        "trim": [
+          "#8d9398",
+          "#d9e2ea",
+          "#ffffff"
+        ],
+        "pants": [
+          "#283340",
+          "#3d4e63",
+          "#5f7188"
+        ]
+      }
+    }
+  ],
+  "fallbacks": [
+    {
+      "id": "fallback.light",
+      "name": "浅色备用",
+      "primary": [
+        "#90908d",
+        "#e8e8e3",
+        "#ffffff",
+        "#ffffff"
+      ],
+      "secondary": [
+        "#3a4350",
+        "#59677b",
+        "#79899e"
+      ],
+      "trim": [
+        "#8d9398",
+        "#d9e2ea",
+        "#ffffff"
+      ],
+      "pants": [
+        "#283340",
+        "#3d4e63",
+        "#5f7188"
+      ]
+    },
+    {
+      "id": "fallback.dark",
+      "name": "深色备用",
+      "primary": [
+        "#18202b",
+        "#273346",
+        "#4b596e",
+        "#6e7c93"
+      ],
+      "secondary": [
+        "#949799",
+        "#e4e9ec",
+        "#ffffff"
+      ],
+      "trim": [
+        "#8d9398",
+        "#d9e2ea",
+        "#ffffff"
+      ],
+      "pants": [
+        "#283340",
+        "#3d4e63",
+        "#5f7188"
+      ]
+    }
+  ],
+  "crestIds": [
+    "crest.wave",
+    "crest.flame",
+    "crest.star",
+    "crest.mountain"
+  ],
+  "crestFrontOffsetFromHeadAttach": [
+    2,
+    5
+  ],
+  "crestRear": null,
+  "clashPolicy": {
+    "metric": "CIE76 primary midtone only",
+    "threshold": 32,
+    "order": "keep home A; B home, away, light fallback, dark fallback; otherwise max score; stable tie order",
+    "status": "reference heuristic; Codex to validate whole-shirt contrast and color vision accessibility"
+  },
+  "tests": [
+    {
+      "a": "club.demo.tide",
+      "b": "club.demo.tide",
+      "selected": [
+        "tide.home",
+        "tide.away"
+      ],
+      "deltaE76": 59.34,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.tide",
+      "b": "club.demo.ember",
+      "selected": [
+        "tide.home",
+        "ember.home"
+      ],
+      "deltaE76": 67.8,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.tide",
+      "b": "nation.MAS",
+      "selected": [
+        "tide.home",
+        "mas.home"
+      ],
+      "deltaE76": 113.83,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.tide",
+      "b": "nation.JPN",
+      "selected": [
+        "tide.home",
+        "jpn.home"
+      ],
+      "deltaE76": 78.45,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.tide",
+      "b": "nation.DEN",
+      "selected": [
+        "tide.home",
+        "den.home"
+      ],
+      "deltaE76": 75.83,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.ember",
+      "b": "club.demo.tide",
+      "selected": [
+        "ember.home",
+        "tide.home"
+      ],
+      "deltaE76": 67.8,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.ember",
+      "b": "club.demo.ember",
+      "selected": [
+        "ember.home",
+        "ember.away"
+      ],
+      "deltaE76": 65.3,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.ember",
+      "b": "nation.MAS",
+      "selected": [
+        "ember.home",
+        "mas.home"
+      ],
+      "deltaE76": 75.85,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.ember",
+      "b": "nation.JPN",
+      "selected": [
+        "ember.home",
+        "jpn.away"
+      ],
+      "deltaE76": 66.24,
+      "pass_threshold": true
+    },
+    {
+      "a": "club.demo.ember",
+      "b": "nation.DEN",
+      "selected": [
+        "ember.home",
+        "den.away"
+      ],
+      "deltaE76": 65.94,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.MAS",
+      "b": "club.demo.tide",
+      "selected": [
+        "mas.home",
+        "tide.home"
+      ],
+      "deltaE76": 113.83,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.MAS",
+      "b": "club.demo.ember",
+      "selected": [
+        "mas.home",
+        "ember.home"
+      ],
+      "deltaE76": 75.85,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.MAS",
+      "b": "nation.MAS",
+      "selected": [
+        "mas.home",
+        "mas.away"
+      ],
+      "deltaE76": 111.32,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.MAS",
+      "b": "nation.JPN",
+      "selected": [
+        "mas.home",
+        "jpn.home"
+      ],
+      "deltaE76": 74.07,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.MAS",
+      "b": "nation.DEN",
+      "selected": [
+        "mas.home",
+        "den.home"
+      ],
+      "deltaE76": 78.48,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.JPN",
+      "b": "club.demo.tide",
+      "selected": [
+        "jpn.home",
+        "tide.home"
+      ],
+      "deltaE76": 78.45,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.JPN",
+      "b": "club.demo.ember",
+      "selected": [
+        "jpn.home",
+        "ember.away"
+      ],
+      "deltaE76": 72.34,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.JPN",
+      "b": "nation.MAS",
+      "selected": [
+        "jpn.home",
+        "mas.home"
+      ],
+      "deltaE76": 74.07,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.JPN",
+      "b": "nation.JPN",
+      "selected": [
+        "jpn.home",
+        "jpn.away"
+      ],
+      "deltaE76": 72.86,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.JPN",
+      "b": "nation.DEN",
+      "selected": [
+        "jpn.home",
+        "den.away"
+      ],
+      "deltaE76": 72.36,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.DEN",
+      "b": "club.demo.tide",
+      "selected": [
+        "den.home",
+        "tide.home"
+      ],
+      "deltaE76": 75.83,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.DEN",
+      "b": "club.demo.ember",
+      "selected": [
+        "den.home",
+        "ember.away"
+      ],
+      "deltaE76": 75.51,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.DEN",
+      "b": "nation.MAS",
+      "selected": [
+        "den.home",
+        "mas.home"
+      ],
+      "deltaE76": 78.48,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.DEN",
+      "b": "nation.JPN",
+      "selected": [
+        "den.home",
+        "jpn.away"
+      ],
+      "deltaE76": 76.28,
+      "pass_threshold": true
+    },
+    {
+      "a": "nation.DEN",
+      "b": "nation.DEN",
+      "selected": [
+        "den.home",
+        "den.away"
+      ],
+      "deltaE76": 75.98,
+      "pass_threshold": true
+    }
+  ]
+}

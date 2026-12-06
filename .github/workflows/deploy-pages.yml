@@ -1,0 +1,69 @@
+name: Publish Shuttle Dynasty Beta
+on:
+  workflow_dispatch:
+    inputs:
+      approved_index_sha256:
+        description: SHA-256 of the publicly cleared release's SITE-SHA256SUMS.txt
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: shuttle-dynasty-beta-pages
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the target and frozen artifact
+        env:
+          EXPECTED: ${{ inputs.approved_index_sha256 }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
+          REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+
+          owner = os.environ['OWNER'].lower()
+          assert owner == 'wb0801-shuttle-beta' and os.environ['REPOSITORY'].lower() == f'{owner}.github.io'
+          assert os.environ['REF'] == 'refs/heads/main'
+          index = Path('SITE-SHA256SUMS.txt').read_bytes()
+          assert hashlib.sha256(index).hexdigest() == os.environ['EXPECTED']
+          allowed = re.compile(r'(?:index\.html|athletics-build\.json|icon-(?:192|512)\.png|preview/(?:beta|creation)/[\w./-]+|src/[\w./-]+|art-k1/(?:assets|registry)/[\w./-]+|referee/neural-v1/[\w.-]+)')
+          root = Path('site')
+          assert not root.is_symlink()
+          paths = list(root.rglob('*'))
+          assert not any(path.is_symlink() for path in paths)
+          recorded = set()
+          for line in index.decode('ascii').splitlines():
+              digest, relative = line.split('  ', 1)
+              assert relative not in recorded and allowed.fullmatch(relative) and '..' not in relative.split('/')
+              assert Path(relative).suffix in ('.js', '.html', '.css', '.png', '.webmanifest', '.wav', '.json', '.txt')
+              assert hashlib.sha256((root / relative).read_bytes()).hexdigest() == digest, relative
+              recorded.add(relative)
+          assert recorded == {path.relative_to(root).as_posix() for path in paths if path.is_file()}
+          meta = json.loads((root / 'athletics-build.json').read_bytes())
+          manifest = json.loads((root / 'preview/beta/manifest.webmanifest').read_bytes())
+          assert meta['entry'] == manifest['scope'] == manifest['start_url'] == '/preview/beta/'
+          assert meta['database'] == 'shuttle-dynasty-pg4-isolated-beta' and meta['variant'] == 'beta'
+          assert manifest['id'] == '/shuttle-dynasty-beta' and manifest['name'] == '羽林之巅 Beta'
+          assert 'preview/beta/sw.js' in recorded and 'index.html' in recorded
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

@@ -1,0 +1,1126 @@
+{
+  "version": "ART-K1.2-kits-v02",
+  "status": "candidate_not_game_integrated",
+  "source": "ART_K1_2_Kits_v01.zip preserved in source",
+  "framePx": [
+    96,
+    80
+  ],
+  "headPx": [
+    28,
+    28
+  ],
+  "footOrigin": [
+    48,
+    71
+  ],
+  "patterns": [
+    {
+      "id": "kit.pattern.01",
+      "name": "经典侧线",
+      "version": 2
+    },
+    {
+      "id": "kit.pattern.02",
+      "name": "撞色肩胸",
+      "version": 2
+    },
+    {
+      "id": "kit.pattern.03",
+      "name": "斜纹竞技",
+      "version": 2
+    },
+    {
+      "id": "kit.pattern.04",
+      "name": "纵向拼色",
+      "version": 2
+    }
+  ],
+  "palette": {
+    "source": {
+      "skin": [
+        "#a96551",
+        "#d88e65",
+        "#f3b783",
+        "#ffdbab"
+      ],
+      "hair": [
+        "#292638",
+        "#40384a",
+        "#635060",
+        "#907183"
+      ],
+      "primary": [
+        "#213e69",
+        "#3466a0",
+        "#4b91c6",
+        "#81c8e0"
+      ],
+      "secondary": [
+        "#635e49",
+        "#c2c2ad",
+        "#e8e8d3"
+      ],
+      "trim": [
+        "#8c503c",
+        "#e2a25d",
+        "#ffe0a0"
+      ],
+      "pants": [
+        "#273346",
+        "#3d4e63",
+        "#586d7b"
+      ],
+      "racket": [
+        "#284348",
+        "#52aeae",
+        "#acf1d5"
+      ]
+    },
+    "skin": [
+      [
+        "#a66e55",
+        "#d9a17a",
+        "#ffe0bb",
+        "#fff1d4"
+      ],
+      [
+        "#a96551",
+        "#d88e65",
+        "#f3b783",
+        "#ffdbab"
+      ],
+      [
+        "#89513d",
+        "#b9774f",
+        "#dc9c69",
+        "#f7c994"
+      ],
+      [
+        "#713e34",
+        "#995f43",
+        "#c48157",
+        "#e5b38a"
+      ],
+      [
+        "#58382f",
+        "#80513e",
+        "#ac7352",
+        "#d29c6f"
+      ],
+      [
+        "#392d30",
+        "#583b36",
+        "#80533f",
+        "#b58263"
+      ]
+    ],
+    "hair": [
+      [
+        "#292638",
+        "#40384a",
+        "#635060",
+        "#907183"
+      ],
+      [
+        "#222735",
+        "#323949",
+        "#566176",
+        "#8293a4"
+      ],
+      [
+        "#492c31",
+        "#714139",
+        "#a46c4b",
+        "#cc9868"
+      ],
+      [
+        "#552e32",
+        "#88483c",
+        "#bd7652",
+        "#e6a472"
+      ],
+      [
+        "#5a4a39",
+        "#9a794a",
+        "#cba66a",
+        "#f1d391"
+      ],
+      [
+        "#3c414f",
+        "#666d7b",
+        "#9cabb4",
+        "#d2d9df"
+      ]
+    ],
+    "kit": [
+      {
+        "name": "Tide",
+        "primary": [
+          "#213e69",
+          "#3466a0",
+          "#4b91c6",
+          "#81c8e0"
+        ],
+        "secondary": [
+          "#635e49",
+          "#c2c2ad",
+          "#e8e8d3"
+        ],
+        "trim": [
+          "#8c503c",
+          "#e2a25d",
+          "#ffe0a0"
+        ],
+        "pants": [
+          "#273346",
+          "#3d4e63",
+          "#586d7b"
+        ],
+        "racket": [
+          "#284348",
+          "#52aeae",
+          "#acf1d5"
+        ]
+      },
+      {
+        "name": "Ember",
+        "primary": [
+          "#72364a",
+          "#b84b56",
+          "#e76f62",
+          "#ffb393"
+        ],
+        "secondary": [
+          "#3d405b",
+          "#646d8b",
+          "#a1a6ba"
+        ],
+        "trim": [
+          "#775d36",
+          "#d4ac57",
+          "#fff0ab"
+        ],
+        "pants": [
+          "#302c46",
+          "#4d435d",
+          "#786582"
+        ],
+        "racket": [
+          "#5b3c65",
+          "#bd81c4",
+          "#f6c8ed"
+        ]
+      }
+    ],
+    "racket": [
+      [
+        "#284348",
+        "#52aeae",
+        "#acf1d5"
+      ],
+      [
+        "#5b3c65",
+        "#bd81c4",
+        "#f6c8ed"
+      ]
+    ]
+  },
+  "frames": {
+    "M_front_idle": {
+      "headTop": [
+        34,
+        15
+      ],
+      "headAttach": [
+        48,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        33,
+        46
+      ],
+      "racketHead": [
+        30,
+        27
+      ],
+      "racket": "assets/rackets/M_front_idle_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_front_idle_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_idle_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_idle_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_idle_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_front_idle_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_idle_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_idle_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_idle_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_front_move_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        33,
+        45
+      ],
+      "racketHead": [
+        23,
+        29
+      ],
+      "racket": "assets/rackets/M_front_move_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_front_move_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_move_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_move_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_move_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_front_move_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_move_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_move_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_move_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_front_move_2": {
+      "headTop": [
+        34,
+        16
+      ],
+      "headAttach": [
+        48,
+        40
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        35,
+        50
+      ],
+      "racketHead": [
+        21,
+        38
+      ],
+      "racket": "assets/rackets/M_front_move_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_front_move_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_move_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_move_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_move_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_front_move_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_move_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_move_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_move_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_front_move_3": {
+      "headTop": [
+        35,
+        14
+      ],
+      "headAttach": [
+        49,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        34,
+        43
+      ],
+      "racketHead": [
+        26,
+        26
+      ],
+      "racket": "assets/rackets/M_front_move_3_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_front_move_3_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_move_3_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_move_3_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_move_3_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_front_move_3_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_move_3_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_move_3_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_move_3_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_front_hit_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        37,
+        29
+      ],
+      "racketHead": [
+        23,
+        16
+      ],
+      "racket": "assets/rackets/M_front_hit_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_front_hit_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_hit_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_hit_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_hit_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_front_hit_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_hit_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_hit_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_hit_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_front_hit_2": {
+      "headTop": [
+        35,
+        15
+      ],
+      "headAttach": [
+        49,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        28,
+        38
+      ],
+      "racketHead": [
+        10,
+        33
+      ],
+      "racket": "assets/rackets/M_front_hit_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_front_hit_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_hit_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_hit_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_hit_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_front_hit_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_front_hit_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_front_hit_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_front_hit_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_rear_idle": {
+      "headTop": [
+        34,
+        15
+      ],
+      "headAttach": [
+        48,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        63,
+        46
+      ],
+      "racketHead": [
+        66,
+        27
+      ],
+      "racket": "assets/rackets/M_rear_idle_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_rear_idle_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_idle_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_idle_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_idle_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_rear_idle_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_idle_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_idle_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_idle_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_rear_move_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        61,
+        45
+      ],
+      "racketHead": [
+        71,
+        29
+      ],
+      "racket": "assets/rackets/M_rear_move_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_rear_move_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_move_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_move_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_move_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_rear_move_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_move_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_move_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_move_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_rear_move_2": {
+      "headTop": [
+        34,
+        16
+      ],
+      "headAttach": [
+        48,
+        40
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        61,
+        50
+      ],
+      "racketHead": [
+        75,
+        38
+      ],
+      "racket": "assets/rackets/M_rear_move_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_rear_move_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_move_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_move_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_move_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_rear_move_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_move_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_move_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_move_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_rear_move_3": {
+      "headTop": [
+        35,
+        14
+      ],
+      "headAttach": [
+        49,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        64,
+        43
+      ],
+      "racketHead": [
+        72,
+        26
+      ],
+      "racket": "assets/rackets/M_rear_move_3_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_rear_move_3_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_move_3_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_move_3_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_move_3_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_rear_move_3_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_move_3_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_move_3_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_move_3_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_rear_hit_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        57,
+        29
+      ],
+      "racketHead": [
+        71,
+        16
+      ],
+      "racket": "assets/rackets/M_rear_hit_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_rear_hit_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_hit_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_hit_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_hit_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_rear_hit_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_hit_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_hit_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_hit_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "M_rear_hit_2": {
+      "headTop": [
+        35,
+        15
+      ],
+      "headAttach": [
+        49,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        70,
+        38
+      ],
+      "racketHead": [
+        88,
+        33
+      ],
+      "racket": "assets/rackets/M_rear_hit_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/M_rear_hit_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_hit_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_hit_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_hit_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/M_rear_hit_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/M_rear_hit_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/M_rear_hit_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/M_rear_hit_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_front_idle": {
+      "headTop": [
+        34,
+        15
+      ],
+      "headAttach": [
+        48,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        33,
+        46
+      ],
+      "racketHead": [
+        30,
+        27
+      ],
+      "racket": "assets/rackets/F_front_idle_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_front_idle_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_idle_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_idle_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_idle_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_front_idle_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_idle_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_idle_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_idle_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_front_move_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        33,
+        45
+      ],
+      "racketHead": [
+        23,
+        29
+      ],
+      "racket": "assets/rackets/F_front_move_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_front_move_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_move_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_move_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_move_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_front_move_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_move_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_move_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_move_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_front_move_2": {
+      "headTop": [
+        34,
+        16
+      ],
+      "headAttach": [
+        48,
+        40
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        35,
+        50
+      ],
+      "racketHead": [
+        21,
+        38
+      ],
+      "racket": "assets/rackets/F_front_move_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_front_move_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_move_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_move_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_move_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_front_move_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_move_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_move_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_move_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_front_move_3": {
+      "headTop": [
+        35,
+        14
+      ],
+      "headAttach": [
+        49,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        34,
+        43
+      ],
+      "racketHead": [
+        26,
+        26
+      ],
+      "racket": "assets/rackets/F_front_move_3_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_front_move_3_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_move_3_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_move_3_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_move_3_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_front_move_3_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_move_3_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_move_3_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_move_3_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_front_hit_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        37,
+        29
+      ],
+      "racketHead": [
+        23,
+        16
+      ],
+      "racket": "assets/rackets/F_front_hit_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_front_hit_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_hit_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_hit_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_hit_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_front_hit_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_hit_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_hit_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_hit_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_front_hit_2": {
+      "headTop": [
+        35,
+        15
+      ],
+      "headAttach": [
+        49,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        28,
+        38
+      ],
+      "racketHead": [
+        10,
+        33
+      ],
+      "racket": "assets/rackets/F_front_hit_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_front_hit_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_hit_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_hit_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_hit_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_front_hit_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_front_hit_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_front_hit_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_front_hit_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_rear_idle": {
+      "headTop": [
+        34,
+        15
+      ],
+      "headAttach": [
+        48,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        63,
+        46
+      ],
+      "racketHead": [
+        66,
+        27
+      ],
+      "racket": "assets/rackets/F_rear_idle_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_rear_idle_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_idle_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_idle_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_idle_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_rear_idle_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_idle_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_idle_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_idle_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_rear_move_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        61,
+        45
+      ],
+      "racketHead": [
+        71,
+        29
+      ],
+      "racket": "assets/rackets/F_rear_move_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_rear_move_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_move_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_move_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_move_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_rear_move_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_move_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_move_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_move_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_rear_move_2": {
+      "headTop": [
+        34,
+        16
+      ],
+      "headAttach": [
+        48,
+        40
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        61,
+        50
+      ],
+      "racketHead": [
+        75,
+        38
+      ],
+      "racket": "assets/rackets/F_rear_move_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_rear_move_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_move_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_move_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_move_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_rear_move_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_move_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_move_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_move_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_rear_move_3": {
+      "headTop": [
+        35,
+        14
+      ],
+      "headAttach": [
+        49,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        64,
+        43
+      ],
+      "racketHead": [
+        72,
+        26
+      ],
+      "racket": "assets/rackets/F_rear_move_3_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_rear_move_3_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_move_3_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_move_3_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_move_3_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_rear_move_3_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_move_3_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_move_3_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_move_3_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_rear_hit_1": {
+      "headTop": [
+        33,
+        14
+      ],
+      "headAttach": [
+        47,
+        38
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        57,
+        29
+      ],
+      "racketHead": [
+        71,
+        16
+      ],
+      "racket": "assets/rackets/F_rear_hit_1_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_rear_hit_1_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_hit_1_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_hit_1_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_hit_1_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_rear_hit_1_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_hit_1_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_hit_1_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_hit_1_skirt_pattern04_body_v02.png"
+        }
+      }
+    },
+    "F_rear_hit_2": {
+      "headTop": [
+        35,
+        15
+      ],
+      "headAttach": [
+        49,
+        39
+      ],
+      "footOrigin": [
+        48,
+        71
+      ],
+      "grip": [
+        70,
+        38
+      ],
+      "racketHead": [
+        88,
+        33
+      ],
+      "racket": "assets/rackets/F_rear_hit_2_racket_v02.png",
+      "body": {
+        "shorts": {
+          "kit.pattern.01": "assets/body/v02/F_rear_hit_2_shorts_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_hit_2_shorts_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_hit_2_shorts_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_hit_2_shorts_pattern04_body_v02.png"
+        },
+        "skirt": {
+          "kit.pattern.01": "assets/body/v02/F_rear_hit_2_skirt_pattern01_body_v02.png",
+          "kit.pattern.02": "assets/body/v02/F_rear_hit_2_skirt_pattern02_body_v02.png",
+          "kit.pattern.03": "assets/body/v02/F_rear_hit_2_skirt_pattern03_body_v02.png",
+          "kit.pattern.04": "assets/body/v02/F_rear_hit_2_skirt_pattern04_body_v02.png"
+        }
+      }
+    }
+  },
+  "rules": [
+    "Stable pattern IDs; version 2 is optional migration, V01 preserved.",
+    "Head/racket unchanged from nested source.",
+    "No geometry or anchors changed.",
+    "No baked crest on jersey torso; optional front badge overlay.",
+    "National presets are generic original color examples, not official kits."
+  ]
+}

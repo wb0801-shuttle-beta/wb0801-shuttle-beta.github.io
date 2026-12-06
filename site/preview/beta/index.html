@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hans" data-visual="art-k1i1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#143b30">
+  <title>羽林之巅 Beta</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./play.css">
+  <link rel="apple-touch-icon" href="../../icon-192.png">
+  <link rel="icon" href="/icon-192.png">
+</head>
+<body>
+  <header class="mast"><div class="mast-inner">
+    <a class="brand" href="./" aria-label="羽林之巅试玩首页"><img src="../../icon-192.png" alt=""><span>羽林之巅<small>Beta</small></span></a>
+    <button class="quiet" id="career-menu" hidden>存档</button>
+  </div></header>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <main id="main" class="content" tabindex="-1">
+    <section class="empty"><h1>正在打开生涯</h1><p>正在检查已确认的进度。</p></section>
+  </main>
+  <nav id="nav" class="nav" aria-label="主要页面" hidden></nav>
+  <input type="file" id="backup-file" accept=".sdc,application/octet-stream" hidden>
+  <script type="module" src="./play.js"></script>
+</body>
+</html>
