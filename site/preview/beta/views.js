@@ -170,7 +170,8 @@ export function trainingView(trial,drafts=new Map(),{tutorial=false}={}) {
     readyForChallenge?'手感热起来了。来打一场！':phase==='training'?'计划已定，看看练得怎样。':'先练个专项。热身好了，咱们上场。')+'</p></div></div>':'';
   const actions=phase==='training'?btn('world-week','完成首次训练','primary'):readyForChallenge?
     '<div class="buttons">'+btn('practice-start','开始挑战','primary')+btn('practice-result','直接看结果','quiet')+'</div>':'';
-  const quick=editing&&!tutorial?'<div class="training-quick">'+btn('suggest-training','按建议安排全队')+btn('previous-training','沿用上周计划','soft',previous?'':'disabled')+btn('rest-training','全队恢复')+'</div>':'';
+  const quick=editing&&!tutorial?'<div class="training-quick">'+btn('suggest-training','推荐计划','soft','aria-label="按建议安排全队"')+
+    btn('previous-training','沿用上周','soft','aria-label="沿用上周计划" '+(previous?'':'disabled'))+btn('rest-training','全队恢复')+'</div>':'';
   function playerPlan(row){
     const {athlete,condition,matchWeek,locked,report}=row;
     const draft=drafts.get(athlete.id)??(tutorial?guidedPlan:recoveryPlan);
@@ -185,11 +186,12 @@ export function trainingView(trial,drafts=new Map(),{tutorial=false}={}) {
       '<p class="muted" data-plan-warning aria-live="polite"></p></div>';
     const identity='<span class="training-identity">'+portrait(athlete.id)+'<span><b>'+html(athlete.name)+'</b><small>'+html(row.assigned.map(cat=>labels[cat]).join(' · ')||'未分配')+(matchWeek?(locked?' · 赛事锁定':' · 本周有赛程'):'')+'</small></span></span>';
     const highlight=growth[0]&&'<b class="growth-chip">'+html(trainingName(growth[0].attribute))+' +'+growth[0].delta.toFixed(3)+'</b>';
-    const summary='<span class="training-row-summary">'+identity+'<span><small data-training-plan>'+html(trainingPlanText(editing?draft:row.plan))+'</small>'+(highlight||'')+'</span><span class="training-energy" aria-label="体能 '+Math.round(condition.energy)+'"><b>'+Math.round(condition.energy)+'</b><span>体能</span></span></span>';
+    const energy=Math.round(condition.energy);
+    const summary='<span class="training-row-summary">'+identity+'<span><small data-training-plan>'+html(trainingPlanText(editing?draft:row.plan))+'</small>'+(highlight||'')+'</span><span class="training-energy" aria-label="体能 '+energy+'"><b>'+energy+'</b><span>体能</span><meter min="0" max="100" value="'+energy+'" aria-hidden="true"></meter></span></span>';
     if(editing)return '<details class="training-member" name="training-squad"'+(rows.length===1?' open':'')+'><summary aria-label="调整 '+html(athlete.name)+' 的计划">'+summary+'</summary>'+editor+recap+'</details>';
     return '<div class="training-member">'+summary+recap+'</div>';
   }
-  const body='<div class="training-members">'+rows.map(playerPlan).join('')+'</div>';
+  const body='<div class="training-members'+(rows.length>=4?' training-many':'')+'">'+rows.map(playerPlan).join('')+'</div>';
   return '<section class="stack training-room"><div class="training-banner"><div><h1>训练馆</h1><small>'+rows.length+' 名球员</small></div>'+portrait(rows[0].athlete.id)+'</div>'+dialogue+
     (editing?'<form id="training-form" class="stack">'+quick+body+'<div class="training-confirm">'+(showCost?'<span>预计训练费 <b data-training-cost>'+estimate+' TST</b></span>':'')+
       '<button type="submit" class="primary">'+(tutorial?'开始首次训练':'确认本周计划')+'</button></div></form>':body+actions)+'</section>';
@@ -296,83 +298,117 @@ function resultView(trial, project, mode = 'mine') {
     ${mode === 'draw' ? draw : `<div class="score-list">${scoped.map(card).join('') || '<p class="muted">暂无本视图的已裁决赛果。</p>'}</div>`}`;
 }
 
+const entryLabels={pending:'待录取',waitlisted:'候补',accepted:'已录取',locked:'已报名',withdrawn:'已退赛',rejected:'未录取'};
+const levelLabels={local:'地方赛',regional:'区域赛',national:'全国赛',continental:'洲际赛',
+  'future-series':'未来系列赛','international-series':'国际系列赛','international-challenge':'国际挑战赛',
+  'world-tour-finals':'巡回赛总决赛'};
+
 function projectView(trial, edition, project, mode) {
   const { state, profile } = trial;
-  const world=isWorldTrial(trial);
-  const apps=registrationMenu(trial,edition,project);
+  const world = isWorldTrial(trial);
   const current = edition.absoluteWeek === state.clock.absoluteWeek;
+  const apps = registrationMenu(trial,edition,project);
   const entries = state.registration.entries.filter(row => row.application.projectId === project.id);
   const own = entryStatus(trial,edition,project);
-  const phase = readIndividualProject(state, project.id)?.phase;
-  const application = apps.find(row => !entries.some(entry => entry.application.entrant.id === row.entrant.id)) ?? apps[0];
-  const gate = current && application && eligibility(state, application, profile.source.context);
-  const next = current && projectAction(state,project.id);
-  const commandBits = `data-id="${html(project.id)}"`;
-  const operations=state.program?.operations;
-  const choices=operations && current && !phase ? worldEntryChoices(trial,edition,project) :
-    operations && current && phase==='unpublished' ? worldEntryChoices(trial,edition,project) : [];
-  const entryForm=choices.length ? btn('entry-picker','选择阵容并查看费用','primary',commandBits) : '';
-  const activeMatchIds=new Set(operations && current ? state.draws.filter(draw=>draw.plan.projectId===project.id)
-    .flatMap(draw=>Object.values(draw.matches)).filter(match=>!match.decided)
-    .flatMap(match=>match.task.entries.map(row=>row.id)) : []);
-  const exits=operations && current && !completeProject(phase) ? own.entries.filter(row=>row.status==='locked' &&
-    !activeMatchIds.has(row.participant?.id)).map(row=>
-      btn('club-withdraw','退出报名','quiet',commandBits+` data-participant="${html(row.participant?.id)}"`)).join('') : '';
-  const live = next?.action?.kind === 'advance' || next?.action?.kind === 'ruling';
+  const phase = readIndividualProject(state,project.id)?.phase;
   const complete = completeProject(phase);
-  return `<div class="project stack" data-project="${html(project.id)}"><div class="between"><h3>${labels[project.category]}</h3>${badge(phases[phase] ??
-    (entries.length ? '报名处理中' : current && (!world || gate?.status==='eligible') ? '可报名' : current ? '赛事周' : '等待报名'))}</div>
-    <p class="muted">我方 · ${html(own.entries.map(row => ({pending:'待录取',waitlisted:'候补',accepted:'已录取',locked:'已锁定',withdrawn:'已退出',rejected:'未获录取'})[row.status] ?? row.status).join('、') || '暂无报名')} · ${html(own.window)} · 截止 ${html(labelWeek(edition.entryCloseWeek))}</p>
-    ${current && !complete && phase !== 'executing' && entries.length < apps.length ? `<p class="muted">${gate?.status === 'eligible' ?
-      '符合隔离赛事报名条件' : gate?.status === 'needs-confirmation' ? '需确认伤病参赛决定' : '暂不符合报名条件'}</p>` : ''}
-    ${current && !complete ? `<div class="buttons">${next?.type === 'publish-draw' ? btn('project','发布签表','primary',commandBits) : ''}
-      ${next?.type === 'confirm-groups' ? btn('project','确认小组排名','primary',commandBits) : ''}
-      ${next?.type === 'match' ? btn('watch', live ? '继续观赛' : '观赛','primary',commandBits) +
-        btn('simulate-match','模拟单场','soft',commandBits) + btn('simulate-project','模拟整个项目','soft',commandBits) : ''}
-      ${!operations && !next && (world ? selectableProject(trial,edition,project) : entryActions(state,apps).length) ? btn('register',entries.length ? '继续处理报名' : '报名并确认签位','primary',commandBits) : ''}${exits}
-      ${!next && phase === 'unpublished' && entries.length ? btn('field-review','确认参赛人数','soft',commandBits) : ''}</div>` : ''}
-    ${entryForm}${resultView(trial,project,mode)}</div>`;
+  const next = current && projectAction(state,project.id);
+  const application = apps.find(row => !entries.some(entry => entry.application.entrant.id === row.entrant.id)) ?? apps[0];
+  const gate = current && application && eligibility(state,application,profile.source.context);
+  const bits = `data-id="${html(project.id)}"`;
+  const operations = state.program?.operations;
+  const choices = operations && current && (!phase || phase === 'unpublished') ? worldEntryChoices(trial,edition,project) : [];
+  const pending = slotsOf(next ? readIndividualResults(state,project.id) : null).find(slot => slot.key === next?.slotKey);
+  const round = pending && roundLabel(readIndividualResults(state,project.id),pending.stageKey,pending.round);
+  const stateLabel = phases[phase] ?? (own.entries.length ? '报名处理中' : choices.length || gate?.status === 'eligible' ? '可报名' : own.window);
+  const activeMatchIds = new Set(operations && current && !complete ? state.draws.filter(draw => draw.plan.projectId === project.id)
+    .flatMap(draw => Object.values(draw.matches)).filter(match => !match.decided)
+    .flatMap(match => match.task.entries.map(row => row.id)) : []);
+  const actions = [];
+  if (current && !complete) {
+    if (next?.type === 'publish-draw') actions.push(btn('project','发布签表','primary',bits));
+    if (next?.type === 'confirm-groups') actions.push(btn('project','确认小组排名','primary',bits));
+    if (next?.type === 'match') {
+      const live = ['advance','ruling'].includes(next.action?.kind);
+      actions.push(btn('watch',live ? '继续观赛' : '观赛','primary',bits),btn('simulate-match','模拟单场','soft',bits),
+        btn('simulate-project','模拟整个项目','soft',bits));
+    }
+    if (choices.length) actions.push(btn('entry-picker','选择阵容并查看费用',actions.length?'soft':'primary',bits));
+    if (!operations && !next && (world ? selectableProject(trial,edition,project) : entryActions(state,apps).length)) {
+      actions.push(btn('register',entries.length ? '继续处理报名' : '报名并确认签位','primary',bits));
+    }
+    if (!next && phase === 'unpublished' && entries.length) actions.push(btn('field-review','确认参赛人数','soft',bits));
+  }
+  const result = resultView(trial,project,mode);
+  return `<article class="event-project" data-project="${html(project.id)}"><div class="event-project-heading">
+    <h3>${labels[project.category]}</h3><div>${round ? badge(round,true) : ''}${badge(stateLabel)}</div></div>
+    ${own.entries.length ? `<ul class="event-entrants" aria-label="我方报名">${own.entries.map(row=>{
+      const participantId = row.participant?.id;
+      const withdraw = operations && current && !complete && row.status==='locked' && !activeMatchIds.has(participantId);
+      return `<li><div><strong>${html(nameOf(trial,row.athleteIds))}</strong> ${badge(entryLabels[row.status] ?? row.status)}</div>
+        ${withdraw ? btn('club-withdraw','退出报名','event-quiet',bits+` data-participant="${html(participantId)}"`) : ''}</li>`;
+    }).join('')}</ul>` : '<p class="event-entry-note">我方未报名</p>'}
+    ${current && !phase && !choices.length && !own.entries.length ? `<p class="event-entry-note">${gate?.status === 'needs-confirmation' ? '需确认伤病参赛' : gate?.status === 'eligible' ? '请选择参赛阵容' : own.window==='报名开放' ? '暂无符合资格的阵容' : html(own.window)}</p>` : ''}
+    ${actions.length ? `<div class="event-actions" aria-label="比赛操作">${actions.join('')}</div>` : ''}
+    ${result ? `<details class="event-results"${mode || complete ? ' open' : ''}><summary>赛果与签表</summary>${result}</details>` : ''}</article>`;
 }
 
 export function eventsView(trial, filter = {}, modes = new Map()) {
-  const week = trial.state.clock.absoluteWeek;
-  const chosenSeason=Number(filter.season)||describeWeek(week).season;
-  const world=isWorldTrial(trial);
-  const schedule = scheduleFor(trial,chosenSeason).filter(row => !filter.kind || (filter.kind === 'individual') === (row.kind === 'individual'))
-    .filter(row => !filter.time || (filter.time === 'current' ? row.absoluteWeek === week : filter.time === 'future' ? row.absoluteWeek > week : row.absoluteWeek < week));
-  const step = weekAction(trial.state);
+  const { state } = trial;
+  const week = state.clock.absoluteWeek;
+  const season = describeWeek(week).season;
+  const chosenSeason = Number(filter.season) || season;
+  const world = isWorldTrial(trial);
+  const time = filter.time || 'current';
+  const all = scheduleFor(trial,chosenSeason);
+  const schedule = all.filter(row => !filter.kind || (filter.kind === 'individual') === (row.kind === 'individual'))
+    .filter(row => time === 'current' ? row.absoluteWeek === week : time === 'future' ? row.absoluteWeek > week : row.absoluteWeek < week);
+  const ordered = time==='past' ? [...schedule].reverse() : schedule;
+  const step = weekAction(state);
+  const obligations = state.registration.entries.filter(row => row.absoluteWeek>=week && row.status==='locked' &&
+    row.athleteIds.some(id=>managed(trial).includes(id)));
+  const settlement = step.type === 'ranking' && step.action.kind.startsWith('settle');
   const card = edition => {
     const current = edition.absoluteWeek === week;
-    const team = edition.kind !== 'individual' && readTeamEdition(trial.state,edition.id);
+    const team = edition.kind !== 'individual' && readTeamEdition(state,edition.id);
     const tie = team && Object.values(team.ties ?? {})[0];
-    return `<section class="card stack" data-edition="${html(edition.id)}"><div class="between"><h2>${html(edition.name)}</h2>
-      ${badge(edition.kind === 'individual' ? '个人赛' : '团体赛')}</div>
-      ${trial.state.program?.operations ? `<p class="muted">赛事级别 · ${html(edition.levelName??edition.level)} · 报名表显示本次预计费用</p>` : ''}
-      <p class="day">${html(labelWeek(edition.absoluteWeek))} · ${html(edition.venue.name)}${edition.eligibility.rankingDateWeek ?
-        ' · 截止榜为第 '+edition.eligibility.rankingDateWeek+' 周' : ''}</p>
-      ${team ? `<p>${html(phases[team.phase] ?? team.phase)}${team.finish ? ' · ' + (trial.state.rankings.settlements.some(row => row.id === edition.id) ? '已确认' : '待确认') : ''}</p>
-        ${current && !team.finish && !team.resolution ? btn('team','查看阵容与对抗','primary',`data-id="${html(edition.id)}"`) : ''}
-        ${tie?.outcome?.wins ? `<p>团体比分 ${tie.outcome.wins.join(' : ')}</p>` : ''}
-        ${tie?.children.length ? `<div class="score-list">${tie.children.map(child => child.result?.outcome ?
-          scoreCard(tie.lineups.map(row => athleteNames(trial,row.lineup[child.index])), child.result.outcome.playedScore,
-            child.result.outcome.kind, child.result.task.participantIds.indexOf(child.result.outcome.winnerParticipantId)) :
-          `<p>${labels[child.category]} · ${html(outcomes[child.status] ?? '待开赛')}</p>`).join('')}</div>` : ''}` :
-      edition.projects.map(project => projectView(trial,edition,project,modes.get(project.id))).join('')}</section>`;
+    const mine = state.registration.entries.filter(row => row.editionId===edition.id && ['locked','accepted','pending','waitlisted'].includes(row.status) &&
+      row.athleteIds.some(id=>managed(trial).includes(id)));
+    const myProjects = new Set(mine.map(row=>row.application.projectId));
+    const projects = edition.projects.toSorted((a,b)=>Number(myProjects.has(b.id))-Number(myProjects.has(a.id)));
+    const projected = projects.map(project=>projectView(trial,edition,project,modes.get(project.id))).join('');
+    const level = edition.levelName ?? levelLabels[edition.level] ??
+      (edition.level.startsWith('super-') ? '超级 '+edition.level.slice(6) : edition.level);
+    return `<section class="card event-edition" data-edition="${html(edition.id)}"><header class="event-heading">
+      <div><p class="eyebrow">${html(level)} · ${edition.kind === 'individual' ? '个人赛' : '团体赛'}</p>
+      <h2>${html(edition.name)}</h2><p>${html(labelWeek(edition.absoluteWeek))} · ${html(edition.venue.name)}</p></div>
+      ${badge(current ? '本周' : edition.absoluteWeek > week ? '未开始' : '历史',current)}</header>
+      ${current || time==='past' ? '' : `<p class="event-future">报名截止 · ${html(labelWeek(edition.entryCloseWeek))}${myProjects.size ? ` · 我方 ${myProjects.size} 项` : ''}</p>`}
+      ${team ? `<div class="event-project"><div class="event-project-heading"><h3>团体对抗</h3>
+        ${badge(phases[team.phase] ?? team.phase)}${team.finish ? badge(state.rankings.settlements.some(row => row.id === edition.id) ? '已确认' : '待确认',true) : ''}</div>
+        ${current && !team.finish && !team.resolution ? `<div class="event-actions">${btn('team','查看阵容与对抗','primary',`data-id="${html(edition.id)}"`)}</div>` : ''}
+        ${tie?.outcome?.wins ? `<strong>团体比分 ${tie.outcome.wins.join(' : ')}</strong>` : ''}
+        ${tie?.children.length ? `<details class="event-results"><summary>对抗赛果</summary><div class="score-list">${tie.children.map(child => child.result?.outcome ?
+          scoreCard(tie.lineups.map(row => athleteNames(trial,row.lineup[child.index])),child.result.outcome.playedScore,
+            child.result.outcome.kind,child.result.task.participantIds.indexOf(child.result.outcome.winnerParticipantId)) :
+          `<p>${labels[child.category]} · ${html(outcomes[child.status] ?? '待开赛')}</p>`).join('')}</div></details>` : ''}</div>`
+        : current ? projected : `<details class="event-results"><summary>${time==='past'?'查看项目及赛果':'查看比赛项目'}</summary>${projected || '<p class="event-entry-note">团体安排将在赛事周显示。</p>'}</details>`}
+      ${current ? `<details class="event-rules"><summary>赛事与报名信息</summary><p>报名截止 · ${html(labelWeek(edition.entryCloseWeek))}${edition.eligibility.rankingDateWeek ?
+        ' · 截止榜为第 '+edition.eligibility.rankingDateWeek+' 周' : ''}</p></details>` : ''}</section>`;
   };
-  const due = schedule.filter(row => row.absoluteWeek === week);
-  const registrationPlan=world ? trial.state.registration.entries.filter(row=>row.athleteIds.some(id=>managed(trial).includes(id)) && row.absoluteWeek>=week && row.status==='locked') : [];
-  return `${heading('赛事日历',labelWeek(week))}<p class="muted">${world ? '52 周赛历 · 第 '+chosenSeason+' 赛季 · 小规模游戏试验规程' : '隔离测试赛程 · 两周试验站次'}</p>
-    <form id="schedule-filter" class="card form-row">${selection('kind','赛事分类',opt([['','全部'],['individual','个人赛'],['team','团体赛']],filter.kind))}
-    ${selection('time','赛程',opt([['','全部'],['current','本周'],['future','未来'],['past','历史']],filter.time))}
-    ${world ? selection('season','赛季',opt(Array.from({length:describeWeek(week).season+1},(_,i)=>[String(i+1),`第 ${i+1} 赛季`]),String(chosenSeason))) : ''}</form>
-    ${world ? `<details class="card"><summary>我方参赛计划</summary>${registrationPlan.length ? `<ul class="fact">${registrationPlan.map(row=>
-      `<li>${html(scheduleFor(trial,describeWeek(row.absoluteWeek).season).find(edition=>edition.id===row.editionId)?.name ?? row.editionId)} · ${labels[row.category]} · ${html(labelWeek(row.absoluteWeek))}</li>`).join('')}</ul>` : '<p>暂无已锁定的我方安排。可以不参赛并推进本周。</p>'}</details>` : ''}
-    ${!currentPublication(trial) ? `<section class="card stack"><p>发布本周榜单后可确认需要截止榜的报名。</p>${btn('week','发布本周排名','primary')}</section>` : ''}
-    ${due.length ? due.map(card).join('') : !schedule.length ? '<section class="card"><p>此筛选暂无赛事。</p></section>' : ''}
-    ${step.type === 'ranking' && step.action.kind.startsWith('settle') ? btn('week','确认赛事结算','primary') : ''}
-    ${world ? btn('world-week','完成本周并推进','primary') : ''}
-    ${schedule.some(row => row.absoluteWeek > week) ? `<details class="card"${filter.time === 'future' ? ' open' : ''}><summary>未来赛事</summary>${schedule.filter(row => row.absoluteWeek > week).map(card).join('')}</details>` : ''}
-    ${schedule.some(row => row.absoluteWeek < week) ? `<details class="card"${filter.time === 'past' ? ' open' : ''}><summary>历史赛果</summary>${schedule.filter(row => row.absoluteWeek < week).map(card).join('')}</details>` : ''}`;
+  return `<div class="event-page-heading">${heading('赛事',labelWeek(week))}
+    <p class="eyebrow">${world ? '年度赛历' : '测试赛程'}</p></div>
+    <div class="event-tabs" role="group" aria-label="赛事时间">${[['current','本周'],['future','未来赛程'],['past','历史赛果']].map(([id,label])=>
+      btn('events-time',label,'soft',`data-time="${id}" aria-pressed="${time===id}"`)).join('')}</div>
+    <div class="event-utilities"><details><summary>筛选赛历</summary>
+      <form id="schedule-filter" class="form-row">${selection('kind','赛事分类',opt([['','全部'],['individual','个人赛'],['team','团体赛']],filter.kind))}
+      ${world ? selection('season','赛季',opt(Array.from({length:season},(_,i)=>[String(i+1),`第 ${i+1} 赛季`]),String(chosenSeason))) : ''}</form></details>
+      <details><summary>我方计划 ${obligations.length || ''}</summary>${obligations.length ? `<ul class="fact">${obligations.map(row=>
+        `<li>${html(scheduleFor(trial,describeWeek(row.absoluteWeek).season).find(edition=>edition.id===row.editionId)?.name ?? labels[row.category])} · ${labels[row.category]} · ${html(labelWeek(row.absoluteWeek))}</li>`).join('')}</ul>` : '<p>暂无已确认的参赛安排。</p>'}</details></div>
+    ${time==='current' && settlement ? `<section class="card event-next"><strong>本周赛果待确认</strong>${btn('week','确认赛事结算','primary')}</section>` : ''}
+    ${ordered.length ? ordered.map(card).join('') : `<section class="card"><p>${time==='current' ? '本周暂无符合筛选的赛事。' : '此筛选暂无赛事。'}</p></section>`}
+    ${time==='current' && !currentPublication(trial) && (!world || step.type==='ranking' && step.action.kind==='publish') ? `<section class="card event-next"><strong>本周报名排名</strong>${btn('week','发布本周排名','soft')}</section>` : ''}
+    ${time==='current' && world ? `<div class="event-week">${btn('world-week','完成本周并推进','primary')}</div>` : ''}`;
 }
 
 export function worldView(trial, filter={}) {
@@ -393,7 +429,7 @@ export function worldView(trial, filter={}) {
       ${btn('athlete','球员档案','soft',`data-id="${html(row.id)}" data-from="world"`)}</li>`).join('') || '<li>暂无符合查询的球员。</li>'}</ul></section>`;
 }
 
-function soundControls({ settings, ready }, voiceId) {
+export function soundControls({ settings, ready }, voiceId) {
   const names = [['en-female','英语女声'],['zh-female','普通话女声'],['off','关闭播报']];
   return `<div class="stack"><div class="buttons">${btn('audio-enable',ready ? '声音已启用' : '启用声音','soft',ready ? 'disabled' : '')}
     ${btn('audio-disable','全部静音','soft',settings.enabled ? '' : 'disabled')}</div>

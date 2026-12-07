@@ -17,16 +17,17 @@ function estimatedPotential({talent}) {
   return Math.max(0,mid-7)+'–'+Math.min(100,mid+7);
 }
 
-function recruitTile(card){
+function recruitTile(card,bulk){
   const {athlete,rarity,expiresAtWeek,storyId}=card;
-  return `<article class="recruit-tile rarity-edge-${rarity}" data-card="${html(card.id)}">
-    <button class="candidate-open" type="button" data-action="r-select" data-id="${html(card.id)}" aria-label="查看签约 ${html(athlete.name)}">
-    <span class="tile-top">${portrait(card.id)}<b class="rarity rarity-${rarity}">${rarity}</b></span>
+  const face=`<span class="tile-top">${portrait(card.id)}<b class="rarity rarity-${rarity}">${rarity}</b></span>
     <span class="tile-name">${html(athlete.name)}${sexSymbol(athlete.sex)}</span>
     <small>${html(specialties(card).map(key=>categories[key]).join(' · '))}</small>
     <span class="tile-stats"><span>能力 <b>${summarizeRatings(athlete.ratings)}</b></span><span>潜力 <b>${estimatedPotential(athlete)}</b></span></span>
-    <small>${html(labelWeek(expiresAtWeek))}到期${storyId?' · 好友':''}</small></button>
-    <label class="recruit-select"><input type="checkbox" name="candidate" value="${html(card.id)}"> 选中<span class="visually-hidden"> ${html(athlete.name)}</span></label></article>`;
+    <small>${html(labelWeek(expiresAtWeek))}到期${storyId?' · 好友':''}</small>`;
+  return `<article class="recruit-tile rarity-edge-${rarity}" data-card="${html(card.id)}">
+    ${bulk ? `<label class="candidate-open candidate-pick"><input type="checkbox" name="candidate" value="${html(card.id)}" aria-label="选中 ${html(athlete.name)}">
+      ${face}<span class="candidate-check" aria-hidden="true"></span></label>`
+      : `<button class="candidate-open" type="button" data-action="r-select" data-id="${html(card.id)}" aria-label="查看签约 ${html(athlete.name)}">${face}</button>`}</article>`;
 }
 
 function revealView({batch}) {
@@ -97,7 +98,12 @@ export function recruitmentView(trial,{sex='',category='',page=0,bulk=false,pool
     <details${sex||category?' open':''}><summary>筛选及阵容空位</summary><p>${gaps.map(({category,remaining})=>categories[category]+' '+remaining).join(' · ')}</p>
     <form id="r-filter" class="form-row"><label>性别<select name="sex" aria-label="候选性别">${opt([['','全部'],...Object.entries(sexes)],sex)}</select></label>
     <label>擅长项目<select name="category">${opt([['','全部'],...Object.entries(categories)],category)}</select></label><button type="submit" class="soft">筛选</button></form></details>
-    ${cards.length?`<form id="r-pending-discard" class="stack" data-bulk="${bulk?'on':'off'}"><button type="submit" class="soft recruit-bulk-submit" disabled>批量摒弃选中</button>
-    <div class="recruit-list">${cards.map(recruitTile).join('')}</div></form>`:'<p>当前没有符合条件的候选。</p>'}
+    ${cards.length?`<form id="r-pending-discard" class="stack" data-bulk="${bulk?'on':'off'}">
+    ${bulk?`<div class="recruit-bulk-bar"><output aria-live="polite" data-bulk-count>已选 0 人</output><button type="submit" class="primary recruit-bulk-submit" disabled>摒弃所选</button></div>`:''}
+    <div class="recruit-list">${cards.map(card=>recruitTile(card,bulk)).join('')}</div></form>`:'<p>当前没有符合条件的候选。</p>'}
+    ${bulk?`<dialog id="r-bulk-confirm" class="bottom-sheet" aria-labelledby="bulk-review-title"><div class="stack">
+      <h2 id="bulk-review-title">摒弃候选</h2><p data-discard-summary></p><div class="buttons">
+      <form method="dialog"><button type="submit" class="soft">继续挑选</button></form>
+      ${btn('r-discard-confirm','确认摒弃','primary')}</div></div></dialog>`:''}
     ${filtered.length>pageSize?`<div class="buttons">${btn('r-page','上一页','soft','data-page="'+(pageIndex-1)+'" '+(pageIndex===0?'disabled':''))}${btn('r-page','下一页','soft','data-page="'+(pageIndex+1)+'" '+((pageIndex+1)*pageSize>=filtered.length?'disabled':''))}</div>`:''}</section>${chosen?signingView(trial,chosen):''}`;
 }

@@ -4,7 +4,7 @@ import { mountPixelCourt } from '../../src/watch/pixel-court.js';
 import { controlledAthletes } from '../../src/athletics-preview/club-program.js';
 import { mountWatchCourt } from '../../src/watch/court.js';
 import { matchWardrobes, normalizeWardrobe } from '../../src/watch/pixel-wardrobe.js';
-import { drawPracticeVenue } from '../../src/watch/practice-visuals.js';
+import { drawPracticeBackdrop,drawPracticeShuttle } from '../../src/watch/practice-visuals.js';
 
 export const pixelEnabled = document.documentElement.dataset.visual === PIXEL_VARIANT;
 const preference = 'sd:beta:view';
@@ -178,6 +178,13 @@ export function decoratePixel(root,trial) {
       marker.setAttribute('aria-label',code ?? '');
       marker.hidden=!code;
     }
+    const crest=root.querySelector('[data-celebration-crest]');
+    if (crest) {
+      const wardrobe=gearOf(trial);
+      void Promise.resolve(assets.crestIcon(wardrobe.crest,wardrobe.crestVersion)).then(image=>{
+        if (image&&crest.isConnected) crest.replaceChildren(painter(image,image.width,image.height));
+      }).catch(()=>{});
+    }
     mountWardrobe(root,trial);
     const renderer = root.querySelector('[data-action="visual-mode"]');
     if (renderer) {
@@ -205,7 +212,10 @@ export function mountAppearanceCourt(canvas,trial,projection,team,{practice=fals
     const nations=team ? projection.members.map(ids=>associations.get(byId.get(ids[0])?.associationId)) : null;
     const uniforms=matchWardrobes({ identity:assets.teams,registry:assets.crests,gear:gearOf(trial),nations,managedSides });
     view.dispose();
-    view=mountPixelCourt(canvas,{ assets,roster,uniforms,trace:practice?({people})=>drawPracticeVenue(canvas,story,people,assets.kits,roster):traceEnabled ? ({ frame,people })=>{
+    view=mountPixelCourt(canvas,{ assets,roster,uniforms,
+      backdrop:practice?drawPracticeBackdrop:undefined,
+      shuttleLayer:practice?layer=>drawPracticeShuttle(layer,story,assets.kits,roster):undefined,
+      trace:!practice&&traceEnabled ? ({ frame,people })=>{
       canvas.dispatchEvent(new CustomEvent('pixel-sample',{ bubbles:true,detail:{
         seq:frame.sequence,logicalMs:frame.logicalMs,rally:frame.rally,stroke:frame.stroke?.key,
         points:frame.score.points,shuttle:frame.shuttle?.position,uniforms:uniforms.map(row=>[row.kit.id,row.crest,row.crestVersion]),

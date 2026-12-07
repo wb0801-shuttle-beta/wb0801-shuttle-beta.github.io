@@ -6,13 +6,13 @@ import { createAthleticsAudio } from '../../src/watch/athletics-audio.js';
 import { WRITER_EDITION, newStarterDescriptor } from '../../src/athletics-preview/profile.js';
 import { activeTrial, knownTrials, messageFor, openTrial, restoreTrial, slotName, trialReference } from '../../src/athletics-preview/session.js';
 import { entryActions, projectAction, readMedical, teamAction, weekAction } from '../../src/athletics-preview/play.js';
-import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, rankingView, rosterPeople, rosterView, teamView,
+import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, rankingView, rosterPeople, rosterView, soundControls, teamView,
   trainingPlanText,trainingView, watchProjection, watchView, worldView,labelWeek } from './views.js';
 import { appearanceOptions, decoratePixel, mountAppearanceCourt, previewFounder, previewFounding, previewLookOptions, setViewerStyle, visualStorage } from './pixel-ui.js';
 import { managedIds, recoveryPlan, trainingRows } from '../../src/athletics-preview/career-view.js';
 import { inspectInjuryTraining } from '../../src/training/injury.js';
 import { TRAINING_INTENSITIES } from '../../src/training/conditioning.js';
-import { clubView,openingView,practiceView } from './club-ui.js';
+import { clubView,clubWelcome,defaultClubName,openingView,practiceView } from './club-ui.js';
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { playStory } from './story-ui.js';
 import { recruitmentView } from './recruitment-ui.js';
@@ -29,6 +29,7 @@ const main = document.querySelector('#main');
 const nav = document.querySelector('#nav');
 const notice = document.querySelector('#notice');
 const menu = document.querySelector('#career-menu');
+const menuDialog = document.querySelector('#game-menu');
 const file = document.querySelector('#backup-file');
 const audio = createAthleticsAudio(visualStorage);
 const voice = createReferee(globalThis,{ context:audio.context, destination:audio.voiceBus });
@@ -65,11 +66,11 @@ async function enableAudio(force = false) {
     selectedVoice = profile;
     await voice.prepare(profile);
   }
-  for (const control of main.querySelectorAll('[data-action="audio-enable"]')) {
+  for (const control of document.querySelectorAll('[data-action="audio-enable"]')) {
     control.disabled = true;
     control.textContent = '声音已启用';
   }
-  for (const control of main.querySelectorAll('[data-action="audio-disable"]')) control.disabled = false;
+  for (const control of document.querySelectorAll('[data-action="audio-disable"]')) control.disabled = false;
   if (force) status(profile === 'off' ? '声音已启用，裁判播报关闭。' : voice.status().status);
 }
 
@@ -230,7 +231,7 @@ function render(keepVoice = false) {
     if(contract){contract.addEventListener('cancel',event=>{event.preventDefault();returnToCandidates();});contract.showModal();}
   }
   else if (tab === 'club') main.innerHTML=clubView(trial);
-  else if (tab === 'files') main.innerHTML = fileView(trial,Boolean(saved),knownTrials(visualStorage).filter(row => row.slot !== trial?.slot),sound());
+  else if (tab === 'files') main.innerHTML = fileView(trial,Boolean(saved),knownTrials(visualStorage).filter(row => row.slot !== trial?.slot));
   else if (tab === 'events') main.innerHTML = eventsView(trial,scheduleFilter,resultModes);
   else if (tab === 'roster') main.innerHTML = rosterControls(trial)+rosterView(trial,rosterFilter);
   else if (tab === 'athlete') main.innerHTML = athleteView(trial,selectedAthlete,profileFrom);
@@ -253,10 +254,7 @@ function render(keepVoice = false) {
     if (projection.initial) mountClip(projection.initial);
     document.querySelector('#watch-speed').value = String(speed);
   } else if (tab==='club-welcome' && program?.clubId) {
-    const club=trial.state.development.career.entities.clubs.find(row=>row.id===program.clubId);
-    main.innerHTML='<section class="card founding-welcome stack"><span>俱乐部成立</span><h1></h1><p>启动资金与 10 张招募券已到账</p><button type="button" class="primary" data-action="nav" data-tab="home">进入俱乐部</button></section>';
-    main.querySelector('h1').textContent=club.name;
-    if(program.mode==='guided') main.querySelector('button').textContent='前往新秀招募';
+    main.innerHTML=clubWelcome(trial);
   } else if (program && !program.clubId) {
     if(['intro','training','challenge'].includes(program.phase)){
       main.innerHTML=trainingView(trial,trainingDrafts,{tutorial:true});
@@ -285,7 +283,7 @@ function render(keepVoice = false) {
     previewFounding(foundation,trial);
     const readFoundation=()=>{
       foundingDraft=Object.fromEntries(new FormData(foundation));
-      foundation.querySelector('[data-found-name]').textContent=foundingDraft.name.trim()||'新俱乐部';
+      foundation.querySelector('[data-found-name]').textContent=foundingDraft.name.trim()||defaultClubName(trial);
     };
     readFoundation();
     foundation.addEventListener('input',readFoundation);
@@ -587,7 +585,16 @@ const shortcuts = {
   'suggest-training': () => fillTraining(row => row.recommended),
   'rest-training': () => fillTraining(() => recoveryPlan),
   'previous-training': () => fillTraining(row => row.previousAllowed ? row.previous : null),
-  'result-mode': data => { resultModes.set(data.id,data.mode); render(); },
+  'events-time': ({time}) => {
+    scheduleFilter={...scheduleFilter,time,...(time==='current'?{season:''}:{})};
+    render();
+    main.querySelector('[data-action="events-time"][aria-pressed="true"]')?.focus({preventScroll:true});
+  },
+  'result-mode': ({id,mode}) => {
+    resultModes.set(id,mode);
+    render();
+    main.querySelector(`[data-project="${CSS.escape(id)}"] [data-mode="${CSS.escape(mode)}"]`)?.focus({preventScroll:true});
+  },
   'recruit-help': data => {
     const help=main.querySelector('#recruit-help');help.hidden=!help.hidden;help.open=!help.hidden;
     main.querySelector('[data-action="'+data.action+'"]').setAttribute('aria-expanded',String(help.open));
@@ -596,11 +603,11 @@ const shortcuts = {
   'audio-disable': () => {
     audio.disable();
     voice.stop();
-    for (const control of main.querySelectorAll('[data-action="audio-enable"]')) {
+    for (const control of document.querySelectorAll('[data-action="audio-enable"]')) {
       control.disabled = false;
       control.textContent = '启用声音';
     }
-    for (const control of main.querySelectorAll('[data-action="audio-disable"]')) control.disabled = true;
+    for (const control of document.querySelectorAll('[data-action="audio-disable"]')) control.disabled = true;
     status('声音已静音。');
   },
   import: () => file.click(),
@@ -758,8 +765,21 @@ const workloads = {
     render();window.scrollTo({top:recruitScroll});
   },
   'r-bulk': () => {
+    const y=window.scrollY;
     recruitFilter={...recruitFilter,bulk:!recruitFilter.bulk};
     render();
+    window.scrollTo({top:y});
+    main.querySelector('[data-action="r-bulk"]')?.focus({preventScroll:true});
+  },
+  'r-discard-confirm': async () => {
+    const dialog=main.querySelector('#r-bulk-confirm');
+    if (!dialog?.open) return;
+    const ids=new FormData(main.querySelector('#r-pending-discard')).getAll('candidate');
+    if (!ids.length) return;
+    dialog.close();
+    const y=window.scrollY;
+    await recruit({type:'r-discard',ids},'所选候选已摒弃。');
+    window.scrollTo({top:y});
     main.querySelector('[data-action="r-bulk"]')?.focus({preventScroll:true});
   },
   'r-page': data => { recruitFilter={...recruitFilter,page:Number(data.page)}; navigate('recruitment'); },
@@ -823,6 +843,7 @@ document.addEventListener('click', event => {
   if (!action) return;
   if (shortcuts[action.action]) {
     if (busy && !['watch-pause'].includes(action.action)) { status('正在保存，稍后可以切换页面。'); return; }
+    if(menuDialog.contains(event.target)&&['nav','new'].includes(action.action))menuDialog.close();
     shortcuts[action.action](action);
   } else if (workloads[action.action]) void operate(() => workloads[action.action](action));
 });
@@ -837,7 +858,11 @@ document.addEventListener('keydown',event => {
     void enableAudio();
   }
 });
-menu.addEventListener('click',() => { if (!busy) navigate('files'); });
+menu.addEventListener('click',() => {
+  if(busy||menuDialog.open)return;
+  menuDialog.querySelector('[data-menu-sound]').innerHTML=soundControls(sound(),'menu-voice');
+  menuDialog.showModal();
+});
 
 document.addEventListener('change',event => {
   const { name, value, form } = event.target;
@@ -868,11 +893,16 @@ document.addEventListener('change',event => {
     refreshWarnings();
   }
   if (form?.id === 'schedule-filter') {
-    scheduleFilter = Object.fromEntries(new FormData(form));
+    scheduleFilter = {...scheduleFilter,...Object.fromEntries(new FormData(form))};
+    if(name==='season'&&scheduleFilter.time!=='future')scheduleFilter.time='past';
     render();
+    const details=main.querySelector('#schedule-filter')?.closest('details');
+    if(details)details.open=true;
   }
   if (form?.id==='r-pending-discard' && name==='candidate') {
-    form.querySelector('.recruit-bulk-submit').disabled=!form.querySelector('input:checked');
+    const count=form.querySelectorAll('input:checked').length;
+    form.querySelector('[data-bulk-count]').textContent='已选 '+count+' 人';
+    form.querySelector('.recruit-bulk-submit').disabled=!count;
   }
   if(form?.id==='r-draw'&&name==='pool')recruitFilter={...recruitFilter,pool:value};
   if (form?.id==='roster-filter' && name==='category') updateRosterPeople(form);
@@ -916,7 +946,7 @@ document.addEventListener('submit',event => {
       creationStep='ratings';
       navigate('home');
     } else if (event.target.id==='m7-found') {
-      await commit({type:'m7-found',...data});
+      await commit({type:'m7-found',...data,name:data.name.trim()||defaultClubName(trial)});
       foundingDraft=undefined;
       navigate('club-welcome');
       status();
@@ -924,9 +954,10 @@ document.addEventListener('submit',event => {
       await recruit({type:'r-draw',pool:data.pool,count:Number(event.submitter?.value??1),special:false});
     } else if (event.target.id==='r-pending-discard') {
       const ids=new FormData(event.target).getAll('candidate');
-      if (!ids.length) status('请先勾选要摒弃的候选。');
-      else if (confirm('摒弃选中的 '+ids.length+' 位候选？此操作无法撤回。')) {
-        await recruit({type:'r-discard',ids},'选中候选已摒弃。');
+      const dialog=main.querySelector('#r-bulk-confirm');
+      if (ids.length && dialog) {
+        dialog.querySelector('[data-discard-summary]').textContent='将摒弃 '+ids.length+' 位候选。其余候选继续保留。';
+        dialog.showModal();
       }
     } else if (event.target.id==='r-sign') {
       await commit({type:'r-sign',candidateId:data.candidateId,years:Number(data.years),assignment:data.assignment||null});

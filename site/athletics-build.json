@@ -651,7 +651,7 @@
     "/src/world/career.js",
     "/src/world/policy.js"
   ],
-  "epoch": 10,
+  "epoch": 11,
   "database": "shuttle-dynasty-pg4-isolated-beta",
   "entry": "/preview/beta/",
   "variant": "beta",
@@ -1307,7 +1307,7 @@
     "/src/world/career.js",
     "/src/world/policy.js"
   ],
-  "hash": "18da9210c143c146c2fe",
+  "hash": "865cd7338401813c116f",
   "sourceCommit": "8bc5b94c389d8dc6eaefca6c15b3583ce36cc42b",
   "sourceBuild": "03299c3d3ef0581970e5",
   "files": [
@@ -3497,11 +3497,11 @@
     },
     {
       "path": "/preview/beta/club-ui.js",
-      "sha256": "69e0f81abb26a9e0857c029f2c4df1c3ecc53800cb815e8e200f8252aa4658c6"
+      "sha256": "6c6ded8dc8c2d6163d26051862631c03ca66ec25f3999de333702242b5226f22"
     },
     {
       "path": "/preview/beta/index.html",
-      "sha256": "e5bc41513b232d9cde588de6d798ceeb6b6c2cd0499b60714c9b26fde6b67bed"
+      "sha256": "cbeeea2c3365fe7a9a01638e990f7df3ca9a48cd09d5c6df8c949fad20cfa96d"
     },
     {
       "path": "/preview/beta/manifest.webmanifest",
@@ -3513,15 +3513,15 @@
     },
     {
       "path": "/preview/beta/pixel-ui.js",
-      "sha256": "cf307fcb8da14fc6b498028771d0608ead7ed938dc48f9029c7dc02e9f2f1fb9"
+      "sha256": "12a384175a7f4b9eceb269f515ddcfe792edf07f8121d69f605311cfc3cb03ea"
     },
     {
       "path": "/preview/beta/play.css",
-      "sha256": "566ce6951084a9f8143bd14116c2df0cc320c5a6094282f47258fac2c42ebedb"
+      "sha256": "6ebbd75bf6e1e00ccd7c95a31491bedaa0490c5923e03e52b0c3fb5ab5246635"
     },
     {
       "path": "/preview/beta/play.js",
-      "sha256": "8f17cb4dfc7dfe1b2a8e485ddcf54ed87cce295f905964b3867e9332a6352635"
+      "sha256": "9a3144a0c8309da3b567e0f929e097b72644cbe8d9fce973d3441b89638b18af"
     },
     {
       "path": "/preview/beta/player-ui.js",
@@ -3529,7 +3529,7 @@
     },
     {
       "path": "/preview/beta/recruitment-ui.js",
-      "sha256": "55cdabf5c0dc2cc754d202259e02723658e63588fee956c58d3f640344702f58"
+      "sha256": "b5a631829001fd3020e079128f09896c61ea2aa55eec3db54089e63a7e960ae3"
     },
     {
       "path": "/preview/beta/reveal-ui.js",
@@ -3545,7 +3545,7 @@
     },
     {
       "path": "/preview/beta/views.js",
-      "sha256": "b52095bd36a38d922d66645033b6949cba0f8a6f2058d8561928be9969099fae"
+      "sha256": "01b56b4e129bada61c9a268db60ebe4e2647c1865c75c55aab8c15bd2fcc8ed4"
     },
     {
       "path": "/preview/creation/worlds.js",
@@ -3601,7 +3601,7 @@
     },
     {
       "path": "/src/athletics-preview/profile.js",
-      "sha256": "2641ca67071e633402cc16736b49244bad267ade3e531648380497f850107329"
+      "sha256": "78f8e7bc55f31dd5267281b3380ea531e9396c17653768468cccf78f712ac817"
     },
     {
       "path": "/src/athletics-preview/prologue.js",
@@ -3865,7 +3865,7 @@
     },
     {
       "path": "/src/watch/friendly-story.js",
-      "sha256": "0d6191cc4da9a681ed2395ede201f5717038a73998e6b4a3b8c22473ba4fd3d8"
+      "sha256": "d6a56c2f3c2514a47f84ef0873176ac2c599dd735211b4f93e828f406e8e25d0"
     },
     {
       "path": "/src/watch/pixel-assets.js",
@@ -3877,7 +3877,7 @@
     },
     {
       "path": "/src/watch/pixel-court.js",
-      "sha256": "94539475aa22b7549e1b3b70530a9cc2c2b4ee9401028059e4b802ce781da246"
+      "sha256": "c2f07349e43eb4c70b33b994ece0a700e7cda69ab9b1676dd72275ab322e57dc"
     },
     {
       "path": "/src/watch/pixel-identity.js",
@@ -3893,7 +3893,7 @@
     },
     {
       "path": "/src/watch/practice-visuals.js",
-      "sha256": "542eb6e8da566a2b0f8a9ad0c9b38c666f7651ee0a1ced5e95eff484f05c64fe"
+      "sha256": "5ae1e731aa0ec07b2f8ba65f276c24dda32c6589529bd221e91a7fb8eedf8753"
     },
     {
       "path": "/src/watch/referee.js",
@@ -3913,6 +3913,6 @@
     }
   ],
   "refereeAudio": "Kokoro-82M-v1.0-pinned",
-  "previousBuild": "6365e0bb2507db4f1fe6",
-  "release": "GF-RESET-01B+01C"
+  "previousBuild": "18da9210c143c146c2fe",
+  "release": "GF-RESET-BETA-FEEDBACK-1"
 }

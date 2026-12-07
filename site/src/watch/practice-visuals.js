@@ -1,19 +1,16 @@
-import { courtCamera,personOnCourt,placeCourtSprite } from './pixel-camera.js';
+import { personOnCourt,placeCourtSprite } from './pixel-camera.js';
 import { screenFlight } from './story-shuttle.js';
 
 // Local practice broadcast dressing. Ranked games keep the existing renderer.
-export function drawPracticeVenue(canvas,practice,people,kits,roster){
-  if (!practice) return;
-  const view=canvas.getBoundingClientRect();
-  if (!view.width||!view.height) return;
-  const ctx=canvas.getContext('2d');
-  const camera=courtCamera(view.width,view.height), {project,unit}=camera;
-  const ratio=Math.min(2,window.devicePixelRatio||1);
-  const apron=project({x:6.7,y:0}).y;
-  ctx.save();
-  paintStands(ctx,view.width,Math.max(16,apron-9),people);
-  const shuttle=practice.frame.shuttle?.position;
+export function drawPracticeBackdrop({ctx,camera,width}){
+  paintStands(ctx,width,Math.max(16,camera.project({x:6.7,y:0}).y-12));
+}
+
+export function drawPracticeShuttle({ctx,camera,ratio,people},practice,kits,roster){
+  const shuttle=practice?.frame.shuttle?.position;
   if(shuttle){
+    const {project,unit}=camera;
+    ctx.save();
     let head=project(shuttle), angle=Math.PI/4;
     const tip=(slot,foot,pose)=>racketTip(people,roster,kits,slot,foot,pose,camera,ratio,practice.frame.score.occupiedEnds);
     if (practice.phase==='ready') {
@@ -32,9 +29,9 @@ export function drawPracticeVenue(canvas,practice,people,kits,roster){
       const shadow=project({x:shuttle.x,y:shuttle.y});
       ctx.fillStyle='#102920b8';ctx.beginPath();ctx.ellipse(shadow.x,shadow.y,3,1.25,0,0,Math.PI*2);ctx.fill();
     }
-    paintShuttle(ctx,head,angle,Math.max(.86,Math.min(1.23,unit/19)));
+    paintShuttle(ctx,head,angle,Math.max(.78,Math.min(1.05,unit/22)));
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 function racketTip(people,roster,kits,slot,foot,pose,camera,ratio,ends){
@@ -48,13 +45,9 @@ function racketTip(people,roster,kits,slot,foot,pose,camera,ratio,ends){
   return {x:placement.x+placement.width*(left?96-x:x)/96,y:placement.y+placement.height*y/80};
 }
 
-function paintStands(ctx,width,depth,people){
+function paintStands(ctx,width,depth){
   ctx.save();
-  // Negative clipping subpaths are limited to the stand band.
   ctx.beginPath();ctx.rect(0,0,width,depth);ctx.clip();
-  ctx.beginPath();ctx.rect(0,0,width,depth);
-  for(const {placement:p} of people)if(p.y<depth)ctx.rect(p.x,p.y,p.width,p.height);
-  ctx.clip('evenodd');
   ctx.fillStyle='#172c30';ctx.fillRect(0,0,width,depth);
   const rows=Math.max(2,Math.min(5,Math.floor(depth/12)));
   for(let row=0;row<rows;row++){
@@ -69,7 +62,7 @@ function paintStands(ctx,width,depth,people){
   }
   ctx.fillStyle='#3a5c53';ctx.fillRect(0,depth-12,width,12);
   ctx.fillStyle='#a5b68b';ctx.fillRect(0,depth-1,width,1);
-  ctx.fillStyle='#ead7a3';ctx.font='700 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('飞羽训练馆',width/2,depth-6);
+  ctx.fillStyle='#ead7a3';ctx.font='700 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('飞羽训练馆',Math.min(64,width/4),depth-6);
   ctx.restore();
 }
 

@@ -9,7 +9,7 @@ const { halfLength:l,doublesHalfWidth:w,singlesHalfWidth:s,shortServiceLine:n,
 const color = ['#e3bc61','#90ead8'];
 const poses = ['idle','move_1','move_2','move_3','hit_1','hit_2'];
 
-export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace } = {}) {
+export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdrop, shuttleLayer } = {}) {
   const ctx = canvas.getContext('2d',{ alpha:false });
   const fixed = new Map(), requested = new WeakSet();
   let width,height,ratio,camera,floorTint,last,disposed = false,refresh = 0;
@@ -122,6 +122,7 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace } = {})
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.imageSmoothingEnabled=false;
     paintCourt(frame.players.length===4);
+    backdrop?.({ctx,camera,width,height});
     const people=frame.players.map(player => {
       const transform=personOnCourt(camera,player,frame.score.occupiedEnds);
       const pose=poseOf(player,frame.logicalMs);
@@ -133,7 +134,9 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace } = {})
     for (const detail of people.filter(row => row.player.position.x>0)) paintPlayer(detail);
     paintNet();
     for (const detail of people.filter(row => row.player.position.x<=0)) paintPlayer(detail);
-    if (frame.shuttle) {
+    if (shuttleLayer) {
+      shuttleLayer({ctx,camera,ratio,people});
+    } else if (frame.shuttle) {
       const position=frame.shuttle.position;
       const shadow=camera.project({ x:position.x,y:position.y });
       const point=camera.project(position);

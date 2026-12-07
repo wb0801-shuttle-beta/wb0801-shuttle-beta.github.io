@@ -4,13 +4,16 @@ import { WATCH_FRAME_VERSION } from './frame.js';
 // A scored practice performance. The ordered destinations are visual cues only.
 const ends = [-1,1];
 const script = [
-  {winner:0, reason:'停顿放网，主角先得一分', shots:[['serve-short',2.46,-1.02],['net',-2.06,-.56],['lift',5.28,1.52],['drop',-2.03,1.73],['net',2.08,.42],['lift',-5.12,-1.53],['drop',1.68,-1.90]]},
-  {winner:1, reason:'好友后场下压扳平', shots:[['serve-short',2.42,1.05],['lift',-5.08,-1.50],['clear',5.34,-1.40],['drop',-1.98,.55],['lift',5.20,.92],['smash',-4.84,-2.08]]},
-  {winner:0, reason:'挑过头顶，落在底线内', shots:[['serve-short',-2.44,-.92],['net',2.07,1.06],['drive',-3.25,.70],['clear',5.35,.55],['drop',-1.97,-.92],['lift',5.20,-1.63],['drop',-1.92,-1.42],['lift',6.28,1.91]]},
-  {winner:0, reason:'杀球落地，挑战结束', shots:[['serve-short',2.44,-.92],['lift',-5.08,.86],['drop',1.97,1.46],['net',-2.07,.64],['lift',5.01,-1.44],['clear',-5.13,-.62],['clear',5.02,1.08],['drop',-2.02,-.57],['lift',4.83,-1.26],['clear',-5.18,1.35],['smash',4.75,-1.87]]},
+  {winner:0, reason:'吊球落在网前，先得一分', shots:[['serve-short',2.42,-1.02],['net',-1.79,-.55],['lift',5.08,1.23],['clear',-5.09,1.05],['drop',1.53,-1.62]]},
+  {winner:1, reason:'好友后场杀球扳平', shots:[['serve-short',2.43,.94],['drive',-2.85,1.38],['lift',5.06,-.74],['smash',-4.21,-2.08]]},
+  {winner:0, reason:'挑球越过好友，落在底线内', shots:[['serve-short',-2.44,-.92],['lift',4.78,-1.04],['clear',-4.97,.60],['clear',4.18,.91],['drop',-1.92,-1.25],['lift',6.27,1.71]]},
+  {winner:0, reason:'杀球落地，挑战结束', shots:[['serve-short',2.44,-.92],['lift',-4.86,.65],['drop',1.95,1.32],['net',-1.75,.67],['lift',4.84,-1.41],['clear',-4.98,1.10],['smash',4.12,-1.80]]},
 ];
-const timing={ 'serve-short':[.78,1.09,.66,'短发球'],net:[.72,1.52,.61,'搓网'],lift:[1.49,1.36,3.25,'挑球'],drive:[.60,1.49,.39,'平抽'],clear:[1.57,2.43,2.24,'高远球'],drop:[1.16,2.39,.40,'吊球'],smash:[.76,2.65,.08,'杀球'] };
-const prepareTime=1.04, settleTime=1.35;
+const timing={ 'serve-short':[.64,1.02,.44,.14,'短发球'],net:[.58,1.36,.36,.12,'搓网'],
+  lift:[1.52,1.24,2.65,.25,'挑球'],drive:[.56,1.54,.43,.30,'平抽'],
+  clear:[1.54,2.36,2.16,.22,'高远球'],drop:[1.02,2.40,.07,.17,'吊球'],
+  smash:[.56,2.59,0,.36,'杀球'] };
+const prepareTime=1.23, settleTime=1.35;
 const initial=[[-3.10,.85],[3.20,-.85]];
 const mix=(a,b,t)=>a+(b-a)*t;
 const point=(a,b,t)=>({x:mix(a[0],b[0],t),y:mix(a[1],b[1],t)});
@@ -29,7 +32,7 @@ export function friendlyFrame(seconds,person) {
     stance[server]=[ends[server]*3.08,lane.serverY*.91];
     stance[receiver]=[ends[receiver]*3.31,lane.receiverY*1.03];
     if (remain<prepareTime){
-      const t=Math.min(1,remain/.73);
+      const t=Math.min(1,remain/.93);
       return result(feet.map((start,i)=>point(start,stance[i],ease(t))),t<.99?'reset-walk':'idle',
         null,t>=.99?{x:stance[server][0],y:stance[server][1],h:1.06}:null,
         t>=.99?`${person[server].name} · ${lane.side==='left'?'左':'右'}区发球`:'双方就位',false,
@@ -41,23 +44,29 @@ export function friendlyFrame(seconds,person) {
     for (const [shotIndex,[key,x,y]] of rally.shots.entries()) {
       const striker=shotIndex%2?receiver:server, nextPlayer=1-striker;
       const next=rally.shots[shotIndex+1];
-      const to=[x,y], [duration,height,arc,label]=timing[key];
+      const to=[x,y], [duration,height,arc,decay,label]=timing[key];
       if (shotIndex===0 && (!inServiceCourt({x,y},ends[receiver],lane.receiverY)||
           !stance.every(([sx,sy],side)=>inServiceCourt({x:sx,y:sy},ends[side],side===server?lane.serverY:lane.receiverY,true))))
         throw new Error('Practice serve must use the legal diagonal');
       const target=[];
-      target[striker]=[ends[striker]*(key==='smash'?3.8:3.19),from[1]*.20];
+      // Step back toward a base that leaves the opponent's likely reply covered.
+      target[striker]=[mix(from[0],ends[striker]*3.24,.73),from[1]*.30];
       const contact=catchFeet(x,y,ends[nextPlayer]);
       target[nextPlayer]=next?contact:toward(feet[nextPlayer],contact,.64);
       if (remain<duration){
         const t=remain/duration;
-        const heightAt=t=>mix(height,next?timing[next[0]][1]:0,t)+4*t*(1-t)*arc;
-        const ball={...point(from,to,t),h:heightAt(t)};
-        const sampleFlight=progress=>({...point(from,to,progress),h:heightAt(progress)});
-        const positions=feet.map((start,i)=>point(start,target[i],ease(i===striker?Math.max(0,t-.18)/.82:t)));
+        const arrival=next?timing[next[0]][1]:0;
+        const fall=key==='drop'?4.1:key==='smash'?1.48:1;
+        const sampleFlight=progress=>practiceFlight(from,to,height,arrival,arc,decay,fall,progress);
+        const ball=sampleFlight(t);
+        const receiverProgress=Math.max(0,(t-.075)/.925);
+        const positions=feet.map((start,i)=>point(start,target[i],
+          ease(i===striker?Math.max(0,t-.24)/.76:receiverProgress)));
+        const moving=positions.map((position,i)=>Math.hypot(position.x-target[i][0],position.y-target[i][1])>.08 &&
+          (i===striker?t>.24:receiverProgress>0));
         const stroke={id:`${rallyIndex}:${shotIndex}`,key,striker:person[striker].id};
         return result(positions,'move',stroke,ball,`${person[striker].name} · ${label}`,false,
-          {rallyIndex,shotIndex,phase:'flight',server,lane,t,striker,nextPlayer,next:Boolean(next),sampleFlight,
+          {rallyIndex,shotIndex,phase:'flight',server,lane,t,striker,nextPlayer,next:Boolean(next),sampleFlight,moving,
             originFoot:point(feet[striker],feet[striker],0),contactFoot:point(contact,contact,0)});
       }
       remain-=duration;
@@ -76,10 +85,15 @@ export function friendlyFrame(seconds,person) {
 
   function result(positions,motionHint,stroke,ball,caption,done,detail){
     const players=person.map((row,slot)=>({athleteId:row.id,label:row.name,side:slot,slot,hand:row.hand,
-      body:{height:row.height},position:positions[slot],motionHint,action:actionFor(slot,detail)}));
+      body:{height:row.height},position:positions[slot],motionHint:detail.moving?.[slot]===false?'idle':motionHint,action:actionFor(slot,detail)}));
     return {...detail,caption,done,frame:{version:WATCH_FRAME_VERSION,logicalMs,players,shuttle:ball&&{position:ball},stroke,
       score:{points:[...points],occupiedEnds:[...ends]}}};
   }
+}
+
+function practiceFlight(from,to,height,arrival,arc,decay,fall,t) {
+  const distance=t+(1-t)*t*decay;
+  return {...point(from,to,distance),h:mix(height,arrival,t**fall)+4*t*(1-t)*arc};
 }
 
 function actionFor(slot,{phase,t,server,striker,nextPlayer,next,serveSwing}){

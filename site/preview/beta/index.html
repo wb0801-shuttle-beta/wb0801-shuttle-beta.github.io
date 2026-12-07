@@ -14,13 +14,22 @@
   <header class="mast"><div class="mast-inner">
     <a class="brand" href="./" aria-label="羽林之巅试玩首页"><img src="../../icon-192.png" alt=""><span>羽林之巅<small>Beta</small></span></a>
     <div id="career-resources" class="career-resources" hidden><button type="button" data-action="nav" data-tab="events" aria-label="赛事日历"><span aria-hidden="true">▦</span> <b data-mast-week></b></button><button type="button" data-action="nav" data-tab="recruitment"><span>券</span> <b data-mast-tickets></b></button><button type="button" data-action="nav" data-tab="club"><span>TST</span> <b data-mast-cash></b></button></div>
-    <button class="quiet" id="career-menu" hidden>存档</button>
+    <button type="button" class="quiet" id="career-menu" aria-haspopup="dialog" aria-controls="game-menu" hidden>菜单</button>
   </div></header>
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
   <main id="main" class="content" tabindex="-1">
     <section class="empty"><h1>正在打开生涯</h1><p>正在检查已确认的进度。</p></section>
   </main>
   <nav id="nav" class="nav" aria-label="主要页面" hidden></nav>
+  <dialog id="game-menu" class="bottom-sheet" aria-labelledby="game-menu-title"><div class="stack">
+    <div class="between"><h2 id="game-menu-title">游戏菜单</h2><form method="dialog"><button type="submit" class="quiet">关闭</button></form></div>
+    <div class="game-menu-actions">
+      <button type="button" class="soft" data-action="nav" data-tab="files">生涯存档</button>
+      <button type="button" class="soft" data-action="new">返回标题</button>
+    </div>
+    <details><summary>声音与音量</summary><div data-menu-sound></div></details>
+    <details><summary>帮助</summary><p>日常从首页查看下一步。赛事页可切换本周、未来赛程与历史赛果。</p><p>生涯进度会在每次操作确认后自动保存。完整备份可在「生涯存档」导出。</p></details>
+  </div></dialog>
   <input type="file" id="backup-file" accept=".sdc,application/octet-stream" hidden>
   <script type="module" src="./play.js"></script>
 </body>

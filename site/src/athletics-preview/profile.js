@@ -18,7 +18,7 @@ import { validFounderLook } from '../watch/pixel-identity.js';
 
 export const PLAY_FORMAT = 'm54-athletics-preview-v1';
 export const DATABASE = 'shuttle-dynasty-pg4-isolated-m54-athletics';
-export const WRITER_EDITION = 10;
+export const WRITER_EDITION = 11;
 export const RUNTIME = 'm54-exact-js-v1';
 const randomToken = () => crypto.randomUUID().replaceAll('-', '');
 const keys = (value, fields) => value && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
