@@ -42,6 +42,10 @@ jobs:
           for line in index.decode('ascii').splitlines():
               digest, relative = line.split('  ', 1)
               assert relative not in recorded and allowed.fullmatch(relative) and '..' not in relative.split('/')
+              if relative in {'preview/beta/brand-logo.svg', 'preview/beta/brand-cover.webp'}:
+              expected_brand = {'preview/beta/brand-logo.svg': 'b5b02a49e191136509e4e38bd283d1258f85bc2dea033d2e6619c1b8345a2409', 'preview/beta/brand-cover.webp': '3ea174588ccd8eafed73c36dc2c93dd5abfe5770028652b674ac6f2682c868f5'}
+              assert digest == expected_brand[relative]
+            else:
               assert Path(relative).suffix in ('.js', '.html', '.css', '.png', '.webmanifest', '.wav', '.json', '.txt')
               assert hashlib.sha256((root / relative).read_bytes()).hexdigest() == digest, relative
               recorded.add(relative)

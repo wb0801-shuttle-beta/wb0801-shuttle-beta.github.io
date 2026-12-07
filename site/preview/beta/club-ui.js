@@ -1,56 +1,36 @@
-import { ATTRIBUTE_DICTIONARY } from '../../src/core/attributes.js';
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { PATTERNS } from '../../src/watch/pixel-identity.js';
 import { operationsAccount } from './operations-ui.js';
-import { btn,html,labelWeek,opt,portrait } from './views.js';
+import { btn,html,labelWeek,portrait } from './views.js';
 
 const crests=[['wave','海浪'],['eagle','苍鹰'],['tiger','猛虎'],['wolf','狼群'],['phoenix','凤凰'],['dragon','巨龙'],['thunder','雷霆'],['crown','王冠']];
-const tactics=[['balanced','均衡应变'],['placement','拉吊突击'],['counter','防守反击']];
 const safeCurrency=value=>new Intl.NumberFormat('zh-CN').format(value);
 
 export function openingView(trial) {
   const { program,development }=trial.state;
   const founder=development.career.entities.athletes.find(row=>row.id===development.career.opening.athleteId);
   const friend=program.friend;
-  if (program.phase==='intro') {
-    const condition=development.development.athletes.find(row=>row.athleteId===founder.id).condition;
-    return '<section class="card stack"><p class="eyebrow">完整新手教学 · 首次训练</p><h1>和好友开始训练</h1>'+
-      '<div class="dialogue">'+portrait(friend.id)+'<div><strong>'+html(friend.name)+'</strong>'+
-      '<p>「你来啦！先热热身，再陪我打两球。赢了就一起筹备俱乐部。」</p></div></div>'+
-      '<p class="muted">体能 '+Math.round(condition.energy)+'</p>'+
-      btn('athlete','查看你的能力','soft','data-id="'+html(founder.id)+'"')+
-      '<form id="m7-training" class="stack"><label>第一次练什么<select name="kind">'+
-      opt([['control','控球 · 标准'],['footwork','步法 · 轻量'],['serve','发球 · 标准']],'control')+
-      '</select></label><button type="submit" class="primary">确认并完成首次训练</button></form></section>';
-  }
-  if (program.phase==='training') {
-    return '<section class="card stack"><h1>继续首次训练周</h1><p>已确认训练安排。继续到本周真实结算。</p>'+
-      btn('world-week','继续训练周','primary')+'</section>';
-  }
-  if (program.phase==='challenge') {
-    const changes=Object.entries(program.training.changes).filter(([,change])=>change.delta!==0)
-      .map(([key,change])=>ATTRIBUTE_DICTIONARY[key].name+' '+(change.delta>0?'+':'')+change.delta).join(' · ');
-    return '<section class="card stack"><h1>'+html(friend.name)+'的教学挑战</h1>'+
-      '<div class="dialogue">'+portrait(friend.id)+'<div><strong>'+html(friend.name)+'</strong>'+
-      '<p>「我在后场等你。试试发个短球，看看落点！」</p></div></div>'+
-      (changes?'<p>训练提升 <strong>'+html(changes)+'</strong></p>':'')+
-      '<form id="m7-practice" class="stack">'+
-      '<label>练习战术<select name="template">'+opt(tactics,'balanced')+'</select></label>'+
-      '<div class="buttons"><button type="submit" name="watch" class="primary">'+(program.rallies.length?'继续挑战':'开始挑战')+'</button>'+
-      '<button type="submit" name="simulate" class="soft">模拟挑战</button></div></form></section>';
-  }
-  return '<section class="card stack"><p class="eyebrow">'+(friend?'完整新手教学 · 建队':'直接建立俱乐部')+'</p><h1>成立你的俱乐部</h1>'+
+  return '<section class="card stack founding"><h1>成立你的俱乐部</h1>'+
     (friend?'<div class="dialogue">'+portrait(friend.id)+'<div><strong>'+html(friend.name)+'</strong>'+
       '<p>「打得漂亮！现在给我们的俱乐部取个名字，挑一套队服吧。」</p></div></div>':'')+
-    '<form id="m7-found" class="stack"><label>俱乐部名称<input name="name" maxlength="28" required autocomplete="off"></label>'+
-    '<div class="found-preview" aria-label="创始球员球衣及徽章预览"><span data-found-player></span><span data-found-crest></span></div>'+
+    '<form id="m7-found" class="stack"><div class="found-preview" aria-label="创始球员球衣及徽章预览"><span data-found-player></span><div><span data-found-crest></span><b data-found-name>新俱乐部</b></div></div>'+
+    '<label><span class="field-heading">俱乐部名称</span><input name="name" maxlength="28" required autocomplete="off"></label>'+
     '<input type="hidden" name="crest" value="crest.wave">'+
-    '<div class="crest-picker" role="group" aria-label="徽章图案">'+crests.map(([id,name])=>
+    '<h2 class="field-heading">徽章</h2><div class="crest-picker" role="group" aria-label="徽章图案">'+crests.map(([id,name])=>
       '<button type="button" data-crest-choice aria-pressed="'+(id==='wave')+'" value="crest.'+id+'">'+html(name)+'</button>').join('')+'</div>'+
-    '<label>球衣纹样<select name="pattern">'+opt(PATTERNS.map((id,i)=>[id,['经典','斜纹','条纹','拼色'][i]]),PATTERNS[0])+'</select></label>'+
+    '<h2 class="field-heading">球衣</h2><input type="hidden" name="pattern" value="'+PATTERNS[0]+'"><div class="buttons" aria-label="球衣纹样">'+PATTERNS.map((id,i)=>
+      '<button type="button" class="soft" data-pattern-choice value="'+id+'">'+['经典','撞色','斜纹','拼色'][i]+'</button>').join('')+'</div>'+
     '<div class="form-row"><label>主色<input type="color" name="primary" value="#286652"></label>'+
     '<label>副色<input type="color" name="secondary" value="#f1d680"></label></div>'+
     '<button type="submit" class="primary">确认建队</button></form></section>';
+}
+
+export function practiceView(founder,friend) {
+  return `<section class="story-stage"><div class="story-controls stack"><h1>好友挑战</h1><div class="story-score" aria-label="剧情比分">
+    <small>剧情练习赛</small>${[founder,friend].map((p,i)=>`<div class="story-score-row" data-story-side="${i}">
+      <i aria-label="发球方" hidden></i>${portrait(p.id)}<strong>${html(p.name)}</strong><output>0</output></div>`).join('')}</div>
+    <p id="practice-caption">就位</p><div class="buttons">${btn('practice-pause','暂停','soft')}${btn('practice-skip','直接看结果','quiet')}</div>
+    <div id="practice-finish" class="stack" hidden><div class="dialogue">${portrait(friend.id)}<p><b>${html(friend.name)}</b>「走吧，一起组队！」</p></div>${btn('practice-finish','一起建立俱乐部','primary')}</div></div><canvas class="court" id="court" aria-label="好友挑战球场"></canvas></section>`;
 }
 
 export function clubView(trial) {

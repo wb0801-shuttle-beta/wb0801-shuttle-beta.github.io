@@ -4,6 +4,7 @@ import { mountPixelCourt } from '../../src/watch/pixel-court.js';
 import { controlledAthletes } from '../../src/athletics-preview/club-program.js';
 import { mountWatchCourt } from '../../src/watch/court.js';
 import { matchWardrobes, normalizeWardrobe } from '../../src/watch/pixel-wardrobe.js';
+import { drawPracticeVenue } from '../../src/watch/practice-visuals.js';
 
 export const pixelEnabled = document.documentElement.dataset.visual === PIXEL_VARIANT;
 const preference = 'sd:beta:view';
@@ -55,8 +56,9 @@ export function previewFounder(mark,{sex,appearanceSeed,founderLook}) {
   const dna=resolveFounderLook(sex,founderLook) ?? resolveVisualDNA({sex,appearance:{seed:appearanceSeed,revision:1}});
   const signature=JSON.stringify(dna);
   mark.dataset.dna=signature;
-  void load().then(assets=>assets.portrait(dna)).then(image=>{
-    if (mark.isConnected && mark.dataset.dna===signature) mark.replaceChildren(painter(image,28,28));
+  const body=mark.hasAttribute('data-creation-portrait');
+  void load().then(assets=>body?assets.frame(dna,matchWardrobes({identity:assets.teams,registry:assets.crests,managedSides:[true,false]})[0],'front','idle',false).ready:assets.portrait(dna)).then(image=>{
+    if (image && mark.isConnected && mark.dataset.dna===signature) mark.replaceChildren(painter(image,body?96:28,body?80:28));
   }).catch(()=>{});
 }
 
@@ -75,6 +77,12 @@ export function previewFounding(form,trial) {
     for (const choice of controls) choice.setAttribute('aria-pressed',String(choice.value===form.elements.crest.value));
   };
   form.addEventListener('click',event=>{
+    const pattern=event.target.closest('[data-pattern-choice]');
+    if(pattern){
+      form.elements.pattern.value=pattern.value;
+      for (const choice of form.querySelectorAll('[data-pattern-choice]'))choice.setAttribute('aria-pressed',String(pattern===choice));
+      form.elements.pattern.dispatchEvent(new Event('input',{bubbles:true}));
+    }
     const choice=event.target.closest('[data-crest-choice]');
     if (!choice) return;
     form.elements.crest.value=choice.value;
@@ -82,6 +90,7 @@ export function previewFounding(form,trial) {
     form.elements.crest.dispatchEvent(new Event('input',{bubbles:true}));
   });
   sync();
+  for (const choice of form.querySelectorAll('[data-pattern-choice]'))choice.setAttribute('aria-pressed',String(choice.value===form.elements.pattern.value));
   if (!pixelEnabled) return;
   const founder=athletesOf(trial).find(row=>row.id===trial.state.development.career.opening.athleteId);
   const dna=founderIdentity(trial,founder);
@@ -155,6 +164,14 @@ export function decoratePixel(root,trial) {
         mark.hidden=false;
       }).catch(()=>{});
     }
+    for (const mark of root.querySelectorAll('[data-recruit-sprite]')) {
+      const id=mark.dataset.recruitSprite, athlete=athletes.get(id), dna=identities.get(id);
+      if (!athlete||!dna)continue;
+      const [style]=matchWardrobes({identity:assets.teams,registry:assets.crests,gear:gearOf(trial),managedSides:[true,false]});
+      void assets.frame(dna,style,'front','idle',athlete.hand==='left').ready.then(image=>{
+        if (image&&mark.isConnected)mark.replaceChildren(painter(image,96,80));
+      }).catch(()=>{});
+    }
     for (const marker of root.querySelectorAll('[data-association]')) {
       const code=associations.get(athletes.get(marker.dataset.association)?.associationId);
       marker.textContent=flagFor(code) ?? code ?? '';
@@ -172,10 +189,10 @@ export function decoratePixel(root,trial) {
   });
 }
 
-export function mountAppearanceCourt(canvas,trial,projection,team) {
+export function mountAppearanceCourt(canvas,trial,projection,team,{practice=false}={}) {
   const classic = () => { canvas.dataset.renderer='classic';return mountWatchCourt(canvas); };
-  if (!requestedStyle()) return classic();
-  let view=classic(), disposed=false, recent;
+  if (!requestedStyle() && !(practice&&pixelEnabled)) return classic();
+  let view=classic(), disposed=false, recent, story, isPixel=false;
   void load().then(assets=>{
     if (disposed) return;
     const athletes=athletesOf(trial);
@@ -188,7 +205,7 @@ export function mountAppearanceCourt(canvas,trial,projection,team) {
     const nations=team ? projection.members.map(ids=>associations.get(byId.get(ids[0])?.associationId)) : null;
     const uniforms=matchWardrobes({ identity:assets.teams,registry:assets.crests,gear:gearOf(trial),nations,managedSides });
     view.dispose();
-    view=mountPixelCourt(canvas,{ assets,roster,uniforms,trace:traceEnabled ? ({ frame,people })=>{
+    view=mountPixelCourt(canvas,{ assets,roster,uniforms,trace:practice?({people})=>drawPracticeVenue(canvas,story,people,assets.kits,roster):traceEnabled ? ({ frame,people })=>{
       canvas.dispatchEvent(new CustomEvent('pixel-sample',{ bubbles:true,detail:{
         seq:frame.sequence,logicalMs:frame.logicalMs,rally:frame.rally,stroke:frame.stroke?.key,
         points:frame.score.points,shuttle:frame.shuttle?.position,uniforms:uniforms.map(row=>[row.kit.id,row.crest,row.crestVersion]),
@@ -197,7 +214,8 @@ export function mountAppearanceCourt(canvas,trial,projection,team) {
           dna:roster.get(player.athleteId),view,pose,left,ready:Boolean(image),foot,band,placement,position:player.position,role:player.role })),
       } }));
     } : null });
-    if (recent) view.draw(recent);
+    isPixel=true;
+    if (recent) view.draw(practice?{...recent,shuttle:null,stroke:null}:recent);
   }).catch(()=>{});
-  return { draw(frame) { recent=frame;view.draw(frame); },dispose() { disposed=true;recent=null;view.dispose(); } };
+  return { draw(frame,shot) { recent=frame;story=shot;view.draw(practice&&isPixel?{...frame,shuttle:null,stroke:null}:frame); },dispose() { disposed=true;recent=null;story=null;view.dispose(); } };
 }

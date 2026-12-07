@@ -15,6 +15,7 @@ import { athleteCareer, careerNotices, entryStatus, nextCareerAction, projectPre
 import { isWorldTrial, registrationMenu, scheduleFor, selectableProject, worldEntryChoices } from '../../src/world/career.js';
 import { soundChannels } from '../../src/watch/athletics-audio.js';
 import { FOUNDER_LOOK_OPTIONS } from '../../src/watch/pixel-identity.js';
+import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { html,labels,btn,opt,portrait } from './ui-parts.js';
 import { playerButton,playerInformation } from './player-ui.js';
 export {html,labels,btn,opt,portrait};
@@ -45,6 +46,10 @@ export function navView(tab,opening=false) {
 }
 
 export function creationView(hasSaved,draft,step) {
+  if(step==='cover') return `<section class="game-cover"><img class="cover-art" src="./brand-cover.webp" alt="" fetchpriority="high">
+    <div class="cover-start"><img src="./brand-logo.svg" alt="羽林之巅"><span class="cover-beta">Beta</span>
+      ${btn(hasSaved?'resume':'creation-profile',hasSaved?'继续生涯':'创建创始球员','primary')}
+      ${hasSaved?btn('creation-profile','创建创始球员','quiet'):''}${btn('import','从完整备份恢复','quiet')}</div></section>`;
   if (step==='ratings') {
     return `<section class="card stack"><div class="between"><h1>分配能力</h1>
       ${btn('creation-profile','返回资料','quiet')}</div>
@@ -63,16 +68,14 @@ export function creationView(hasSaved,draft,step) {
       <dialog id="creation-modes" aria-labelledby="creation-mode-title"><section class="stack">
         <h2 id="creation-mode-title">选择开局方式</h2>
         ${btn('creation-start','完整新手教学','primary','data-mode="guided"')}
-        <p class="muted">跟好友一起训练、挑战，再建立俱乐部。</p>
         ${btn('creation-start','直接建立俱乐部','soft','data-mode="direct-club"')}
-        <p class="muted">建队后自由安排招募、训练和参赛。</p>
         <form method="dialog"><button class="quiet">返回分配</button></form>
       </section></dialog></section>`;
   }
   const {profile}=draft;
   return `<form id="creation-profile" class="card stack">
       <h1>创建创始球员</h1>
-      <div class="creation-avatar"><span data-creation-portrait aria-label="创始球员头像" role="img"></span>${btn('creation-portrait','随机外观')}</div>
+      <div class="creation-avatar"><div><strong data-creation-name>${html(profile.name||'新秀球员')}</strong><small>16 岁</small>${btn('creation-portrait','随机外观')}</div><span data-creation-portrait aria-label="创始球员造型" role="img"></span></div>
       <details class="founder-looks"><summary>自定义外观</summary><div data-look-controls></div></details>
       <label>姓名<input name="name" required maxlength="36" autocomplete="off" value="${html(profile.name)}" placeholder="输入球员姓名"></label>
       <div class="form-row"><label>性别<select name="sex" aria-label="性别">${opt([['female','女'],['male','男']],profile.sex)}</select></label>
@@ -150,30 +153,46 @@ export function homeView(trial, read = new Set()) {
 
 const selection = (name,label,options) => `<label><span>${label}</span><select name="${name}" aria-label="${label}">${options}</select></label>`;
 
-export function trainingView(trial, drafts = new Map()) {
-  const active = trial.state.development.activity;
-  const rows = trainingRows(trial);
-  const body = rows.map(row => {
-    const { athlete, report } = row;
-    const draft = drafts.get(athlete.id) ?? recoveryPlan;
-    const options = `<div data-plan="${html(athlete.id)}" class="stack">
-      ${selection('direction','训练方向',opt(Object.entries(TRAINING_DIRECTIONS).map(([key,value]) => [key,value.label]),draft.direction))}
-      ${selection('focus','专项重点',focusOptions(draft.direction,draft.focus))}
-      ${selection('intensity','强度',opt(Object.entries(TRAINING_INTENSITIES).map(([key,value]) => [key,value.label]),draft.intensity))}
-      <p class="muted" data-plan-warning aria-live="polite"></p></div>`;
-    return `<section class="card stack"><div class="player-row">${playerInformation(row)}</div>${conditionView(row,false)}
-      ${row.matchWeek ? `<p class="muted">${row.locked ? '本周已锁定参赛' : '本周有可参与赛程'}，请核对强度与恢复。</p>` : ''}
-      ${active ? `<p>${row.plan ? '本周已确认 · '+html(TRAINING_DIRECTIONS[row.plan.direction].label)+' · '+html(TRAINING_INTENSITIES[row.plan.intensity].label) : '本周没有单独训练计划。'}</p>` :
-        rows.length === 1 ? options : `<details${athlete.id === founder(trial).id ? ' open' : ''}><summary>调整 ${html(athlete.name)} 的计划</summary>${options}</details>`}
-      <details><summary>最近周报</summary>${report ? `<p>${html(labelWeek(report.week))} · ${report.maintained} 项能力维持 · ${report.matchCount} 场</p>
-      <ul class="fact">${[...report.improved,...report.declined].map(change => `<li>${html(trainingName(change.attribute))} · ${change.delta > 0 ? '+' : ''}${change.delta.toFixed(3)}</li>`).join('')}</ul>` :
-      '<p class="muted">首次周结算后显示实际成长与负荷。</p>'}</details></section>`;
-  }).join('');
-  return `${heading('训练与恢复', labelWeek(trial.state.clock.absoluteWeek))}${active ? body :
-    `<form id="training-form" class="stack"><div class="card stack"><div class="buttons">
-    ${btn('suggest-training','按建议安排全队','soft')}${btn('rest-training','全队恢复','soft')}
-    ${btn('previous-training','沿用上周计划','soft',rows.some(row => row.previousAllowed) ? '' : 'disabled')}</div>
-    <button type="submit" class="primary">确认本周计划</button></div>${body}</form>`}`;
+export const trainingPlanText = plan => plan ? TRAINING_DIRECTIONS[plan.direction].label+' · '+trainingName(plan.focus)+' · '+TRAINING_INTENSITIES[plan.intensity].label : '未安排';
+
+export function trainingView(trial,drafts=new Map(),{tutorial=false}={}) {
+  const {program,development}=trial.state;
+  const active=development.activity;
+  const phase=tutorial?program.phase:null;
+  const readyForChallenge=phase==='challenge';
+  const rows=trainingRows(trial);
+  const editing=!active&&!readyForChallenge;
+  const previous=rows.some(row=>row.previousAllowed);
+  const guidedPlan={direction:'control',focus:'control',intensity:'standard'};
+  const showCost=Boolean(program?.clubId);
+  const estimate=rows.filter(({athlete})=>(drafts.get(athlete.id)??recoveryPlan).intensity!=='rest').length*M7_ECONOMY.training;
+  const dialogue=tutorial?'<div class="dialogue">'+portrait(program.friend.id)+'<div><b>'+html(program.friend.name)+'</b><p>'+(
+    readyForChallenge?'手感热起来了。来打一场！':phase==='training'?'计划已定，看看练得怎样。':'先练个专项。热身好了，咱们上场。')+'</p></div></div>':'';
+  const actions=phase==='training'?btn('world-week','完成首次训练','primary'):readyForChallenge?
+    '<div class="buttons">'+btn('practice-start','开始挑战','primary')+btn('practice-result','直接看结果','quiet')+'</div>':'';
+  const quick=editing&&!tutorial?'<div class="training-quick">'+btn('suggest-training','按建议安排全队')+btn('previous-training','沿用上周计划','soft',previous?'':'disabled')+btn('rest-training','全队恢复')+'</div>':'';
+  function playerPlan(row){
+    const {athlete,condition,matchWeek,locked,report}=row;
+    const draft=drafts.get(athlete.id)??(tutorial?guidedPlan:recoveryPlan);
+    const growth=report?.improved.toSorted((a,b)=>b.delta-a.delta).slice(0,2)??[];
+    const recent=report&&'<div class="training-growth"><span>最近成长</span>'+(
+      growth.length?growth.map(change=>'<b>'+html(trainingName(change.attribute))+' +'+change.delta.toFixed(3)+'</b>').join(''):'<span>本次无正向变化</span>')+'</div>';
+    const recap='<div class="training-recap">'+(recent||'')+(report?'<small>体能 '+Math.round(report.condition.energy)+' · 疲劳 '+Math.round(report.condition.fatigue)+' · 竞技 '+Math.round(report.condition.form)+'</small>':'')+'</div>';
+    const editor='<div data-plan="'+html(athlete.id)+'" class="training-editor">'+
+      selection('direction','方向',opt(Object.entries(TRAINING_DIRECTIONS).map(([key,value])=>[key,value.label]),draft.direction))+
+      selection('focus','专项',focusOptions(draft.direction,draft.focus))+
+      selection('intensity','强度',opt(Object.entries(TRAINING_INTENSITIES).filter(([key])=>!tutorial||key!=='rest').map(([key,value])=>[key,value.label]),draft.intensity))+
+      '<p class="muted" data-plan-warning aria-live="polite"></p></div>';
+    const identity='<span class="training-identity">'+portrait(athlete.id)+'<span><b>'+html(athlete.name)+'</b><small>'+html(row.assigned.map(cat=>labels[cat]).join(' · ')||'未分配')+(matchWeek?(locked?' · 赛事锁定':' · 本周有赛程'):'')+'</small></span></span>';
+    const highlight=growth[0]&&'<b class="growth-chip">'+html(trainingName(growth[0].attribute))+' +'+growth[0].delta.toFixed(3)+'</b>';
+    const summary='<span class="training-row-summary">'+identity+'<span><small data-training-plan>'+html(trainingPlanText(editing?draft:row.plan))+'</small>'+(highlight||'')+'</span><span class="training-energy" aria-label="体能 '+Math.round(condition.energy)+'"><b>'+Math.round(condition.energy)+'</b><span>体能</span></span></span>';
+    if(editing)return '<details class="training-member" name="training-squad"'+(rows.length===1?' open':'')+'><summary aria-label="调整 '+html(athlete.name)+' 的计划">'+summary+'</summary>'+editor+recap+'</details>';
+    return '<div class="training-member">'+summary+recap+'</div>';
+  }
+  const body='<div class="training-members">'+rows.map(playerPlan).join('')+'</div>';
+  return '<section class="stack training-room"><div class="training-banner"><div><h1>训练馆</h1><small>'+rows.length+' 名球员</small></div>'+portrait(rows[0].athlete.id)+'</div>'+dialogue+
+    (editing?'<form id="training-form" class="stack">'+quick+body+'<div class="training-confirm">'+(showCost?'<span>预计训练费 <b data-training-cost>'+estimate+' TST</b></span>':'')+
+      '<button type="submit" class="primary">'+(tutorial?'开始首次训练':'确认本周计划')+'</button></div></form>':body+actions)+'</section>';
 }
 
 export function focusOptions(direction, focus) {

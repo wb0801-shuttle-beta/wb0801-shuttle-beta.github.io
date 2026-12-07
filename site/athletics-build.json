@@ -544,6 +544,8 @@
     "/art-k1/registry/team_identity.json",
     "/icon-192.png",
     "/icon-512.png",
+    "/preview/beta/brand-cover.webp",
+    "/preview/beta/brand-logo.svg",
     "/preview/beta/club-ui.js",
     "/preview/beta/index.html",
     "/preview/beta/manifest.webmanifest",
@@ -553,6 +555,8 @@
     "/preview/beta/play.js",
     "/preview/beta/player-ui.js",
     "/preview/beta/recruitment-ui.js",
+    "/preview/beta/reveal-ui.js",
+    "/preview/beta/story-ui.js",
     "/preview/beta/ui-parts.js",
     "/preview/beta/views.js",
     "/preview/creation/worlds.js",
@@ -634,17 +638,20 @@
     "/src/watch/audio-recipes.js",
     "/src/watch/court.js",
     "/src/watch/frame.js",
+    "/src/watch/friendly-story.js",
     "/src/watch/pixel-assets.js",
     "/src/watch/pixel-camera.js",
     "/src/watch/pixel-court.js",
     "/src/watch/pixel-identity.js",
     "/src/watch/pixel-wardrobe.js",
     "/src/watch/player.js",
+    "/src/watch/practice-visuals.js",
     "/src/watch/referee.js",
+    "/src/watch/story-shuttle.js",
     "/src/world/career.js",
     "/src/world/policy.js"
   ],
-  "epoch": 9,
+  "epoch": 10,
   "database": "shuttle-dynasty-pg4-isolated-beta",
   "entry": "/preview/beta/",
   "variant": "beta",
@@ -1193,6 +1200,8 @@
     "/art-k1/registry/team_identity.json",
     "/icon-192.png",
     "/icon-512.png",
+    "/preview/beta/brand-cover.webp",
+    "/preview/beta/brand-logo.svg",
     "/preview/beta/club-ui.js",
     "/preview/beta/index.html",
     "/preview/beta/manifest.webmanifest",
@@ -1202,6 +1211,8 @@
     "/preview/beta/play.js",
     "/preview/beta/player-ui.js",
     "/preview/beta/recruitment-ui.js",
+    "/preview/beta/reveal-ui.js",
+    "/preview/beta/story-ui.js",
     "/preview/beta/ui-parts.js",
     "/preview/beta/views.js",
     "/preview/creation/worlds.js",
@@ -1283,17 +1294,20 @@
     "/src/watch/audio-recipes.js",
     "/src/watch/court.js",
     "/src/watch/frame.js",
+    "/src/watch/friendly-story.js",
     "/src/watch/pixel-assets.js",
     "/src/watch/pixel-camera.js",
     "/src/watch/pixel-court.js",
     "/src/watch/pixel-identity.js",
     "/src/watch/pixel-wardrobe.js",
     "/src/watch/player.js",
+    "/src/watch/practice-visuals.js",
     "/src/watch/referee.js",
+    "/src/watch/story-shuttle.js",
     "/src/world/career.js",
     "/src/world/policy.js"
   ],
-  "hash": "6365e0bb2507db4f1fe6",
+  "hash": "18da9210c143c146c2fe",
   "sourceCommit": "8bc5b94c389d8dc6eaefca6c15b3583ce36cc42b",
   "sourceBuild": "03299c3d3ef0581970e5",
   "files": [
@@ -3474,12 +3488,20 @@
       "sha256": "dba889fb74069806015f1c777b336f5ec277a66fa1d21fa91a4c32cd228b658f"
     },
     {
+      "path": "/preview/beta/brand-cover.webp",
+      "sha256": "3ea174588ccd8eafed73c36dc2c93dd5abfe5770028652b674ac6f2682c868f5"
+    },
+    {
+      "path": "/preview/beta/brand-logo.svg",
+      "sha256": "b5b02a49e191136509e4e38bd283d1258f85bc2dea033d2e6619c1b8345a2409"
+    },
+    {
       "path": "/preview/beta/club-ui.js",
-      "sha256": "a378bae708a55bdf8f2cc91c8d1524fbd1958d94efcd7dc042de26237b5886a6"
+      "sha256": "69e0f81abb26a9e0857c029f2c4df1c3ecc53800cb815e8e200f8252aa4658c6"
     },
     {
       "path": "/preview/beta/index.html",
-      "sha256": "18dd9b074b36118c30c213a50a38d29eb458e7a800ce4392bfb1bc5afe2488a1"
+      "sha256": "e5bc41513b232d9cde588de6d798ceeb6b6c2cd0499b60714c9b26fde6b67bed"
     },
     {
       "path": "/preview/beta/manifest.webmanifest",
@@ -3491,23 +3513,31 @@
     },
     {
       "path": "/preview/beta/pixel-ui.js",
-      "sha256": "e244c6a26284da6a47a8c8bd3fc031e12c7339a3613b460d3ec8270d01edb890"
+      "sha256": "cf307fcb8da14fc6b498028771d0608ead7ed938dc48f9029c7dc02e9f2f1fb9"
     },
     {
       "path": "/preview/beta/play.css",
-      "sha256": "b260fec9b9c558a743c56dfd18296e60df0a08f5e76634226a852e79b6b42c66"
+      "sha256": "566ce6951084a9f8143bd14116c2df0cc320c5a6094282f47258fac2c42ebedb"
     },
     {
       "path": "/preview/beta/play.js",
-      "sha256": "9cf0e7748c096acd1fb7b27008ba90b449a696f607d0b27567db9bd5cf55430b"
+      "sha256": "8f17cb4dfc7dfe1b2a8e485ddcf54ed87cce295f905964b3867e9332a6352635"
     },
     {
       "path": "/preview/beta/player-ui.js",
-      "sha256": "8d129ef27707200d24f38e880790472adb07634cc9867d3ac85b4d43d8a1f3b4"
+      "sha256": "9e4896b00f20f0379203365b9913e1fdbbe7990d424c69d843bf82fa272f8180"
     },
     {
       "path": "/preview/beta/recruitment-ui.js",
-      "sha256": "d242d7d91269295f55de7ab6a95fbb918dfc6b3b09a9d45405682d53ed6ed2c3"
+      "sha256": "55cdabf5c0dc2cc754d202259e02723658e63588fee956c58d3f640344702f58"
+    },
+    {
+      "path": "/preview/beta/reveal-ui.js",
+      "sha256": "2e1ec18cb26085b4416f8eccf2e72192116201c173002538926f30351c431862"
+    },
+    {
+      "path": "/preview/beta/story-ui.js",
+      "sha256": "a107ae7b776b6940fc91b8fac6f711c9e3a1050f9583c4c7d8f882877eb76c6e"
     },
     {
       "path": "/preview/beta/ui-parts.js",
@@ -3515,7 +3545,7 @@
     },
     {
       "path": "/preview/beta/views.js",
-      "sha256": "aa4af51f44a27dca895972f8874847191a82011d3d35c33a8892fe3c8bfc455b"
+      "sha256": "b52095bd36a38d922d66645033b6949cba0f8a6f2058d8561928be9969099fae"
     },
     {
       "path": "/preview/creation/worlds.js",
@@ -3571,7 +3601,7 @@
     },
     {
       "path": "/src/athletics-preview/profile.js",
-      "sha256": "53a382289460a9b1de48e9b0eaf73a93b04b9d3d284929ea33901b950ee6424f"
+      "sha256": "2641ca67071e633402cc16736b49244bad267ade3e531648380497f850107329"
     },
     {
       "path": "/src/athletics-preview/prologue.js",
@@ -3834,6 +3864,10 @@
       "sha256": "5487c37c25d5ad227dc4e37e3504163cc88e770c7323dc5eef494daa326e6b0b"
     },
     {
+      "path": "/src/watch/friendly-story.js",
+      "sha256": "0d6191cc4da9a681ed2395ede201f5717038a73998e6b4a3b8c22473ba4fd3d8"
+    },
+    {
       "path": "/src/watch/pixel-assets.js",
       "sha256": "59fcdb8f81ea2a30046cad5e469f187dd663d855391ecda096cce3087f74a144"
     },
@@ -3858,8 +3892,16 @@
       "sha256": "4b82809c522bdef79b865af753242f8c74dc77316bac29a77b8b93715c2578f2"
     },
     {
+      "path": "/src/watch/practice-visuals.js",
+      "sha256": "542eb6e8da566a2b0f8a9ad0c9b38c666f7651ee0a1ced5e95eff484f05c64fe"
+    },
+    {
       "path": "/src/watch/referee.js",
       "sha256": "3a762878c65f1332e1a79dd4cb26408a42a6f4b169b3ec4b4ad92a764c14c684"
+    },
+    {
+      "path": "/src/watch/story-shuttle.js",
+      "sha256": "e0e0cc365d9e93af460c6ff8ad412c9d51286bb4310e6725926d6ba1af532f78"
     },
     {
       "path": "/src/world/career.js",
@@ -3870,5 +3912,7 @@
       "sha256": "dd0cca95b301e6f529a6b2e9f2f56ff868a7eed122ee599b5da1e734eaedd4f3"
     }
   ],
-  "refereeAudio": "Kokoro-82M-v1.0-pinned"
+  "refereeAudio": "Kokoro-82M-v1.0-pinned",
+  "previousBuild": "6365e0bb2507db4f1fe6",
+  "release": "GF-RESET-01B+01C"
 }
