@@ -1,9 +1,10 @@
 name: Publish Shuttle Dynasty Beta
 on:
+  # Routine Beta releases follow BETA-RELEASE.md. The dispatch digest checks artifact integrity.
   workflow_dispatch:
     inputs:
       approved_index_sha256:
-        description: SHA-256 of the publicly cleared release's SITE-SHA256SUMS.txt
+        description: SHA-256 of the candidate SITE-SHA256SUMS.txt
         required: true
         type: string
 permissions:
@@ -32,7 +33,7 @@ jobs:
           assert os.environ['REF'] == 'refs/heads/main'
           index = Path('SITE-SHA256SUMS.txt').read_bytes()
           assert hashlib.sha256(index).hexdigest() == os.environ['EXPECTED']
-          allowed = re.compile(r'(?:index\.html|athletics-build\.json|icon-(?:192|512)\.png|preview/(?:beta|creation)/[\w./-]+|src/[\w./-]+|art-k1/(?:assets|registry)/[\w./-]+|referee/neural-v1/[\w.-]+)')
+          allowed = re.compile(r'(?:index\.html|design/gf-reset-01a/index\.html|athletics-build\.json|icon-(?:192|512)\.png|preview/(?:beta|creation)/[\w./-]+|src/[\w./-]+|art-k1/(?:assets|registry)/[\w./-]+|referee/neural-v1/[\w.-]+)')
           root = Path('site')
           assert not root.is_symlink()
           paths = list(root.rglob('*'))
