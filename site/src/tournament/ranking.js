@@ -4,6 +4,7 @@ import { exact } from '../core/transaction-data.js';
 import { byId, estimatePairs, rankKey, tourTable, worldTable } from './ranking-math.js';
 import { individualSettlement, teamSettlement } from './ranking-results.js';
 import { ESTIMATE_RULE, TOUR_RULE, WORLD_RULE } from './ranking-rules.js';
+import { FULL_WORLD_POLICY } from '../world/policy.js';
 
 const key = value => typeof value === 'string' && /^[a-z0-9][a-z0-9:._/|-]{0,670}$/i.test(value);
 const defer = code => ({ status: 'rejected', code });
@@ -225,8 +226,10 @@ export function rankingForPublication(state, edition, category, entrantId, athle
       if (athleteIds.length !== 2 || createPairId(state.careerId, category, ...athleteIds) !== entrantId) return null;
     } catch { return null; }
   } else if (athleteIds.length !== 1 || athleteIds[0] !== entrantId) return null;
-  // Finals and Olympic qualifiers have their own qualification systems.
-  if (edition.eligibility.qualificationKind === 'olympic') return null;
+  // Public qualification is separate. The small game world derives its
+  // Olympic qualification from a frozen ranking with association quotas.
+  if (edition.eligibility.qualificationKind === 'olympic' &&
+      (edition.scope!=='sandbox'||edition.sourceId!==FULL_WORLD_POLICY)) return null;
   const tour = edition.eligibility.qualificationKind === 'tour-finals';
   const tourSeason = [publication.tour, publication.closedTour].find(row => row?.season === edition.season);
   if (tour && !tourSeason) return null;

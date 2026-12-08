@@ -2,8 +2,12 @@ import { personOnCourt,placeCourtSprite } from './pixel-camera.js';
 import { screenFlight } from './story-shuttle.js';
 
 // Local practice broadcast dressing. Ranked games keep the existing renderer.
-export function drawPracticeBackdrop({ctx,camera,width}){
-  paintStands(ctx,width,Math.max(16,camera.project({x:6.7,y:0}).y-12));
+export function drawPracticeBackdrop(layer){
+  drawCourtBackdrop(layer,'飞羽训练馆');
+}
+
+export function drawCourtBackdrop({ctx,camera,width},label=''){
+  paintStands(ctx,width,Math.max(16,camera.project({x:6.7,y:0}).y-12),label);
 }
 
 export function drawPracticeShuttle({ctx,camera,ratio,people},practice,kits,roster){
@@ -45,7 +49,7 @@ function racketTip(people,roster,kits,slot,foot,pose,camera,ratio,ends){
   return {x:placement.x+placement.width*(left?96-x:x)/96,y:placement.y+placement.height*y/80};
 }
 
-function paintStands(ctx,width,depth){
+function paintStands(ctx,width,depth,label){
   ctx.save();
   ctx.beginPath();ctx.rect(0,0,width,depth);ctx.clip();
   ctx.fillStyle='#172c30';ctx.fillRect(0,0,width,depth);
@@ -62,11 +66,11 @@ function paintStands(ctx,width,depth){
   }
   ctx.fillStyle='#3a5c53';ctx.fillRect(0,depth-12,width,12);
   ctx.fillStyle='#a5b68b';ctx.fillRect(0,depth-1,width,1);
-  ctx.fillStyle='#ead7a3';ctx.font='700 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('飞羽训练馆',Math.min(64,width/4),depth-6);
+  ctx.fillStyle='#ead7a3';ctx.font='700 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,Math.min(64,width/4),depth-6);
   ctx.restore();
 }
 
-function paintShuttle(ctx,{x,y},angle,scale){
+export function paintShuttle(ctx,{x,y},angle,scale){
   ctx.translate(x,y);ctx.rotate(angle);ctx.scale(scale,scale);
   ctx.lineWidth=.75;ctx.strokeStyle='#223a30';ctx.fillStyle='#fff9dc';
   ctx.beginPath();ctx.moveTo(0,-1.5);ctx.lineTo(-8,-4);ctx.lineTo(-7,-1.6);ctx.lineTo(-8,0);

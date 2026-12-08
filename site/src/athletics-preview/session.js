@@ -1,7 +1,7 @@
 import { openIncrementalStore } from '../checkpoint/incremental-store.js';
 import { BACKUP_MAX_BYTES, encodeCareerBackup, restoreCareerBackup } from '../checkpoint/portable-backup.js';
 import { parseStrictJSON } from '../checkpoint/encoding.js';
-import { DATABASE, RUNTIME, WRITER_EDITION, createPlayProfile } from './profile.js';
+import { DATABASE, FULL_GAME_PROFILE, RUNTIME, WRITER_EDITION, createPlayProfile } from './profile.js';
 import { M7_PROFILE } from './club-program.js';
 import { RECRUITMENT_PROFILE } from './recruitment.js';
 import { OPERATIONS_PROFILE } from './operations.js';
@@ -33,6 +33,11 @@ export function knownTrials(storage = localStorage) {
 }
 
 export const PROBLEMS = Object.freeze({
+  'legacy-no-active-contract': '仅能安排俱乐部现役签约球员退役。',
+  'legacy-court-or-week-locked': '该球员本周的训练或赛事仍待结束。',
+  'legacy-under-age': '下一代年满 16 岁后可入队。',
+  'legacy-predecessor-active': '当前传承球员仍在役。',
+  'legacy-signing-cash': '可用资金不足以支付传承球员的签约费及首周薪资。',
   'club-guidance-missing': '请先完成页面列出的经营教学任务。',
   'club-operating-shortfall': '本周已确认资金不足以支付必要费用。此进度仍可备份，当前没有执行危机救助。',
   'club-travel-insufficient': '扣除已有预留后，余额不足以承担本次出行。',
@@ -42,6 +47,21 @@ export const PROBLEMS = Object.freeze({
   'club-roster-unchanged': '选中的阵容已经确认。',
   'club-enable-next-week': '请在尚未安排训练和报名的新周启用经营。',
   'club-guidance-roster-empty': '请先安排至少一项比赛阵容。',
+  'club-management-existing': '俱乐部经营已启用。',
+  'club-management-required': '请先在俱乐部页面启用经营。',
+  'club-management-guided': '请先完成经营教学。',
+  'club-career-ended': '俱乐部生涯已结束，仍可查看历史和导出备份。',
+  'club-contract-not-active': '这份合约已到期，或球员不属于当前俱乐部。',
+  'club-contract-renewal-window': '最后一个赛季才能续约，每份有效合约可预先续约一次。',
+  'club-contract-week-locked': '请先完成已开始的训练或退出相关赛事，再处理解约。',
+  'club-contract-lineage': '传承球员可在生涯档案中安排退役。',
+  'club-retired-coach-unavailable': '这名退役球员暂不可聘为教练。',
+  'club-cash-reserve': '可用资金不足。请保留参赛预留及下一周必要费用。',
+  'club-coach-occupied': '该教练岗位已有人员。',
+  'club-coach-empty': '该岗位暂无教练。',
+  'club-facility-max': '该设施已达到最高等级。',
+  'club-endorsement-unavailable': '当前成绩、合约名额或品牌类别不符合此次合作条件。',
+  'club-product-unavailable': '该授权条件尚未满足，或授权仍有效。',
   'r-activation-required': '请先启用招募。',
   'r-legacy-guidance-age': '历史好友已超过完整的 18 岁待签窗口，可继续及备份原版进度。',
   'r-activation-unavailable': '此生涯已启用招募，或尚未满足启用条件。',
@@ -94,7 +114,7 @@ export function messageFor(value) {
 
 export async function openTrial(descriptor, { slot, create = false, backup, storage = localStorage,
   writerEpoch = WRITER_EDITION, diagnostics = false, database = DATABASE } = {}) {
-  const latest=[M7_PROFILE,RECRUITMENT_PROFILE,OPERATIONS_PROFILE].includes(descriptor?.format);
+  const latest=[M7_PROFILE,RECRUITMENT_PROFILE,OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(descriptor?.format);
   if (create && !latest) throw new RangeError('历史开局只可读取或恢复');
   const profile = createPlayProfile(descriptor);
   if (latest) slot='m7-'+descriptor.tokens.careerToken;

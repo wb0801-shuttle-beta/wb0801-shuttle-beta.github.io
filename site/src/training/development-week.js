@@ -6,7 +6,7 @@ import { isToken } from '../core/identity.js';
 import { acceptTransaction, proposeTransaction } from '../core/transactions.js';
 import { exact, isWeekAdvance } from '../core/transaction-data.js';
 import { isMatchRuling, terminalRuling } from '../core/match-rulings.js';
-import { applyHealthForm, createCondition, FORM_PARAMETERS, normalizeTrainingPlan, TRAINING_INTENSITIES,
+import { applyHealthForm, createCondition, FORM_PARAMETERS, normalizeTrainingPlan, recoverCondition, TRAINING_INTENSITIES,
   validateCondition } from './conditioning.js';
 import { adoptMatchInjury, createHealth, evaluateInjuryWeek, INJURY_CONTEXT_ID, INJURY_TRIAL_ID,
   inspectInjuryTraining, readInjuryRestrictions, validateHealth, verifyInjuryRandom } from './injury.js';
@@ -314,7 +314,7 @@ function exposureByAthlete(matchEvidence) {
   return byAthlete;
 }
 
-export function prepareDevelopmentClose(snapshot, { transactionId, revision }) {
+export function prepareDevelopmentClose(snapshot, { transactionId, revision }, trainingSupport) {
   if (!snapshot.activity || !isToken(transactionId) || !isToken(revision)) throw new RangeError('development week is not open');
   validateDevelopmentSnapshot(snapshot, { verifyTaskReplay: false });
   const { career, activity, development } = snapshot, absoluteWeek = activity.absoluteWeek;
@@ -324,9 +324,14 @@ export function prepareDevelopmentClose(snapshot, { transactionId, revision }) {
   const training = new Map(activity.plans.map(row => [row.athleteId, row.plan]));
   const effects = development.athletes.map((row, index) => {
     const athlete = athletes.get(row.athleteId);
-    const { input, load, matchCount } = finished.growth[index];
-    const condition = finished.athletes[index].condition;
+    const { input:baseInput, load, matchCount } = finished.growth[index];
     const actual = exposures.get(athlete.id), plan = training.get(athlete.id) ?? null;
+    const support = trainingSupport?.(athlete.id,plan);
+    const condition = support?.recoveryBonus ? recoverCondition(finished.athletes[index].condition,
+      {fraction:support.recoveryBonus}) : finished.athletes[index].condition;
+    const input = support?.stimulusBonus ? { ...baseInput,
+      training:Object.fromEntries(Object.entries(baseInput.training).map(([key,value])=>
+        [key,Math.min(100,Math.round(value*(1+support.stimulusBonus)))])) } : baseInput;
     const sources = { trainingId: plan ? 'training:' + athlete.id + ':' + absoluteWeek : null,
       matchTaskIds: actual?.matchTaskIds ?? [] };
     const injuryInput = { athlete, absoluteWeek, condition, training: input.training,
@@ -347,7 +352,7 @@ export function prepareDevelopmentClose(snapshot, { transactionId, revision }) {
     absoluteWeek, effects, withdrawals: structuredClone(activity.withdrawals) };
 }
 
-export function submitDevelopmentClose(adapter, proposed) {
+export function submitDevelopmentClose(adapter, proposed, trainingSupport) {
   const before = adapter.read(), { career } = before;
   if (proposed?.careerId !== career.careerId) return reject('wrong-career');
   const known = before.development.receipts.find(row => row.absoluteWeek === proposed.absoluteWeek);
@@ -361,7 +366,7 @@ export function submitDevelopmentClose(adapter, proposed) {
   }
   if (proposed.parentRevision !== career.revision) return reject('stale-parent');
   let expected;
-  try { expected = prepareDevelopmentClose(before, proposed); } catch { return reject('invalid-development-week'); }
+  try { expected = prepareDevelopmentClose(before, proposed, trainingSupport); } catch { return reject('invalid-development-week'); }
   if (!same(expected, proposed)) return reject('development-proof-conflict');
   const { careerId, transactionId, parentRevision, revision, absoluteWeek, effects, withdrawals } = expected;
   const candidate = proposeTransaction(career, { careerId, transactionId, parentRevision, revision,

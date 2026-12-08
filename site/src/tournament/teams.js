@@ -6,6 +6,7 @@ import { latestAcuteInjury, medicalRestrictions } from '../training/medical-matc
 import { fixedElimination, groupElimination } from './draw.js';
 import { confirmGroupTable, groupPolicy, planGroupRounds, scoreDifferences } from './groups.js';
 import { reserveDrawMatchIds } from './match-execution.js';
+import { FULL_WORLD_POLICY } from '../world/policy.js';
 
 const key = value => typeof value === 'string' && /^[a-z0-9][a-z0-9._:/-]{0,383}$/i.test(value);
 const sides = [0, 1];
@@ -72,8 +73,11 @@ function membership(career, edition, admitted, context) {
       const contracts = career.entities.contracts.filter(row => row.clubId === representative.id && row.athleteId === athlete.id &&
         row.role === 'athlete' && row.status === 'active' && isContractWeek(edition.absoluteWeek, row.startsAtWeek, row.endsAtWeek));
       const founder = career.opening?.clubId === representative.id && career.opening.athleteId === athlete.id;
-      if (contracts.length !== 1 && !founder) throw new RangeError('club representative is not a contracted athlete');
-      sources[athlete.id] = contracts[0]?.id ?? 'founding-athlete';
+      const founding=edition.sourceId===FULL_WORLD_POLICY&&context.worldPolicy===FULL_WORLD_POLICY&&
+        (context.teamFounding??[]).find(row=>row.editionId===edition.id&&row.rulesProfileId===edition.rulesProfileId&&
+          row.clubId===representative.id&&row.athleteId===athlete.id&&key(row.sourceId));
+      if (contracts.length !== 1 && !founder && !founding) throw new RangeError('club representative is not a contracted athlete');
+      sources[athlete.id] = contracts[0]?.id ?? founding?.sourceId ?? 'founding-athlete';
     } else {
       const records = (context.representations ?? []).filter(row => row.athleteId === athlete.id &&
         row.validFrom <= edition.absoluteWeek && (row.validUntil === null || row.validUntil > edition.absoluteWeek));

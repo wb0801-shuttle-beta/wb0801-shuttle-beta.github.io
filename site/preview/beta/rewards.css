@@ -1,0 +1,22 @@
+.reward-hero { display:flex;justify-content:space-between;align-items:end;gap:.65rem;
+  padding:1rem;border-radius:.85rem;background:linear-gradient(135deg,#16392c,#315f48);color:#fff5d7; }
+.reward-hero small { color:#dfe9d8; }
+.reward-hero .eyebrow { color:#eac889; }
+.reward-ticket { background:#112e24;border:1px solid #87a085;border-radius:.55rem;padding:.3rem .7rem;
+  white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums; }
+.reward-ticket b { color:#f1cc7d;font-size:1.35rem; }
+.reward-ticket small { display:block; }
+.reward-challenges { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem; }
+.reward-challenge { min-width:0;display:grid;align-content:start;gap:.22rem;padding:.52rem;
+  background:var(--card);border:1px solid var(--border);border-radius:.6rem; }
+.reward-challenge.achieved { border-color:#87aa8e;background:#e9f1e5; }
+.reward-challenge b { font-size:.88rem;overflow-wrap:anywhere; }
+.reward-gain { color:#79591c;font-size:.82rem;white-space:nowrap; }
+.reward-challenge > progress { width:100%;height:.52rem;accent-color:#3e805b; }
+.reward-rows { list-style:none;display:grid;margin:0;padding:0; }
+.reward-rows li { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.45rem;
+  padding:.48rem 0;border-top:1px solid var(--border); }
+.reward-rows li:first-child { border-top:0; }
+.reward-rows small { display:block; }
+.reward-mark { display:grid;place-items:center;width:1.65rem;height:1.65rem;background:#e8efe3;color:#386a4f;border-radius:.45rem; }
+@media(min-width:690px) { .reward-challenges { grid-template-columns:repeat(3,minmax(0,1fr)); } }

@@ -151,6 +151,10 @@ export function sampleFrame(initial, segment, elapsed, score, roster = makeRoste
   }));
   const ball = flight ? (t === end.elapsedMs ? end.ball : t === 0 ? segment.stroke.shot.from :
     sampleFlight(segment.stroke.shot, t)) : null;
+  const tangent = ball && [
+    spatial(sampleFlight(segment.stroke.shot,Math.max(0,t-12))),
+    spatial(t+12 >= end.elapsedMs?end.ball:sampleFlight(segment.stroke.shot,t+12)),
+  ];
   const trace = diagnostic && flight ? end.watchTargets?.findLast(row => row.elapsedMs <= t) : null;
   return Object.freeze({ version: WATCH_FRAME_VERSION, units: 'm/ms', matchId: initial.matchId, category: initial.category,
     rulesetId: initial.rulesetId, parametersId: initial.parametersId,
@@ -158,7 +162,7 @@ export function sampleFrame(initial, segment, elapsed, score, roster = makeRoste
     logicalMs: segment ? segment.startMs + t : (score.logicalMs ?? initial.timeMs), score, players,
     stroke: flight ? Object.freeze({ seq: segment.stroke.seq, key: segment.stroke.shot.kind,
       striker: segment.stroke.athleteId, contactAtMs: segment.stroke.timeMs }) : null,
-    shuttle: ball ? Object.freeze({ position: spatial(ball), phase: t === 0 ? 'release' :
+    shuttle: ball ? Object.freeze({ position: spatial(ball), tangent:pair(tangent), phase: t === 0 ? 'release' :
       t === end.elapsedMs ? 'end' : 'flight' }) : null,
     diagnostic: diagnostic && flight ? Object.freeze({ elapsedMs: t, receiverSlot: trace?.receiver ?? primary ?? null,
       target: trace ? point(trace.target) : null, targetAtMs: trace?.elapsedMs ?? null,

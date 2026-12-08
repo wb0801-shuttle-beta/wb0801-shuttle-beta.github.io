@@ -1,10 +1,12 @@
 import { describeWeek } from '../core/time.js';
 import { isPairCategory } from '../core/identity.js';
-import { entryActions, eligibility, projectAction, weekAction } from '../athletics-preview/play.js';
-import { readIndividualProject } from '../tournament/individual.js';
+import { entryActions, eligibility, projectAction,teamAction,weekAction } from '../athletics-preview/play.js';
+import { readIndividualProject,readIndividualResults,readTeamEdition } from '../tournament/individual.js';
 import { controlledAthletes } from '../athletics-preview/club-program.js';
-import { estimatedTravel,lockedClubAthletes,rosterEntrants } from '../athletics-preview/operations.js';
-import { dueWorldEditions, entrantApplication, seasonSchedule, worldEnabled } from './policy.js';
+import { availableCash,estimatedTravel,rosterEntrants } from '../athletics-preview/operations.js';
+import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
+import { conflictsWithWorldEntry,dueIndividualEditions,entrantApplication,FULL_WORLD_POLICY,scopedWorldContext,seasonSchedule,worldEnabled } from './policy.js';
+import { playerTeamEligibility } from './teams.js';
 
 export function isWorldTrial(trial) {
   return worldEnabled(trial.profile.source.context);
@@ -26,11 +28,11 @@ export function registrationMenu(trial,edition,project) {
   if (state.world.fields.some(row=>row.projectId===project.id)) return [];
   if (state.program?.operations) {
     const entrants=rosterEntrants(state,project.category);
-    const locked=lockedClubAthletes(state);
     return entrants.flatMap(entrant=>{
       const pair=entrant.kind==='pair' && career.entities.pairs.find(row=>row.id===entrant.id && row.status==='active');
       const ids=entrant.kind==='pair' ? pair?.athleteIds : [entrant.id];
-      return ids?.every(id=>managed.has(id) && !locked.has(id)) ? [entrantApplication(career,edition,project,entrant,ids)] : [];
+      return ids?.every(id=>managed.has(id))&&!conflictsWithWorldEntry(state,profile.source.context,edition,project,ids)
+        ? [entrantApplication(career,edition,project,entrant,ids)] : [];
     });
   }
   if (isPairCategory(project.category)) {
@@ -47,14 +49,78 @@ export function nextWorldCommand(state, context) {
   if (ordinary.type!=='advance-week') return ordinary;
   const closed=new Set(state.rankings.settlements.map(row=>row.id));
   const selected=new Set(state.world.fields.map(row=>row.projectId));
-  for (const edition of dueWorldEditions(state,context)) for (const project of edition.projects) {
+  for (const edition of dueIndividualEditions(state,context)) for (const project of edition.projects) {
     if (closed.has(project.id)) continue;
     if (!selected.has(project.id)) return { type:'world-field',projectId:project.id,includePlayer:false };
     const next=projectAction(state,project.id,{ resolve:true,managedAthleteIds:controlledAthletes(state,context) });
     if (!next) throw new RangeError('未完成项目缺少可信后续操作 · '+project.id);
-    return next;
+    return context.worldPolicy===FULL_WORLD_POLICY?worldMatchStart(state,context,next):next;
+  }
+  for(const edition of state.teamEditions??[]){
+    if(edition.absoluteWeek!==state.clock.absoluteWeek||closed.has(edition.id))continue;
+    const next=worldTeamAction(state,edition.id,context,{managedAthleteIds:controlledAthletes(state,context)});
+    if(next)return next;
   }
   return ordinary;
+}
+
+export function worldMatchStart(state,context,action) {
+  if (context.worldPolicy!==FULL_WORLD_POLICY || action?.type!=='match' || action.action.kind!=='start') return action;
+  const draw=readIndividualResults(state,action.projectId);
+  const slot=draw.stages.flatMap(stage=>stage.rounds.flatMap(round=>round.slots)).find(row=>row.key===action.slotKey);
+  const sides=slot.participantIds.map(id=>draw.paths.find(row=>row.participant.id===id).participant.athleteIds);
+  return {...action,action:worldMedicalStart(state,context,action.action,sides)};
+}
+
+function worldMedicalStart(state,context,start,sides) {
+  const snapshot=state.development;
+  const managed=new Set(controlledAthletes(state,context));
+  const restrictions=sides.map(ids=>ids.map(id=>{
+    const health=snapshot.development.athletes.find(row=>row.athleteId===id)?.health;
+    return {id,status:medicalRestrictions(health,latestAcuteInjury(snapshot,id,state.clock.absoluteWeek),false).match.status};
+  }));
+  const blocked=restrictions.map(side=>side.some(row=>row.status==='blocked'));
+  if (blocked.some(Boolean)) return {kind:'ruling',ruling:blocked.every(Boolean)?
+    {kind:'cancelled',reason:'no-eligible-entrants',officialId:'medical-check-v1',side:null}:
+    {kind:'withdrawal-before-start',reason:'medical-ineligible',officialId:'medical-check-v1',side:blocked.indexOf(true)}};
+  const acknowledgements=restrictions.flat().filter(row=>row.status==='confirmation-required'&&!managed.has(row.id)).map(row=>row.id);
+  return acknowledgements.length?{...start,acknowledged:[...new Set([...start.acknowledged,...acknowledgements])]}:start;
+}
+
+export function worldTeamEntry(trial,edition) {
+  const {state,profile}=trial;
+  if (profile.source.context.worldPolicy!==FULL_WORLD_POLICY) return null;
+  const entry=playerTeamEligibility(state,profile.source.context,edition);
+  if (!entry) return null;
+  const travelCost=entry.canEnter && entry.kind==='club-team'?estimatedTravel(state,edition,entry.lineup.flat()):0;
+  if (travelCost>0 && travelCost>availableCash(state.program)) {
+    return {...entry,canEnter:false,reason:'可用资金不足以预留参赛费用',travelCost};
+  }
+  return {...entry,travelCost};
+}
+
+export function pendingPlayerTeams(trial) {
+  return (trial.state.teamEditions??[]).flatMap(edition=>{
+    const entered=worldTeamEntry(trial,edition);
+    const result=readTeamEdition(trial.state,edition.id);
+    return entered?.entered&&!result?.finish&&!result?.resolution?[{edition,entrant:entered}]:[];
+  });
+}
+
+export function worldTeamAction(state,editionId,context,options) {
+  if(context.worldPolicy!==FULL_WORLD_POLICY)return teamAction(state,editionId,context,options);
+  const scoped=scopedWorldContext(state,context);
+  const record=readTeamEdition(state,editionId);
+  if(!record||record.finish||record.resolution)return null;
+  if(record.phase==='unpublished'){
+    const noField=scoped.teamAuthorizations.find(row=>row.editionId===editionId&&row.kind==='resolve-edition');
+    if(noField)return {type:'team',editionId,action:{kind:'resolve-edition',resolution:noField.resolution,reason:noField.reason}};
+  }
+  const command=teamAction(state,editionId,scoped,options);
+  const action=command?.action;
+  if(action?.kind!=='child'||action.action.kind!=='start')return command;
+  const sides=record.ties[action.tieKey].lineups.map(row=>row.lineup[action.index]);
+  return {...command,action:{...action,action:worldMedicalStart(state,context,action.action,sides)}};
 }
 
 export function worldEntryChoices(trial,edition,project) {
@@ -78,6 +144,6 @@ export function selectableProject(trial,edition,project) {
 export function worldObligations(trial) {
   const { state,profile }=trial;
   const settled=new Set(state.rankings.settlements.map(row=>row.id));
-  return dueWorldEditions(state,profile.source.context).flatMap(edition=>edition.projects.filter(project=>!settled.has(project.id))
+  return dueIndividualEditions(state,profile.source.context).flatMap(edition=>edition.projects.filter(project=>!settled.has(project.id))
     .map(project=>({ edition,project,phase:readIndividualProject(state,project.id)?.phase ?? 'unpublished' })));
 }

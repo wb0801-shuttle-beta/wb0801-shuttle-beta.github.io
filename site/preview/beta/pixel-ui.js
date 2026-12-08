@@ -42,6 +42,10 @@ const signedDNA = trial => {
   const identities=new Map(trial.state.program?.signatures?.filter(row=>row.source).map(row=>[row.athleteId,row.source.visualDNA]));
   const founder=athletesOf(trial).find(row=>row.id===trial.state.development.career.opening.athleteId);
   if (founder) identities.set(founder.id,founderIdentity(trial,founder));
+  for (const {athleteId,look} of trial.state.program?.legacy?.lineage??[]) {
+    const athlete=athletesOf(trial).find(row=>row.id===athleteId);
+    if (athlete) identities.set(athleteId,resolveFounderLook(athlete.sex,look) ?? resolveVisualDNA(athlete));
+  }
   return identities;
 };
 const codesOf = trial => new Map(trial.state.development.career.entities.associations.map(row=>[row.id,row.code]));

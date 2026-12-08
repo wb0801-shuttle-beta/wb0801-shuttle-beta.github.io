@@ -12,6 +12,7 @@ import { PATTERNS } from '../watch/pixel-identity.js';
 import { TACTIC_TEMPLATES } from '../match/tactics.js';
 import { applyRecruitment,expireRecruitment,RECRUITMENT_PROFILE,setupRecruitment,terminateCandidates } from './recruitment.js';
 import { availableCash,bookCash,OPERATIONS_PROFILE,OPERATIONS_RATES,setupOperations } from './operations.js';
+import { closeManagementWeek,initialManagement,managementEnded,managementOf } from './management.js';
 
 export const M7_PROFILE='m7-career-preview-v1';
 export const M7_MODES=Object.freeze(['guided','direct-club']);
@@ -29,7 +30,9 @@ export function initialClubProgram(career,mode) {
 
 export function controlledAthletes(state,context) {
   if (!state.program?.clubId) return context.managedAthleteIds;
-  return [...context.managedAthleteIds,...state.development.career.entities.contracts.filter(row=>
+  const {athletes,contracts}=state.development.career.entities;
+  const managed=context.managedAthleteIds.filter(id=>athletes.some(row=>row.id===id&&row.status==='active'));
+  return [...managed,...contracts.filter(row=>
     row.clubId===state.program.clubId && row.role==='athlete' && row.status==='active' &&
     isContractWeek(state.clock.absoluteWeek,row.startsAtWeek,row.endsAtWeek)).map(row=>row.athleteId)];
 }
@@ -51,6 +54,7 @@ export function cleanProgramCommand(command) {
 }
 
 export function permitsWorldCommand(state,command) {
+  if (managementEnded(state)) return false;
   if (!state.program || ['ready','registration-next'].includes(state.program.phase)) return true;
   if (state.program.phase==='training-next') return !state.program.operations || ['team-training','training-plan'].includes(command.type);
   if (state.program.phase==='recruitment-next') return !state.program.recruitment?.version;
@@ -79,7 +83,8 @@ function found(state,request,at,context) {
     status:'reserved-for-r-m1'}};
   const permit={...program.permit,usedBy:request.transactionId};
   const next={...program,permit,clubId,wardrobe:{crest,pattern,primary,secondary},finance:account,
-    ...(context.operationsProfile===OPERATIONS_PROFILE ? { operations:setupOperations(program) } : {}),
+    ...(context.operationsProfile===OPERATIONS_PROFILE ? { operations:{...setupOperations(program),
+      ...(context.fullGame===true?{management:initialManagement(at)}:{})} } : {}),
     recruitment:context.recruitmentProfile===RECRUITMENT_PROFILE ? setupRecruitment(recruitment,career) : recruitment,
     phase:program.mode==='guided'?'recruitment-next':'ready'};
   const development={...state.development,career};
@@ -125,6 +130,7 @@ function sign(state,request,at,candidate) {
 
 export function applyProgramCommand(state,request,at,context,capture) {
   if (!state.program || context.openingProfile!==M7_PROFILE) return reject('m7-opening-required');
+  if (managementEnded(state)) return reject('club-career-ended');
   const { program,development }=state;
   const { type,plan,template }=request.command;
   if (type==='m7-found') return found(state,request,at,context);
@@ -179,20 +185,29 @@ export function clubWeekClose(state,next) {
   const account=structuredClone(state.program.finance);
   const training=receipt.effects.filter(row=>members.has(row.athleteId) && row.plan?.intensity && row.plan.intensity!=='rest').length*M7_ECONOMY.training;
   const wageSource=state.program.operations ? state.development.career : career;
+  const management=managementOf(state);
   const wages=wageSource.entities.contracts.filter(row=>row.clubId===account.clubId && row.status==='active' && members.has(row.athleteId))
+    .filter(row=>!management || isContractWeek(receipt.absoluteWeek,row.startsAtWeek,row.endsAtWeek))
     .reduce((value,row)=>value+row.salaryMinor,0);
   const ledger=[];
   const stamp=career.settlement.receipts.findLast(row=>row.transactionId===receipt.transactionId).at;
   let operations=state.program.operations;
   let wagesWithFounder=wages;
+  let managementProof;
   if (operations) {
     const sponsor=operations.sponsor;
     const income=sponsor && sponsor.start<=receipt.absoluteWeek && receipt.absoluteWeek<sponsor.until ? sponsor.weekly : 0;
-    wagesWithFounder+=OPERATIONS_RATES.founderWage;
-    if (account.balanceMinor+income<training+wagesWithFounder) {
+    if (members.has(state.development.career.opening.athleteId)) wagesWithFounder+=OPERATIONS_RATES.founderWage;
+    if (!management && account.balanceMinor+income<training+wagesWithFounder) {
       return reject('club-operating-shortfall');
     }
     if (income) ledger.push(book(account,income,'sponsor',stamp,sponsor.accepted));
+    if (management) {
+      const settled=closeManagementWeek(state,career,account,{training,wages:wagesWithFounder,stamp,week:receipt.absoluteWeek});
+      managementProof={crisis:settled.management.crisis,ledger:settled.ledger};
+      ledger.push(...settled.ledger);
+      operations={...operations,management:settled.management};
+    }
     operations={...operations,trips:operations.trips.map(row=>row.week<=receipt.absoluteWeek && row.held ?
       {...row,released:row.held,held:0,reserved:[]} : row)};
   }
@@ -200,5 +215,5 @@ export function clubWeekClose(state,next) {
   if (wagesWithFounder) ledger.push(book(account,-wagesWithFounder,'wages',stamp));
   const {recruitment,proof}=expireRecruitment(state.program.recruitment,career.clock.absoluteWeek);
   return {...next,patch:{...next.patch,program:{...state.program,finance:account,recruitment,...(operations ? {operations} : {})}},
-    proof:{...next.proof,ledger,...(proof ? {recruitmentExpiry:proof} : {})}};
+    proof:{...next.proof,ledger,...(proof ? {recruitmentExpiry:proof} : {}),...(managementProof?{management:managementProof}:{})}};
 }

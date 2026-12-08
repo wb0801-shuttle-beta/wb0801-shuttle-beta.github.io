@@ -2,6 +2,8 @@ import { createPairId,isPairCategory } from '../core/identity.js';
 import { athleteFitsCategory,MAX_ROSTER_PER_CATEGORY,pairFitsCategory,readClubRoster } from '../core/roster.js';
 import { exact } from '../core/transaction-data.js';
 import { isContractWeek,WEEKS_PER_SEASON } from '../core/time.js';
+import { applyManagementCommand,cleanManagementCommand,managementEnded,managementOf,teamPrize } from './management.js';
+import { lockedWorldTeamAthletes } from '../world/teams.js';
 
 export const OPERATIONS_PROFILE='m7-operations-preview-v1';
 export const OPERATIONS_RATES=Object.freeze({sponsor:650,founderWage:150});
@@ -15,6 +17,7 @@ export function setupOperations(program) {
 }
 
 export function cleanClubCommand(command) {
+  if (command.type.startsWith('club-management-')) return cleanManagementCommand(command);
   if (['club-enable','club-sponsor','club-review-roster','club-review-accounts','club-tutorial-events','club-tutorial-finish'].includes(command.type)) {
     return exact(command,['type']) ? command : null;
   }
@@ -32,8 +35,13 @@ export function cleanClubCommand(command) {
 }
 
 export function lockedClubAthletes(state) {
-  return new Set(state.registration.entries.filter(row=>row.status==='locked' && row.absoluteWeek===state.clock.absoluteWeek)
-    .flatMap(row=>row.athleteIds));
+  const locked=lockedWorldTeamAthletes(state);
+  for (const row of state.registration.entries) {
+    if (row.status==='locked' && row.absoluteWeek===state.clock.absoluteWeek) {
+      for (const id of row.athleteIds) locked.add(id);
+    }
+  }
+  return locked;
 }
 
 export function rosterEntrants(state, category) {
@@ -115,7 +123,10 @@ function changeRoster(state, request, members, at) {
       resultId=createPairId(career.careerId,category,...athleteIds);
       if (resultId===replaceId || career.roster.some(row=>row.clubId===clubId && row.member.id===resultId)) return reject('club-roster-unchanged');
       const known=career.entities.pairs.find(row=>row.id===resultId);
-      if (known?.scope) return reject('club-roster-category');
+      if (known?.scope) {
+        if (known.scope!=='team-only' || state.world?.policy!=='full-game-small-world-v1') return reject('club-roster-category');
+        delete known.scope;
+      }
       if (known) known.status='active';
       else career.entities.pairs.push({id:resultId,category,athleteIds,status:'active'});
       career.roster.push({clubId,category,member:{kind:'pair',id:resultId}});
@@ -133,6 +144,8 @@ export function applyClubCommand(state,request,at,context) {
   const {program}=state;
   const {command}=request;
   if (!program?.clubId) return reject('m7-opening-required');
+  if (managementEnded(state)) return reject('club-career-ended');
+  if (command.type.startsWith('club-management-')) return applyManagementCommand(state,request,at);
   const {operations}=program;
   if (command.type==='club-enable') {
     if (operations || !program.recruitment.version || state.development.activity ||
@@ -195,6 +208,18 @@ export function settleClubAction(state,next,request,at,context) {
   let {operations,finance}=program;
   const {tutorial}=operations;
   const clubFacts={};
+  const payTrip=(trip,record)=>{
+    const participants=new Set(record.task.entries.flatMap(row=>row.athleteIds));
+    const travelled=trip.reserved.filter(athlete=>participants.has(athlete));
+    if (!travelled.length) return;
+    const amount=trip.rate.person*travelled.length+(trip.paid.length ? 0 : trip.rate.base);
+    const paid=[...trip.paid,...travelled],reserved=trip.reserved.filter(id=>!participants.has(id));
+    const revised={...trip,paid,reserved,held:tripHold(trip.rate,reserved,paid),spent:trip.spent+amount};
+    finance=structuredClone(finance);
+    const ledger=bookCash(finance,-amount,'event-travel',at,trip.editionId);
+    operations={...operations,trips:operations.trips.map(row=>row===trip?revised:row)};
+    clubFacts.travel={athletes:travelled,ledger,editionId:trip.editionId};
+  };
   const learn=tutorial && !tutorial.completed;
   if (learn && program.phase==='training-next' && ['team-training','training-plan'].includes(type)) {
     operations={...operations,tutorial:{...tutorial,training:request.transactionId}};
@@ -220,23 +245,28 @@ export function settleClubAction(state,next,request,at,context) {
     }
     clubFacts.reserve={editionId:edition.id,amount:held-trip.held,entries:entries.map(row=>row.id)};
   }
+  if (type==='world-team-enter' && next.proof.representative.kind==='club') {
+    const {editionId,id:teamId,lineup}=next.proof;
+    const edition=state.teamEditions.find(row=>row.id===editionId);
+    const rate=travelRate(state.development.career,program.clubId,edition);
+    const reserved=[...new Set(lineup.flat())];
+    const held=tripHold(rate,reserved,[]);
+    if (held>availableCash(program)) return reject('club-travel-insufficient');
+    const trip={editionId,teamId,week:edition.absoluteWeek,rate,entryIds:[],paid:[],reserved,held,spent:0};
+    operations={...operations,trips:[...operations.trips,trip]};
+    clubFacts.reserve={editionId,teamId,amount:held};
+  }
+  if (type==='team' && request.command.action.kind==='child' && request.command.action.action.kind==='start') {
+    const {editionId,action:{tieKey,index}}=request.command;
+    const trip=operations.trips.find(row=>row.editionId===editionId && row.teamId);
+    const record=next.patch.teamCompetitions?.find(row=>row.edition.id===editionId)?.ties[tieKey]?.children[index]?.result;
+    if (trip && record) payTrip(trip,record);
+  }
   if (type==='match') {
     const draw=next.patch.draws?.find(row=>row.plan.id===request.command.drawId);
     const record=draw?.matches[request.command.slotKey];
     const trip=operations.trips.find(row=>row.editionId===draw?.plan.editionId);
-    if (trip && request.command.action.kind==='start') {
-      const participants=new Set(record.task.entries.flatMap(row=>row.athleteIds));
-      const travelled=trip.reserved.filter(athlete=>participants.has(athlete));
-      if (travelled.length) {
-        const amount=trip.rate.person*travelled.length+(trip.paid.length ? 0 : trip.rate.base);
-        const paid=[...trip.paid,...travelled],reserved=trip.reserved.filter(id=>!participants.has(id));
-        const revised={...trip,paid,reserved,held:tripHold(trip.rate,reserved,paid),spent:trip.spent+amount};
-        finance=structuredClone(finance);
-        const ledger=bookCash(finance,-amount,'event-travel',at,trip.editionId);
-        operations={...operations,trips:operations.trips.map(row=>row===trip?revised:row)};
-        clubFacts.travel={athletes:travelled,ledger,editionId:trip.editionId};
-      }
-    }
+    if (trip && request.command.action.kind==='start') payTrip(trip,record);
     if (learn && program.phase==='registration-next' && !tutorial.match && record?.outcome?.kind==='completed') {
       const entry=tutorial.entries.find(ref=>ref.projectId===projectId &&
         state.registration.entries.some(row=>ref.entryIds.includes(row.id) &&
@@ -250,7 +280,7 @@ export function settleClubAction(state,next,request,at,context) {
   }
   if (next.patch.registration && ['withdraw','club-withdraw','resolve-project','cancel-edition'].includes(type)) {
     operations={...operations,trips:operations.trips.map(trip=>{
-      if (!trip.held) return trip;
+      if (!trip.held || trip.teamId) return trip;
       const ids=new Set(next.patch.registration.entries.filter(row=>trip.entryIds.includes(row.id) && row.status==='locked')
         .flatMap(row=>row.athleteIds));
       const reserved=trip.reserved.filter(id=>ids.has(id));
@@ -259,6 +289,28 @@ export function settleClubAction(state,next,request,at,context) {
       (clubFacts.released??=[]).push({editionId:trip.editionId,amount:trip.held-held});
       return {...trip,reserved,held};
     })};
+  }
+  if (managementOf(state) && ['club-pair','club-unpair'].includes(type) && next.proof.removed) {
+    const management=operations.management;
+    const pair=next.patch.development?.career.entities.pairs.find(row=>row.id===next.proof.removed);
+    if (pair?.status==='disbanded' && management.deals.some(row=>row.subjectId===pair.id && row.status==='active')) {
+      operations={...operations,management:{...management,deals:management.deals.map(row=>row.subjectId===pair.id &&
+        row.status==='active'?{...row,status:'ended',endedAt:at}:row)}};
+      clubFacts.endedPairEndorsement=pair.id;
+    }
+  }
+  if (type==='ranking' && request.command.action.kind==='settle-team' && next.patch.rankings) {
+    const trip=operations.trips.find(row=>row.editionId===request.command.action.editionId && row.teamId);
+    if (trip?.held) {
+      operations={...operations,trips:operations.trips.map(row=>row===trip?{...row,reserved:[],held:0}:row)};
+      (clubFacts.released??=[]).push({editionId:trip.editionId,amount:trip.held});
+    }
+    const prize=teamPrize(state,next.patch.rankings.settlements.at(-1));
+    if (prize) {
+      finance=structuredClone(finance);
+      const ledger=bookCash(finance,prize.prize,'team-prize',at,prize.source);
+      clubFacts.teamPrize={...prize,ledger};
+    }
   }
   if (!Object.keys(clubFacts).length) return next;
   return {...next,patch:{...next.patch,program:{...program,operations,finance}},proof:{...next.proof,club:clubFacts}};

@@ -5,7 +5,7 @@ import { inspectInjuryTraining, readInjuryRestrictions } from '../training/injur
 import { readIndividualProject, readIndividualResults, readTeamEdition } from '../tournament/individual.js';
 import { readRanking, readRankingCareer } from '../tournament/ranking.js';
 import { eligibility, entryActions, projectAction, weekAction } from './play.js';
-import { isWorldTrial, registrationMenu, scheduleFor, selectableProject, worldObligations } from '../world/career.js';
+import { isWorldTrial, pendingPlayerTeams, registrationMenu, scheduleFor, selectableProject, worldObligations } from '../world/career.js';
 
 import { controlledAthletes } from './club-program.js';
 
@@ -15,6 +15,37 @@ export const recoveryPlan = Object.freeze({ direction:'recovery', focus:'reserve
 const activeEntries = ['pending','waitlisted','accepted','locked'];
 const terminal = ['completed','cancelled','skipped'];
 export const drawSlots = result => result?.stages.flatMap(stage => stage.rounds.flatMap(round => round.slots)) ?? [];
+
+export function pendingPlayerProjects(trial) {
+  const {state}=trial;
+  if (!state.program?.clubId) return [];
+  const owned=new Set(managedIds(trial));
+  const week=state.clock.absoluteWeek;
+  const current=scheduleFor(trial).filter(edition=>edition.absoluteWeek===week && edition.kind==='individual');
+  return current.flatMap(edition=>edition.projects.flatMap(project=>{
+    const entries=state.registration.entries.filter(row=>row.application.projectId===project.id && row.status==='locked' &&
+      row.athleteIds.some(id=>owned.has(id)));
+    if (!entries.length || terminal.includes(readIndividualProject(state,project.id)?.phase)) return [];
+    const result=readIndividualResults(state,project.id);
+    if (result && result.status!=='open') return [];
+    const stillPlaying=entries.filter(row=>!result?.paths.find(path=>path.participant.id===row.participant?.id)?.eliminated);
+    if (!stillPlaying.length) return [];
+    const ids=new Set(stillPlaying.map(row=>row.participant?.id));
+    const live=drawSlots(result).some(slot=>slot.status==='live' && slot.participantIds.some(id=>ids.has(id)));
+    return [{edition,project,entries:stillPlaying,live,canWithdraw:!live && Boolean(state.program.operations)}];
+  }));
+}
+
+export function playerMatchAction(trial,id) {
+  const {state}=trial;
+  const owned=new Set(managedIds(trial));
+  const result=readIndividualResults(state,id);
+  const entrants=new Set(result?.paths.filter(path=>path.participant.athleteIds.some(athlete=>owned.has(athlete)))
+    .map(path=>path.participant.id));
+  const ready=drawSlots(result).filter(slot=>['ready','live'].includes(slot.status) && slot.participantIds.some(person=>entrants.has(person)));
+  const slotKey=(ready.find(slot=>slot.status==='live') ?? ready[0])?.key;
+  return projectAction(state,id,{...(slotKey?{slotKey}:{}),managedAthleteIds:[...owned]});
+}
 
 export function rosterRows(trial) {
   const { career } = trial.state.development;
@@ -70,24 +101,22 @@ export function nextCareerAction(trial) {
   const command = weekAction(state);
   const current = scheduleFor(trial).filter(edition => edition.absoluteWeek === week);
   const individual = current.flatMap(edition => edition.kind === 'individual' ? edition.projects : []);
-  if (command.action?.kind.startsWith('settle')) return { kind:'settlement', action:'week', label:'确认赛事结算' };
+  if (command.action?.kind.startsWith('settle')) return { kind:'settlement', action:'settle-events', label:'查看最新赛果' };
   const live = individual.find(project => drawSlots(readIndividualResults(state,project.id)).some(slot => slot.status === 'live'));
-  if (live) return { kind:'live', action:'watch', id:live.id, label:'继续观赛' };
+  if (live && !isWorldTrial(trial)) return { kind:'live', action:'watch', id:live.id, label:'继续观赛' };
   const team = current.find(edition => edition.kind !== 'individual' && !readTeamEdition(state,edition.id)?.finish &&
     !readTeamEdition(state,edition.id)?.resolution);
-  if (command.action?.kind === 'publish') return { kind:'publish', action:'week', label:'开启本周 · 发布榜单' };
+  if (isWorldTrial(trial)) {
+    const [personal]=pendingPlayerProjects(trial);
+    if (personal) return {kind:personal.live?'live':'match',action:'watch',id:personal.project.id,
+      label:personal.live?'继续观赛':'进入我的比赛'};
+    const [teamEntry]=pendingPlayerTeams(trial);
+    if (teamEntry) return {kind:'team',action:'team',id:teamEntry.edition.id,label:'进入团体赛'};
+  }
+  if (command.action?.kind === 'publish' && !isWorldTrial(trial)) return { kind:'publish', action:'week', label:'开启本周 · 发布榜单' };
   if (!state.development.activity) return { kind:'training', action:'nav', tab:'training', label:'安排本周训练' };
   if (isWorldTrial(trial)) {
     const decisions=worldObligations(trial);
-    const trainingIds=state.program?.operations ? managedIds(trial) : [state.development.career.opening.athleteId];
-    const owned=new Set(state.registration.entries.filter(row=>row.absoluteWeek===week && row.athleteIds.some(id=>trainingIds.includes(id))).map(row=>row.application.projectId));
-    const personal=decisions.find(({project})=>owned.has(project.id));
-    if (personal) {
-      const { project }=personal;
-      const next=projectAction(state,project.id);
-      if (next?.type==='publish-draw') return { kind:'draw',action:'project',id:project.id,label:'发布签表' };
-      if (next?.type==='match') return { kind:'match',action:'watch',id:project.id,label:'进入比赛' };
-    }
     if (decisions.some(({ edition,project })=>selectableProject(trial,edition,project))) {
       return { kind:'registration',action:'nav',tab:'events',label:'选择本周赛事' };
     }

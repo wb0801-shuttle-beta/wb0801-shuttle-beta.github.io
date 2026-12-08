@@ -13,12 +13,13 @@ import { previewAssociations } from '../../preview/creation/worlds.js';
 import { initialClubProgram,M7_MODES,M7_PROFILE } from './club-program.js';
 import { RECRUITMENT_PROFILE } from './recruitment.js';
 import { OPERATIONS_PROFILE } from './operations.js';
-import { seedPopulation, WORLD_PLAY_FORMAT, worldPolicyFor, worldTemplates } from '../world/policy.js';
+import { seedPopulation, FULL_WORLD_PLAY_FORMAT, WORLD_PLAY_FORMAT, worldPolicyFor, worldTemplates } from '../world/policy.js';
 import { validFounderLook } from '../watch/pixel-identity.js';
 
 export const PLAY_FORMAT = 'm54-athletics-preview-v1';
+export const FULL_GAME_PROFILE = 'full-game-preview-v1';
 export const DATABASE = 'shuttle-dynasty-pg4-isolated-m54-athletics';
-export const WRITER_EDITION = 11;
+export const WRITER_EDITION = 12;
 export const RUNTIME = 'm54-exact-js-v1';
 const randomToken = () => crypto.randomUUID().replaceAll('-', '');
 const keys = (value, fields) => value && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
@@ -32,9 +33,10 @@ export function starterDescriptor({ name, sex, association, hand, adultHeight, t
     tokens: { careerToken: randomToken(), futureSeed: randomToken(), presentationSeed: randomToken() } };
 }
 
-export function newStarterDescriptor({mode,recruitment=false,operations=false,...setup}) {
+export function newStarterDescriptor({mode,recruitment=false,operations=false,fullGame=false,...setup}) {
   if (!M7_MODES.includes(mode)) throw new TypeError('请选择完整新手教学或直接建立俱乐部');
-  return {...starterDescriptor({...setup,world:true,preset:false}),format:operations ? OPERATIONS_PROFILE : recruitment ? RECRUITMENT_PROFILE : M7_PROFILE,mode};
+  const format=fullGame?FULL_GAME_PROFILE:operations?OPERATIONS_PROFILE:recruitment?RECRUITMENT_PROFILE:M7_PROFILE;
+  return {...starterDescriptor({...setup,world:true,preset:false}),format,mode};
 }
 
 function addPreset(career, founder) {
@@ -72,23 +74,24 @@ function selectLineup(side, category) {
 }
 
 export function createPlayProfile(descriptor) {
-  if ([M7_PROFILE,RECRUITMENT_PROFILE,OPERATIONS_PROFILE].includes(descriptor?.format)) {
+  if ([M7_PROFILE,RECRUITMENT_PROFILE,OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(descriptor?.format)) {
     const fields=['format','preset','profile','tokens','mode'];
     if (Object.hasOwn(descriptor,'founderLook')) {
-      if (descriptor.format!==OPERATIONS_PROFILE || !validFounderLook(descriptor.founderLook)) throw new TypeError('未知创始球员外观');
+      if (![OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(descriptor.format) || !validFounderLook(descriptor.founderLook)) throw new TypeError('未知创始球员外观');
       fields.push('founderLook');
     }
     if (!keys(descriptor,fields) || !M7_MODES.includes(descriptor.mode) || descriptor.preset!==false) {
       throw new TypeError('未知开局方式');
     }
     const {format,mode,profile,tokens}=descriptor;
-    const {source}=createPlayProfile({format:WORLD_PLAY_FORMAT,preset:false,profile,tokens});
+    const {source}=createPlayProfile({format:format===FULL_GAME_PROFILE?FULL_WORLD_PLAY_FORMAT:WORLD_PLAY_FORMAT,preset:false,profile,tokens});
     const {genesis,context}=source;
     return { source:{ ...source,id:format,
       genesis:{...genesis,program:initialClubProgram(genesis.development.career,mode)},
       context:{...context,openingProfile:M7_PROFILE,recovery:'latest-only',
+        ...(format===FULL_GAME_PROFILE ? {fullGame:true} : {}),
         ...(format!==M7_PROFILE ? {recruitmentProfile:RECRUITMENT_PROFILE} : {}),
-        ...(format===OPERATIONS_PROFILE ? {operationsProfile:format} : {})} } };
+        ...([OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(format) ? {operationsProfile:OPERATIONS_PROFILE} : {})} } };
   }
   const worldPolicy=worldPolicyFor(descriptor?.format);
   if (!keys(descriptor, ['format','preset','profile','tokens']) || descriptor.format!==PLAY_FORMAT && !worldPolicy || typeof descriptor.preset !== 'boolean' ||
@@ -105,7 +108,7 @@ export function createPlayProfile(descriptor) {
   const { career } = createPlayable(draft, tokens).snapshot;
   const founder = career.entities.athletes[0];
   if (worldPolicy) {
-    const populationGroups=seedPopulation(career,founder);
+    const populationGroups=seedPopulation(career,founder,worldPolicy);
     const templates=worldTemplates(association.code,sex,worldPolicy);
     const context={ authority:'tournament-official',playProfile:descriptor.format,worldPolicy,
       templates,populationGroups,managedAthleteIds:[founder.id],teamAdmissions:[],teamAuthorizations:[] };

@@ -12,10 +12,16 @@ import { acceptRegistration, inspectEligibility, proposeRegistration, REGISTRATI
 import { applyTeamCommand, cleanTeamCommand, openTeamWeek, teamCompetition, validateTeamEdition } from './teams.js';
 import { applyRankingCommand, cleanRankingCommand, createRankingAuthority, createRankingState, rankingDrawEvidence, rankingWeekGate } from './ranking.js';
 import { normalizeTrainingPlan } from '../training/conditioning.js';
-import { aiTraining, dueWorldEditions, populationAtSeasonBoundary, scopedWorldContext, worldCandidates, worldEnabled } from '../world/policy.js';
+import { aiTraining,dueIndividualEditions,dueWorldEditions,FULL_WORLD_POLICY,populationAtSeasonBoundary,
+  scopedWorldContext,worldCandidates,worldEnabled } from '../world/policy.js';
+import { playerTeamEligibility } from '../world/teams.js';
+import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
 import { applyProgramCommand,cleanProgramCommand,clubWeekClose,controlledAthletes,permitsWorldCommand } from '../athletics-preview/club-program.js';
 import { cleanRecruitmentCommand } from '../athletics-preview/recruitment.js';
 import { applyClubCommand,cleanClubCommand,endClubTerms,settleClubAction } from '../athletics-preview/operations.js';
+import { cleanRewardsCommand, enableRewards, settleRewards } from '../athletics-preview/rewards.js';
+import { applyLegacyCommand, cleanLegacyCommand } from '../athletics-preview/legacy.js';
+import { managementTraining } from '../athletics-preview/management.js';
 export { readTeamEdition } from './teams.js';
 
 export const INDIVIDUAL_VERSION = 'm52a-individual-v2';
@@ -69,6 +75,9 @@ function cleanCommand(command) {
   if (type==='club-withdraw') return exact(command,['type','projectId','participantId']) && key(projectId) && key(command.participantId) ? command : null;
   if (typeof type==='string' && type.startsWith('club-')) return cleanClubCommand(command);
   if (typeof type==='string' && type.startsWith('r-')) return cleanRecruitmentCommand(command);
+  if (type==='reward-enable') return cleanRewardsCommand(command);
+  if (type==='legacy-retire'||type==='legacy-join') return cleanLegacyCommand(command);
+  if (type==='world-team-enter') return exact(command,['type','editionId'])&&key(command.editionId)?command:null;
   if (type === 'team') return cleanTeamCommand(command, validMatchAction);
   if (type === 'ranking') return cleanRankingCommand(command);
   if (type === 'ranked-registration') return exact(command, ['type', 'entry']) &&
@@ -173,10 +182,21 @@ function rankedRegistration(state, request, context) {
   return { patch: { registration: updated.state }, proof: updated.state.receipts.at(-1) };
 }
 
+function registerWorldTeam(state,request,context,at) {
+  if (context.worldPolicy!==FULL_WORLD_POLICY) return reject('world-team-not-available');
+  const edition=state.teamEditions?.find(row=>row.id===request.command.editionId);
+  const team=playerTeamEligibility(state,context,edition);
+  if (!team?.canEnter) return reject('world-team-not-eligible',team?.reason);
+  const {id,representative,athleteIds,lineup,nomination}=team;
+  const entry={editionId:edition.id,id,representative,athleteIds,lineup,at,
+    ...(nomination?{nomination}:{})};
+  return {patch:{world:{...state.world,teamEntries:[...(state.world.teamEntries??[]),entry]}},proof:entry};
+}
+
 function formWorldField(state,request,context) {
   const { projectId,includePlayer,entrantId }=request.command;
   if (!worldEnabled(context) || !state.world || state.world.fields.some(row=>row.projectId===projectId)) return reject('world-field-unavailable');
-  const edition=dueWorldEditions(state,context).find(row=>row.projects.some(project=>project.id===projectId));
+  const edition=dueIndividualEditions(state,context).find(row=>row.projects.some(project=>project.id===projectId));
   const project=edition?.projects.find(row=>row.id===projectId);
   if (!project || state.rankings.publications.at(-1)?.week!==state.clock.absoluteWeek) return reject('world-field-not-open');
   const trusted=registrationContext(state,context);
@@ -430,8 +450,13 @@ function performMatch(state, request, target, current, capture, at) {
     ? side : null).filter(side => side !== null);
   const ruling = command.action.ruling;
   if (ruling?.kind === 'cancelled' && ruling.reason === 'event-cancelled') return reject('edition-cancellation-requires-edition-command');
+  const medicalBoth=target.edition.sourceId===FULL_WORLD_POLICY && slot.status==='ready' &&
+    ruling?.kind==='cancelled' && ruling.reason==='no-eligible-entrants' &&
+    task.entries.every(entry=>entry.athleteIds.some(id=>medicalRestrictions(
+      state.development.development.athletes.find(row=>row.athleteId===id)?.health,
+      latestAcuteInjury(state.development,id,target.edition.absoluteWeek),false).match.status==='blocked'));
   if (ruling?.kind === 'cancelled' && ruling.reason === 'no-eligible-entrants' && (slot.status !== 'ready' || absent.length !== 2)) {
-    return reject('match-cancellation-evidence-required');
+    if (!medicalBoth) return reject('match-cancellation-evidence-required');
   }
   if (!absent.length && slot.status === 'ready' && command.action.ruling?.kind === 'withdrawal-before-start' &&
       command.action.ruling.reason === 'withdrawn') return reject('withdrawal-authorization-required');
@@ -472,7 +497,7 @@ function executeMatch(state, task, action, request, capture) {
 function advanceWeek(state, request, context) {
   const week = state.development.career.clock.absoluteWeek;
   const world = worldEnabled(context);
-  if (world && dueWorldEditions(state,context).some(edition=>edition.projects.some(project=>
+  if (world && dueIndividualEditions(state,context).some(edition=>edition.projects.some(project=>
     !state.world.fields.some(field=>field.projectId===project.id)))) return reject('world-events-pending');
   const due = state.registration.editions.filter(edition => edition.kind === 'individual' && edition.absoluteWeek === week)
     .flatMap(edition => edition.projects).filter(project => !projectResolution(state, project.id));
@@ -491,8 +516,9 @@ function advanceWeek(state, request, context) {
   let snapshot = state.development;
   try {
     if (!snapshot.activity) snapshot = openDevelopmentWeek(snapshot,world ? { plans:aiTraining(state,context) } : undefined);
-    const proposal = prepareDevelopmentClose(snapshot, request);
-    const committed = submitDevelopmentClose({ read: () => snapshot, write: value => { snapshot = value; } }, proposal);
+    const trainingSupport = managementTraining(state);
+    const proposal = prepareDevelopmentClose(snapshot, request, trainingSupport);
+    const committed = submitDevelopmentClose({ read: () => snapshot, write: value => { snapshot = value; } }, proposal, trainingSupport);
     if (committed.status !== 'accepted') return reject(committed.code ?? committed.status);
   } catch (error) { return reject('week-close-rejected', error.message); }
   const expiry=state.program?.operations ? endClubTerms(snapshot,state.program) : null;
@@ -501,14 +527,19 @@ function advanceWeek(state, request, context) {
     {...context,managedAthleteIds:[snapshot.career.opening.athleteId]})} : context;
   const transition=world && populationAtSeasonBoundary(snapshot,seasonContext,Boolean(state.program?.operations));
   const confirmedTerms=expiry?.ended ? {clubTerms:expiry.ended} : {};
+  const teamEditions=context.worldPolicy===FULL_WORLD_POLICY?
+    dueWorldEditions({clock:snapshot.career.clock},context).filter(edition=>edition.kind!=='individual'):[];
+  const teamPatch=teamEditions.length?{teamEditions:[...(state.teamEditions??[]),...teamEditions],
+    ...(!state.teamCompetitions?{teamCompetitions:[]}:{})}:{};
+  const teamProof=teamEditions.length?{teamCalendar:teamEditions.map(edition=>edition.id)}:{};
   if (transition) {
     snapshot=transitionDevelopmentPopulation(snapshot,transition.nextCareer,transition.retired,transition.born);
     const population={ week:snapshot.career.clock.absoluteWeek,retired:transition.retired,admitted:transition.born.map(row=>row.id),
       ...(transition.supply ? {supply:transition.supply} : {}) };
-    return { patch:{ development:snapshot,world:{ ...state.world,population:[...state.world.population,population] } },
-      proof:{ week,nextWeek:population.week,population,...confirmedTerms } };
+    return { patch:{ development:snapshot,world:{ ...state.world,population:[...state.world.population,population] },...teamPatch },
+      proof:{ week,nextWeek:population.week,population,...confirmedTerms,...teamProof } };
   }
-  return { patch: { development: snapshot }, proof: { week, nextWeek: snapshot.career.clock.absoluteWeek,...confirmedTerms } };
+  return { patch: { development: snapshot,...teamPatch }, proof: { week, nextWeek: snapshot.career.clock.absoluteWeek,...confirmedTerms,...teamProof } };
 }
 
 function setTrainingPlan(state, command, context) {
@@ -578,12 +609,18 @@ function plan(state, raw, context, capture) {
   else if (command.type.startsWith('m7-') || command.type.startsWith('r-')) {
     try { next=applyProgramCommand(state,request,timing.at,context,capture); }
     catch(error) { return reject('m7-operation-failed',error.message); }
-  } else if (!permitsWorldCommand(state,command)) return reject('m7-prologue-required');
+  } else if (command.type==='reward-enable') next=enableRewards(state,request,timing.at);
+  else if (command.type==='legacy-retire'||command.type==='legacy-join') {
+    try { next=applyLegacyCommand(state,request,timing.at); }
+    catch(error) { return reject('legacy-operation-failed',error.message); }
+  }
+  else if (!permitsWorldCommand(state,command)) return reject('m7-prologue-required');
   else if (command.type === 'advance-week') {
     try { next=clubWeekClose(state,advanceWeek(state,request,context)); }
     catch(error) { return reject('m7-operation-failed',error.message); }
   }
   else if (command.type==='world-field') next=formWorldField(state,request,context);
+  else if (command.type==='world-team-enter') next=registerWorldTeam(state,request,context,timing.at);
   else if (command.type === 'training-plan' || command.type === 'team-training') next = setTrainingPlan(state, command, context);
   else if (command.type === 'cancel-edition') next = cancelEdition(state, request, context, timing.at);
   else if (command.type === 'ranking') {
@@ -592,7 +629,13 @@ function plan(state, raw, context, capture) {
   }
   else if (command.type === 'ranked-registration') next = rankedRegistration(state, request, context);
   else if (command.type === 'team') {
-    try { next = applyTeamCommand(state, request, context, timing.at, (...args) => executeMatch(...args, capture)); }
+    try {
+      next=applyTeamCommand(state,request,context,timing.at,(...args)=>executeMatch(...args,capture));
+      const development=next.patch?.development;
+      if(context.worldPolicy===FULL_WORLD_POLICY&&command.action.kind==='publish'&&development&&!development.activity){
+        next.patch.development=openDevelopmentWeek(development,{plans:aiTraining(state,context)});
+      }
+    }
     catch (error) { return reject('invalid-team-command', error.message); }
   }
   else {
@@ -620,6 +663,7 @@ function plan(state, raw, context, capture) {
   next=settleClubAction(state,next,request,timing.at,context);
   if (next.status==='rejected') return next;
   next = settleProgress(state, next, timing.at);
+  next = settleRewards(state,next,request,timing.at);
   return { status: 'candidate', proposal: { request, at: timing.at, proof: next.proof }, next,
     clock: command.type === 'advance-week' ? next.openingClock ?? next.patch.development.career.clock : timing.clock };
 }

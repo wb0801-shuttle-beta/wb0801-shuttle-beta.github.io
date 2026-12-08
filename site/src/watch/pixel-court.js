@@ -3,6 +3,7 @@ import { SHOT_LABELS } from './court.js';
 import { WATCH_FRAME_VERSION } from './frame.js';
 import { courtCamera, personOnCourt, placeCourtSprite } from './pixel-camera.js';
 import { poseOf } from './pixel-identity.js';
+import { drawCourtBackdrop, paintShuttle } from './practice-visuals.js';
 
 const { halfLength:l,doublesHalfWidth:w,singlesHalfWidth:s,shortServiceLine:n,
   doublesLongServiceLine:d,netCenter,netPost,lineWidth } = LAWS.court;
@@ -122,7 +123,7 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdr
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.imageSmoothingEnabled=false;
     paintCourt(frame.players.length===4);
-    backdrop?.({ctx,camera,width,height});
+    (backdrop ?? drawCourtBackdrop)({ctx,camera,width,height});
     const people=frame.players.map(player => {
       const transform=personOnCourt(camera,player,frame.score.occupiedEnds);
       const pose=poseOf(player,frame.logicalMs);
@@ -141,9 +142,10 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdr
       const shadow=camera.project({ x:position.x,y:position.y });
       const point=camera.project(position);
       ellipse(shadow,2.5,1.45,'#102c22c9');
-      line(shadow,point,'#e6e1a654',.7);
-      ellipse(point,4.5,4.5,'#fcebab59');
-      ellipse(point,2.6,2.8,'#fff9db');
+      const [prev,next]=frame.shuttle.tangent?.map(camera.project) ?? [shadow,point];
+      ctx.save();
+      paintShuttle(ctx,point,Math.atan2(next.y-prev.y,next.x-prev.x),Math.max(.82,Math.min(1.25,camera.unit/21)));
+      ctx.restore();
     }
     if (frame.stroke) {
       const athlete=frame.players.find(row => row.athleteId===frame.stroke.striker);

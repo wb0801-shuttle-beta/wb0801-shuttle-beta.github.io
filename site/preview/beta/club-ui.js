@@ -1,6 +1,9 @@
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { PATTERNS } from '../../src/watch/pixel-identity.js';
+import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { operationsAccount } from './operations-ui.js';
+import { managementForecast } from '../../src/athletics-preview/management.js';
+import { managementView } from './management-ui.js';
 import { btn,html,labelWeek,portrait } from './views.js';
 
 const crests=[['wave','海浪'],['eagle','苍鹰'],['tiger','猛虎'],['wolf','狼群'],['phoenix','凤凰'],['dragon','巨龙'],['thunder','雷霆'],['crown','王冠']];
@@ -60,18 +63,27 @@ export function clubView(trial) {
   const { program,development }=trial.state;
   const { career }=development;
   const club=career.entities.clubs.find(row=>row.id===program.clubId);
+  const succession=successionOpportunity(trial.state);
+  const lineage=succession?.predecessor.status==='retired'?'<section class="card stack"><h2>俱乐部传承</h2>'+
+    (succession.reason?'<p>'+html({'legacy-under-age':'下一代年满 16 岁后可入队。',
+      'legacy-court-or-week-locked':'下周训练开始前可安排签约。',
+      'legacy-signing-cash':'俱乐部资金暂不足。'}[succession.reason])+'</p>':
+      btn('successor-create','创建传承球员','primary'))+'</section>':'';
   const account=program.finance;
   const movements=account.entries;
-  const types={capital:'启动资金',training:'训练费',wages:'薪资',recruitment:'初签费',sponsor:'基础赞助','event-travel':'赛事出行'};
+  const types={capital:'启动资金',training:'训练费',wages:'球员薪资',recruitment:'初签费',sponsor:'俱乐部赞助','event-travel':'赛事出行',
+    'coach-wages':'教练薪资','facility-maintenance':'维护费','coach-hire':'教练聘用',facility:'设施升级','contract-renewal':'续约费',
+    'contract-compensation':'解约金',endorsement:'代言','licensed-product':'周边授权',merchandise:'周边分成','team-prize':'团体赛奖金','crisis-aid':'天使投资救助'};
   const contracts=career.entities.contracts.filter(row=>row.clubId===club.id);
   return '<section class="card stack"><p class="eyebrow">俱乐部</p><h1>'+html(club.name)+'</h1>'+
     (program.operations?'':'<p>俱乐部资金 <strong>'+safeCurrency(account.balanceMinor)+'</strong> '+html(M7_ECONOMY.currency)+'</p>')+
-    operationsAccount(trial)+
+    operationsAccount(trial,managementForecast(trial.state))+
+    managementView(trial)+
     '<details><summary>资金账簿</summary><ul class="fact">'+movements.slice(-18).reverse().map(row=>
     '<li>'+html(labelWeek(row.at.absoluteWeek))+' · '+html(types[row.reason]??row.reason)+' · '+
     (row.amountMinor>0?'+':'')+safeCurrency(row.amountMinor)+'</li>').join('')+'</ul></details>'+
-    '<details><summary>已生效合同</summary>'+(contracts.length?'<ul>'+contracts.map(row=>'<li>'+
+    '<details><summary>历史及现有合同</summary>'+(contracts.length?'<ul>'+contracts.map(row=>'<li>'+
     html(career.entities.athletes.find(person=>person.id===row.athleteId)?.name)+' · '+html(labelWeek(row.endsAtWeek))+'</li>').join('')+'</ul>':
     '<p>当前由创始人管理，还没有新秀签约。</p>')+'</details>'+
-    btn('nav','球员招募','soft','data-tab="recruitment"')+'</section>';
+    btn('nav','球员招募','soft','data-tab="recruitment"')+'</section>'+lineage;
 }

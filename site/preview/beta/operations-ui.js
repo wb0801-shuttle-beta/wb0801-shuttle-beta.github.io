@@ -130,7 +130,7 @@ function pickerPanel(title,body) {
 }
 
 
-export function operationsAccount(trial) {
+export function operationsAccount(trial,management) {
   const {program,clock}=trial.state;
   const operations=program.operations;
   if (!operations) return program.recruitment.version ? btn('club-enable','启用多人经营','soft') : '';
@@ -138,12 +138,14 @@ export function operationsAccount(trial) {
   const {sponsor,trips}=operations;
   const reserved=trips.reduce((sum,row)=>sum+row.held,0);
   const active=Boolean(sponsor && sponsor.until>current);
-  const weeklyWages=OPERATIONS_RATES.founderWage+trainingRows(trial).filter(row=>row.athlete.id!==trial.state.development.career.opening.athleteId).length*M7_ECONOMY.wage;
+  const weeklyWages=management ? management.athleteWages+management.coachWages :
+    OPERATIONS_RATES.founderWage+trainingRows(trial).filter(row=>row.athlete.id!==trial.state.development.career.opening.athleteId).length*M7_ECONOMY.wage;
   const items=program.finance.entries.filter(row=>row.at.absoluteWeek===current && row.reason!=='capital');
   const subtotal=items.reduce((sum,row)=>sum+row.amountMinor,0);
   const previous=program.finance.entries.filter(row=>row.at.absoluteWeek===current-1 && row.reason!=='capital')
     .reduce((sum,row)=>sum+row.amountMinor,0);
-  const forecast=(active?sponsor.weekly:0)-weeklyWages-M7_ECONOMY.training*trainingRows(trial).length;
+  const regularIncome=management?.income??(active?sponsor.weekly:0);
+  const forecast=regularIncome-weeklyWages-(management?.maintenance??0)-M7_ECONOMY.training*trainingRows(trial).length;
 
   const income=items.filter(row=>row.amountMinor>0).reduce((sum,row)=>sum+row.amountMinor,0);
   const expenses=items.filter(row=>row.amountMinor<0).reduce((sum,row)=>sum-row.amountMinor,0);
@@ -159,7 +161,8 @@ export function operationsAccount(trial) {
     '<section class="finance-block"><h2>本周已入账</h2><dl class="finance-grid">'+cell('经营收入',income)+
     cell('经营支出',-expenses)+'</dl>'+(current>1?'<small>上周净额 '+money(previous)+' TST</small>':'')+'</section>'+
     '<section class="finance-block"><h2>常规周预计</h2><dl class="finance-grid">'+cell('预计净额',forecast)+
-    cell('周薪',-weeklyWages)+cell('全队常规训练',-normalTraining)+cell('已生效赞助',active?sponsor.weekly:0)+'</dl>'+
+    cell('周薪',-weeklyWages)+cell('全队常规训练',-normalTraining)+cell(management?'常规收入':'已生效赞助',regularIncome)+
+    (management?.maintenance?cell('设施维护',-management.maintenance):'')+'</dl>'+
     (forecast<0?'<p class="cash-warning">常规周预计亏损 '+money(-forecast)+' TST。</p>'+
       actionTab('training','查看训练安排'):'')+'</section>'+
     '<section class="finance-block stack"><h2>主要赞助</h2>'+lines+'</section>'+
