@@ -697,7 +697,7 @@
     "/src/world/policy.js",
     "/src/world/teams.js"
   ],
-  "epoch": 84,
+  "epoch": 85,
   "database": "shuttle-dynasty-pg4-isolated-beta",
   "entry": "/preview/beta/",
   "variant": "beta",
@@ -1399,7 +1399,7 @@
     "/src/world/policy.js",
     "/src/world/teams.js"
   ],
-  "hash": "3602fb1b7dfabe5b9287",
+  "hash": "be8ffce1a6165d40e88a",
   "sourceCommit": "a5ac20b2bb3b4be39ca85e618ca4e77d73fcb4d2",
   "sourceBuild": "fe1adff99a7d4b114189",
   "files": [
@@ -3689,7 +3689,7 @@
     },
     {
       "path": "/preview/beta/play.js",
-      "sha256": "7d19903edede0eef4a44417234de24d059bb01a7f7c161c814dd9c8275d38579"
+      "sha256": "c566b445a3e0ace57bab8567f3c149f98f8e92655cdefc6c9c271c1601bec896"
     },
     {
       "path": "/preview/beta/player-ui.js",
@@ -3821,7 +3821,7 @@
     },
     {
       "path": "/src/athletics-preview/profile.js",
-      "sha256": "cd73b0c13404606acac218c5bac526be0b29bc6e3b5a96aa4f599b1b7185397a"
+      "sha256": "8436f126dc99739e4d3ba38ac5757dd0ecb313d4e538c1512c03e0386fd9b464"
     },
     {
       "path": "/src/athletics-preview/prologue.js",
@@ -4189,8 +4189,8 @@
     }
   ],
   "refereeAudio": "Kokoro-82M-v1.0-pinned",
-  "previousBuild": "fe1adff99a7d4b114189",
-  "release": "ASCENSION-REVIVAL-01",
+  "previousBuild": "3602fb1b7dfabe5b9287",
+  "release": "ASCENSION-REVIVAL-01-BACKOUT",
   "sourceBaseCommit": "e6774a1c13efd4cc000bf7070bdd49fddfcdccba",
   "sourceProvenance": "verified-runtime-reconstruction",
   "originallyTestedSourceCommit": "21272710a1b236e24e72917c8c1442ec3dc7fc72",
@@ -4767,7 +4767,7 @@
     "/preview/beta/operations-ui.js": "df2de6e9de9435646508f985c910a5954c13202945c60a616e9fdddc2a4f872a",
     "/preview/beta/pixel-ui.js": "59a9a935c06683d7cac06c06f6a5a93e2f875be32316fb276b9ff1c3704a6e05",
     "/preview/beta/play.css": "db855736ce0bed4ae6dda739ed6264d76fea459c8b2f79ec37358636d7b40e5a",
-    "/preview/beta/play.js": "7d19903edede0eef4a44417234de24d059bb01a7f7c161c814dd9c8275d38579",
+    "/preview/beta/play.js": "c566b445a3e0ace57bab8567f3c149f98f8e92655cdefc6c9c271c1601bec896",
     "/preview/beta/player-ui.js": "8d288f72333f4b3d13d38893ef896224cc655682a3c3d64c212ec04d31ef4543",
     "/preview/beta/recruitment-ui.js": "b5e8cd5dc5ad34f744cd7cd198eb8474ceb92cf42b2063136c8bf577e1612985",
     "/preview/beta/reveal-ui.js": "2e5ee7f1a84a34a3fb1cd8970adec0648d3c26f96be6aaad1db623a6e2846ca5",
@@ -4800,7 +4800,7 @@
     "/src/athletics-preview/management.js": "4ab37095d12e0d74cfb5a1b8bd42a672f967e7a152bf92dd09ec6c12d4f1dd33",
     "/src/athletics-preview/operations.js": "14be9955c981a219192256921125c2f7d4c85ce087a1b61c0a1246874aae1532",
     "/src/athletics-preview/play.js": "02dedecc76f7383f5dafcaae5d1670b64af62a08ad306fefeb8961ad79ea4bd7",
-    "/src/athletics-preview/profile.js": "cd73b0c13404606acac218c5bac526be0b29bc6e3b5a96aa4f599b1b7185397a",
+    "/src/athletics-preview/profile.js": "8436f126dc99739e4d3ba38ac5757dd0ecb313d4e538c1512c03e0386fd9b464",
     "/src/athletics-preview/prologue.js": "4907bc2e0ac0b9139880ad3fb52eedc6cab9e003e6e364d89cdc0335e21e5565",
     "/src/athletics-preview/recruit-names.js": "e89cfa6c7956b70169f01b2afd96ee898fcabafb3862dccf1ef2fd740e007504",
     "/src/athletics-preview/recruitment.js": "d9909e35dcd5a1706f0cf9497bd214e2617ec91db3adf574c6ccd8c0d8654414",
