@@ -1,4 +1,5 @@
 import { LAWS } from '../match/rules.js';
+import { poseOf } from './pixel-identity.js';
 
 const pitch = 34 * Math.PI / 180;
 const sin = Math.sin(pitch), cos = Math.cos(pitch), focal = 17;
@@ -11,14 +12,23 @@ const cameraSpace = ({ x,y,h = 0 }) => {
 };
 
 export function courtCamera(width,height) {
-  const near = cameraSpace({ x:-l-.65,y:w+.72 });
-  // Reserve room for both the far players and a high shuttle near midcourt.
-  const top = Math.min(cameraSpace({ x:l,y:0,h:3.3 }).y,cameraSpace({ x:1.65,y:0,h:5.5 }).y);
-  const unit = Math.min((width-20)/(near.x*2),(height-40)/(near.y-top));
-  const centerY = height*.50-(near.y+top)*unit/2+5;
+  // Frame the actual doubles lines, a standing player on the far baseline
+  // and the caption apron. The one metric scale applies to everything,
+  // including the players. Never pan or zoom in response to a shot.
+  const near=cameraSpace({x:-l,y:0});
+  const far=cameraSpace({x:l,y:0,h:2});
+  const side=cameraSpace({x:-l-.25,y:w+.52});
+  const top=Math.max(22,height*.072), apron=Math.min(46,Math.max(34,height*.136));
+  const unit=Math.min((width-28)/(side.x*2),(height-apron-top)/(near.y-far.y));
+  const spare=height-apron-top-(near.y-far.y)*unit;
+  const join=top+.62*spare, centerY=join-far.y*unit;
+  const ceiling=14, span=join-ceiling;
   function project(point) {
     const { x,y } = cameraSpace(point);
-    return { x:width/2+x*unit,y:centerY+y*unit };
+    // Roll only above a two-metre far player. Keep room for the feather tips
+    // at the highest point of a clear, with a continuous slope at the join.
+    const raw=centerY+y*unit;
+    return { x:width/2+x*unit,y:raw>=join?raw:ceiling+span/(1+(join-raw)/span) };
   }
   return { project,unit };
 }
@@ -46,4 +56,32 @@ export function placeCourtSprite({ foot:point,sx,sy },ratio,frame=[96,80],origin
   const height = Math.max(1/ratio,snap(frame[1]*sy));
   const foot = { x:snap(point.x),y:snap(point.y) };
   return { foot,x:foot.x-width*origin[0]/frame[0],y:foot.y-height*origin[1]/frame[1],width,height };
+}
+
+// ART-K1 stores each pose's grip and string-bed centre separately. Move the
+// racket, not the flight: the actual engine coordinates stay authoritative.
+export function swingRacket(camera,player,placement,asset,stanceHeads) {
+  const {action}=player;
+  if (!asset || !action?.racketContact) return null;
+  const cutoff=.8;
+  const reach=action.phase==='prepare'?action.progress:
+    action.phase==='contact'?1:1-action.progress/cutoff;
+  if (!(reach>0)) return null;
+  const projectPixel=([x,y])=>({
+    x:placement.x+placement.width*(player.hand==='left'?96-x:x)/96,
+    y:placement.y+placement.height*y/80,
+  });
+  // Both follow-through poses return to the same native stance. Resolve its
+  // walking frame at the 80% cutoff of frame.js's 240 ms recovery, not on the
+  // current draw. The grip and source crop still belong to the current sprite.
+  let target=asset.racketHead;
+  if (action.phase==='swing-recovery' && stanceHeads && Number.isFinite(action.contactAtMs)) {
+    const pose=poseOf({motionHint:player.motionHint},action.contactAtMs+240*cutoff);
+    target=stanceHeads[pose]??target;
+  }
+  const grip=projectPixel(asset.grip), ready=projectPixel(target);
+  const contact=camera.project(action.racketContact);
+  const t=reach*reach*(3-2*reach);
+  return {grip,head:{x:ready.x+(contact.x-ready.x)*t,y:ready.y+(contact.y-ready.y)*t},
+    source:asset.racketHead};
 }

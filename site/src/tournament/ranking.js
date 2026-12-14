@@ -15,6 +15,7 @@ export const RANKING_SYSTEMS = Object.freeze({
   'protected-admission': 'bwf-commitment-5.3.6-v5.0',
 });
 const admittedAuthorities = new WeakMap();
+const CLUB_PAIR_CUTOFF = 'club-at-close-v1';
 
 export function createRankingAuthority(state, context) {
   const authority = Object.freeze({});
@@ -42,7 +43,8 @@ export function cleanRankingCommand(command) {
   if (!exact(command, ['type', 'action']) || !action) return null;
   const { kind } = action;
   const shape = (...fields) => exact(action, ['kind', ...fields]);
-  const valid = kind === 'publish' && shape('week') && isAbsoluteWeek(action.week) ||
+  const valid = kind === 'publish' && isAbsoluteWeek(action.week) &&
+    (shape('week') || shape('week', 'closedPairCutoff') && action.closedPairCutoff === CLUB_PAIR_CUTOFF) ||
     kind === 'settle-project' && shape('projectId') && key(action.projectId) ||
     kind === 'settle-team' && shape('editionId') && key(action.editionId) ||
     kind === 'adjust' && shape('creditId', 'decisionId', 'points') && key(action.creditId) && key(action.decisionId) &&
@@ -161,6 +163,67 @@ export function rankingWeekGate(state) {
   return missingProjects.length || missingTeams.length ? { ...defer('ranking-settlement-required'), details: [...missingProjects, ...missingTeams].sort(byId) } : null;
 }
 
+// The W52 -> W53 transition ends expiring terms *after* the last eligible
+// week. No player IDs, points or eligibility flags come from the publish command.
+// Only confirmed club roster changes strictly before that transition count.
+function closingClubPairs(state, week) {
+  const end = state.receipts.findLastIndex(row => row.command.type === 'advance-week' &&
+    row.at.absoluteWeek === week - 1 && row.proof.nextWeek === week);
+  const pairs = new Map();
+  const remove = id => { if (pairs.has(id)) pairs.set(id, false); };
+  for (let i = 0; i < end; i++) {
+    const { command, proof } = state.receipts[i];
+    switch (command.type) {
+      case 'club-pair': remove(proof.removed); pairs.set(proof.id, true); break;
+      case 'club-unpair': remove(proof.removed); break;
+      case 'club-management-release': proof.removedPairs.forEach(remove); break;
+      case 'legacy-retire': proof.endedPairs.forEach(remove); break;
+      case 'advance-week': proof.clubTerms?.pairs.forEach(remove); break;
+    }
+  }
+  return pairs;
+}
+
+function closedWorldBlocks(state, credits, activePairs, clubPairs) {
+  const week = state.clock.absoluteWeek, asOfWeek = week - 1;
+  const { entities } = state.development.career;
+  const boundary = state.world.population.find(row => row.week === week);
+  const retirees = new Set(boundary?.retired.map(row => row.athleteId));
+  const withdrawn = (id, clubActive) => entities.athletes.some(row => row.id === id && row.status === 'retired') &&
+    !retirees.has(id) && !(clubActive && state.program.legacy?.retired.some(row => row.athleteId === id && row.retiredAtWeek === week)) ||
+    state.rankings.restrictions.some(row => row.athleteId === id && row.startsWeek <= asOfWeek && row.endsWeek > asOfWeek);
+  const blocked = credits.filter(row => {
+    const clubActive = clubPairs?.get(row.entrantId);
+    if (row.athleteIds.some(id => withdrawn(id, clubActive))) return true;
+    if (clubActive !== undefined) return !clubActive;
+    return isPairCategory(row.category) && !activePairs.has(row.entrantId) &&
+      !row.athleteIds.some(id => retirees.has(id)) &&
+      !entities.pairs.some(pair => pair.id === row.entrantId && pair.scope === 'team-only');
+  });
+  return [...new Set(blocked.map(row => rankKey(row.category, row.entrantId)))];
+}
+
+// Keep the old wire representation whenever the two tables actually agree.
+// Bare publish receipts must reproduce their original tables, not be upgraded.
+function revisedClosingTour(state) {
+  const week = state.clock.absoluteWeek;
+  if (week <= 1 || state.world?.policy !== FULL_WORLD_POLICY || !state.program?.operations ||
+      describeWeek(week).weekOfSeason !== 1) return null;
+  const pairs = closingClubPairs(state, week);
+  if (!pairs.size) return null;
+  const rank = state.rankings, credits = creditsOf(rank);
+  const active = new Set(state.development.career.entities.pairs.filter(pair => pair.status === 'active').map(pair => pair.id));
+  const table = clubPairs => tourTable(credits, describeWeek(week - 1).season, week - 1, rank.adjustments,
+    closedWorldBlocks(state, credits, active, clubPairs));
+  const revised = table(pairs);
+  return equal(revised, table()) ? null : revised;
+}
+
+export function rankingPublicationAction(state) {
+  return { kind: 'publish', week: state.clock.absoluteWeek,
+    ...(revisedClosingTour(state) ? { closedPairCutoff: CLUB_PAIR_CUTOFF } : {}) };
+}
+
 function publish(state, request, at) {
   const { week } = request.command.action;
   const rank = state.rankings;
@@ -177,16 +240,11 @@ function publish(state, request, at) {
     isPairCategory(row.category) && !activePairs.has(row.entrantId) &&
       !career.entities.pairs.some(pair => pair.id === row.entrantId && pair.scope === 'team-only'))
     .map(row => rankKey(row.category, row.entrantId)))];
-  const populationBoundary=state.world?.population.find(row=>row.week===week);
-  const boundaryRetirees=new Set(populationBoundary?.retired.map(row=>row.athleteId));
-  const withdrawnByLastWeek = id=>career.entities.athletes.some(row=>row.id===id && row.status==='retired' && !boundaryRetirees.has(id)) ||
-    rank.restrictions.some(row=>row.athleteId===id && row.startsWeek<=asOfWeek && row.endsWeek>asOfWeek);
-  const closedSeasonSuppressed=state.world && describeWeek(Math.max(1,asOfWeek)).season!==season ?
-    [...new Set(credits.filter(row=>row.athleteIds.some(withdrawnByLastWeek) ||
-      isPairCategory(row.category) && !activePairs.has(row.entrantId) &&
-        !row.athleteIds.some(id=>boundaryRetirees.has(id)) &&
-        !career.entities.pairs.some(pair=>pair.id===row.entrantId && pair.scope==='team-only'))
-      .map(row=>rankKey(row.category,row.entrantId)))] : suppressed;
+  const stamped = request.command.action.closedPairCutoff === CLUB_PAIR_CUTOFF;
+  const revised = stamped ? revisedClosingTour(state) : null;
+  if (stamped && !revised) return defer('invalid-closed-pair-cutoff');
+  const closedSeasonSuppressed = state.world && week > 1 && describeWeek(asOfWeek).season !== season ?
+    closedWorldBlocks(state, credits, activePairs) : suppressed;
   const world = worldTable(credits, rank.settlements.flatMap(row => row.editionMarker ? [row.editionMarker] : []), asOfWeek,
     { adjustments: rank.adjustments, suppressed });
   const id = `world-ranking:${state.careerId}:${week}`;
@@ -204,7 +262,7 @@ function publish(state, request, at) {
     lists: world.lists, partnerEvidence: world.partners.filter(row => isPairCategory(row.category)), inactive: world.inactive,
     tour: { season, ruleId: TOUR_RULE, lists: tourTable(credits, season, asOfWeek, rank.adjustments, suppressed) },
     ...(week > 1 && describeWeek(asOfWeek).season !== season ? { closedTour: { season: season - 1, ruleId: TOUR_RULE,
-      lists: tourTable(credits, season - 1, asOfWeek, rank.adjustments, closedSeasonSuppressed) } } : {}), events };
+      lists: revised ?? tourTable(credits, season - 1, asOfWeek, rank.adjustments, closedSeasonSuppressed) } } : {}), events };
   return updateRanking(state, { publications: [...rank.publications, publication] }, publication);
 }
 

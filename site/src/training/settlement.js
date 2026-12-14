@@ -89,14 +89,60 @@ export function validateLiveMatchLoad(snapshot, matchId) {
   return true;
 }
 
-// Full replay is reserved for backup admission or an explicit audit. Normal
-// saves validate the next bounded slice from the already confirmed checkpoint.
+// Week opening used to replay every prior match with a ruling on each call.
+// Cache ONLY successful, terminal replays in this JS realm. The full evidence
+// (including medical decisions and every receipt) is compared byte-for-byte,
+// never a claimed digest, match ID alone, or a mutable object identity. The
+// immutable rules belong to this module instance; career bindings are always
+// checked again below. Keep a bounded prefix so a sequential season scan
+// cannot evict the next record just before it is needed.
+const validated = new Map();
+const replayBudget = 4 * 1024 * 1024; // UTF-16 code units; <= 8 MiB of string content
+let replaySize = 0;
+let replayCareer;
+
+// Only dense, plain JSON data can be used as a key. Do not let a custom
+// serializer, hidden property, accessor or a non-finite number create an alias.
+// All other inputs still take the original, uncached verification path.
+function plainEvidence(value) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0);
+  if (!value || typeof value !== 'object') return false;
+  const array = Array.isArray(value);
+  if (Object.getPrototypeOf(value) !== (array ? Array.prototype : Object.prototype)) return false;
+  const keys = Reflect.ownKeys(value);
+  const count = array ? value.length : keys.length;
+  if (array && keys.length !== count + 1) return false;
+  for (let i = 0; i < count; i++) {
+    const key = keys[i];
+    if (typeof key !== 'string' || key === 'toJSON' || (array && key !== String(i))) return false;
+    const property = Object.getOwnPropertyDescriptor(value, key);
+    if (!property.enumerable || !Object.hasOwn(property, 'value') || !plainEvidence(property.value)) return false;
+  }
+  return true;
+}
+
+function replayEvidence(careerId, matchId, load, receipts) {
+  if (!load?.summary || typeof careerId !== 'string' || typeof matchId !== 'string') return null;
+  if (replayCareer !== careerId) {
+    validated.clear();
+    replaySize = 0;
+    replayCareer = careerId;
+  }
+  if (!validated.has(matchId) && (validated.size >= 128 || replaySize >= replayBudget)) return null;
+  const data = [careerId, matchId, load, receipts];
+  try { return plainEvidence(data) ? JSON.stringify(data) : null; }
+  catch { return null; }
+}
+
 export function validateMatchLoadHistory(snapshot, matchId) {
   const { career } = snapshot, load = snapshot.loads[matchId];
   const savedReceipts = career.settlement.receipts.filter(row => row.command.matchId === matchId);
   const origin = load?.origin ?? (load?.checkpoint.state.seq === 0 ? load.checkpoint : null);
   const invalid = () => { throw new RangeError('invalid match load history'); };
   if (!origin || !boundToCareer(career, origin) || savedReceipts[0]?.command.type !== 'start-match') invalid();
+  const evidence = replayEvidence(career.careerId, matchId, load, savedReceipts);
+  if (evidence !== null && validated.get(matchId) === evidence) return true;
   const { state: start, collector } = readCheckpoint(origin);
   if (start.seq !== 0 || start.phase !== 'serve' || start.timeMs !== 0 ||
       !same(start.rng, savedReceipts[0].cursor)) invalid();
@@ -140,6 +186,13 @@ export function validateMatchLoadHistory(snapshot, matchId) {
   const summary = state.phase === 'finished' ? collector.finish(state) : partial;
   if (cursor !== load.receipts.length || rulingCount !== (load.rulings?.length ?? 0) || !same(collector.checkpoint(state), load.checkpoint) ||
       !same(load.summary, summary)) invalid();
+  if (evidence !== null) {
+    const nextSize = replaySize - (validated.get(matchId)?.length ?? 0) + evidence.length;
+    if (nextSize <= replayBudget) {
+      validated.set(matchId, evidence);
+      replaySize = nextSize;
+    }
+  }
   return true;
 }
 

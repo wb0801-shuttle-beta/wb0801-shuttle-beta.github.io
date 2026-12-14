@@ -62,6 +62,15 @@ function validatedEntrants(careerId, edition, project, participants) {
   return participants.slice().sort((a, b) => ascii(a.id, b.id)).map(row => structuredClone(row));
 }
 
+// ranking-math publishes pair estimates and team credits in millionths.
+// Check the round trip without coercing, rounding or replacing the proof.
+function validCutoffPoints(value) {
+  if (!Number.isFinite(value) || value < 0) return false;
+  if (Number.isSafeInteger(value)) return true;
+  const units = Math.round(value * 1e6);
+  return Number.isSafeInteger(units) && units / 1e6 === value;
+}
+
 function buildOrdering(careerId, participants, edition, project, rankingEvidence, admissionOrder, membershipEvidence, random) {
   if (![rankingEvidence, admissionOrder, membershipEvidence].every(Array.isArray)) throw new TypeError('missing draw evidence');
   const entrants = new Map(participants.map(row => [row.id, row]));
@@ -72,7 +81,7 @@ function buildOrdering(careerId, participants, edition, project, rankingEvidence
       (!isPairCategory(project.category) && row.kind !== 'actual') || !Number.isSafeInteger(row.position) || row.position < 1 ||
       !Number.isSafeInteger(row.absoluteWeek) || row.absoluteWeek !== edition.eligibility.rankingDateWeek || !sourceKey(row.sourceId) ||
       pointsMode && (row.comparison !== 'cutoff-points-v1' || row.sourceId !== rankingEvidence[0]?.sourceId ||
-        !Number.isSafeInteger(row.cutoffPoints) || row.cutoffPoints < 0)) {
+        !validCutoffPoints(row.cutoffPoints))) {
       throw new TypeError('invalid ranking evidence at the published deadline');
     }
     const known = ranks.get(row.participantId) ?? {};
@@ -110,7 +119,7 @@ function buildOrdering(careerId, participants, edition, project, rankingEvidence
 export function compareCutoffEvidence(left, right) {
   if (left?.comparison === 'cutoff-points-v1' && right?.comparison === 'cutoff-points-v1') {
     if (left.sourceId !== right.sourceId || left.absoluteWeek !== right.absoluteWeek ||
-        ![left.cutoffPoints, right.cutoffPoints].every(value => Number.isSafeInteger(value) && value >= 0)) {
+        ![left.cutoffPoints, right.cutoffPoints].every(validCutoffPoints)) {
       throw new TypeError('seeding requires comparable published cutoff points');
     }
     return right.cutoffPoints - left.cutoffPoints;

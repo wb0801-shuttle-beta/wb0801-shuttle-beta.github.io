@@ -15,6 +15,20 @@ const winsLadder = [[10,1],[50,2],[100,0],[250,5],[500,8],[1000,10],[2500,15],[5
 const titlesLadder = [[1,0],[5,2],[10,3],[25,5],[50,8],[100,12]];
 const recruitLadder = [[10,2],[50,4],[100,6],[250,8],[500,12]];
 const seasonsLadder = [[1,0],[3,2],[5,3],[10,5],[20,8],[30,10],[50,15],[100,20]];
+export const SEASON_SWEEP_TICKETS = 5;
+export const SEASON_CLOSE_TICKETS = 5;
+
+export function nextClubMilestones(rewards) {
+  const {lifetime}=rewards;
+  return [
+    ['胜场',lifetime.wins,winsLadder],['冠军',lifetime.titles,titlesLadder],
+    ['新秀签约',lifetime.signings,recruitLadder],['完成赛季',lifetime.closedSeasons,seasonsLadder],
+  ].flatMap(([label,progress,ladder])=>{
+    const next=ladder.find(([target])=>target>progress);
+    return next ? [{label,progress,target:next[0],tickets:next[1]}] : [];
+  });
+}
+
 const lineupCommands = new Set(['club-single','club-replace-single','club-pair','club-unpair','r-sign']);
 const reject = code => ({status:'rejected',code});
 
@@ -84,7 +98,7 @@ function seasonProgress(rewards, at, credit) {
     }
   }
   if (season.goals.every(row=>row.completedAt)) {
-    credit(`season:${season.season}:full`,'赛季六项挑战全达成',5,'challenge');
+    credit(`season:${season.season}:full`,'赛季六项挑战全达成',SEASON_SWEEP_TICKETS,'challenge');
   }
 }
 
@@ -181,7 +195,7 @@ function closeOperatingWeek(rewards,state,next,career,clubId,at,credit) {
   seasonProgress(rewards,at,credit);
   if (date.weekOfSeason!==WEEKS_PER_SEASON) return;
   rewards.lifetime.closedSeasons++;
-  credit(`season:${date.season}:close`,`第 ${date.season} 赛季结束奖励`,5,'recurring');
+  credit(`season:${date.season}:close`,`第 ${date.season} 赛季结束奖励`,SEASON_CLOSE_TICKETS,'recurring');
   rewards.previousSeasons.push({...rewards.season,closedAt:at});
   rewards.season=makeSeason({career,clubId,week:week+1,ranked:rewards.lifetime.rankedAthletes.top10.length>0,
     settledSeasons:rewards.lifetime.closedSeasons,receipts:state.receipts});
@@ -249,7 +263,7 @@ export function readRewardDashboard(state) {
   };
 }
 
-function clubHonours(state) {
+export function clubHonours(state) {
   const {program,development:{career}}=state;
   const titles=(state.rankings?.settlements ?? []).flatMap(settlement=>{
     const edition=calendar(state,settlement.editionId);

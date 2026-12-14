@@ -1,3 +1,4 @@
+import {PAGE_FORMAT,readPages,writePages} from './hot-pages.js';
 import { ARCHIVE_BATCH, encodeCheckpoint, reconstructCheckpoint, sealArchive, verifyArchive, walkConfirmedAncestry } from './archive-format.js';
 import { check, rowBytes, seal, verifySeal } from './incremental-contract.js';
 import { readRecords, same, storageKey } from './incremental-db.js';
@@ -9,14 +10,16 @@ export function archiveChannel({ db, peek, loadHead, materialize, segmentDigest,
   const read = (table, slot, id, meter) => readRecords(db, [scoped(table, slot, id)], meter).then(([value]) => value);
 
   async function checkpointWrites(slot, secret, packet) {
-    const { manifest, chunks } = await encodeCheckpoint(secret, slot, packet);
+    const encode = packet.header.snapshotEncoding === PAGE_FORMAT ? writePages : encodeCheckpoint;
+    const { manifest, chunks } = await encode(secret, slot, packet);
     return { inserts: [item('checkpoints', slot, packet.id, manifest)],
       shared: chunks.map(([digest, bytes]) => item('chunks', slot, digest, bytes)) };
   }
 
   async function checkpointRead(slot, secret, id, meter) {
     const meta = await read('checkpoints', slot, id, meter);
-    return reconstructCheckpoint(secret, slot, id, meta, refs => readRecords(db, refs.map(ref => scoped('chunks', slot, ref)), meter));
+    const decode = meta?.body?.version === PAGE_FORMAT ? readPages : reconstructCheckpoint;
+    return decode(secret, slot, id, meta, refs => readRecords(db, refs.map(ref => scoped('chunks', slot, ref)), meter));
   }
 
   async function trustedIndex(slot, secret, id, meter) {
@@ -141,5 +144,5 @@ export function archiveChannel({ db, peek, loadHead, materialize, segmentDigest,
     return { ...result, meter, repaired: result.status === 'committed' ? changes.length : 0 };
   }
 
-  return { checkpointWrites, checkpointRead, segmentRead, coveredChain, prepareArchive, archive, exportArchive, repairArchive };
+  return { historyFormat: PAGE_FORMAT, checkpointWrites, checkpointRead, segmentRead, coveredChain, prepareArchive, archive, exportArchive, repairArchive };
 }

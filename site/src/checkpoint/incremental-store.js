@@ -1,11 +1,18 @@
+import {decodeCareerBackup,BACKUP_MAX_BYTES} from './portable-backup.js';
+import {PAGE_FORMAT} from './hot-pages.js';
 import { archiveChannel } from './archive-channel.js';
 import { createCheckpointEngine } from './engine.js';
 import { digestJSON } from './encoding.js';
 import { applicability, check, classifyKnown, createStorageKey, DEFAULT_CADENCE, headPointer, INCREMENTAL_VERSION,
-  issueIntent, logicalEffect, rowBytes, seal, shouldCheckpoint, verifyIntent, verifySeal } from './incremental-contract.js';
+  issueIntent, logicalEffect, MAX_BATCH, rowBytes, seal, shouldCheckpoint, verifyIntent, verifySeal } from './incremental-contract.js';
 import { connectIncremental, publishBatch, readRecords, registerWriterEpoch, same, storageKey as keyOf,
   WRITER_EPOCH_KEY } from './incremental-db.js';
 
+// A signed, historical-only checkpoint boundary. A missing physical manifest is
+// never a replay instruction. Keep at most the existing ancestry-walk budget
+// per interval, including the physical root and any pre-existing native suffix.
+const REPLAY_VERSION = 'pg5-deferred-checkpoint-v1';
+const MAX_REPLAY_HEADS = 4096, NATIVE_SUFFIX = 32;
 const segmentId = value => digestJSON('pg3-segment', { ...value, rows: JSON.stringify(value.rows) });
 const validSlot = slot => check(typeof slot === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(slot), 'invalid incremental slot');
 const record = (table, slot, id, row) => [table, keyOf(slot, id), row];
@@ -15,11 +22,11 @@ const reference = (row, sequence) => ({ transactionId: row.transactionId, parent
 
 export async function openIncrementalStore({ name, source, runtimeId, cadence = DEFAULT_CADENCE, diagnostics = false,
   archival = false, writerEpoch } = {}) {
-  check(Number.isInteger(cadence.operations) && cadence.operations >= 2 && cadence.operations <= 32 &&
+  check(Number.isInteger(cadence.operations) && cadence.operations >= 2 && cadence.operations <= NATIVE_SUFFIX &&
     Number.isInteger(cadence.bytes) && cadence.bytes >= 16 * 1024 && cadence.bytes <= 2 * 1024 * 1024, 'invalid checkpoint cadence');
   const thresholds = { ...cadence };
   const storageAuthority = {};
-  const engine = createCheckpointEngine({ source, runtimeId, storageAuthority });
+  const engine = createCheckpointEngine({ source, runtimeId, storageAuthority, historyPages: archival && Number.isSafeInteger(writerEpoch) });
   const db = await connectIncremental(name, archival);
   try {
     if (writerEpoch !== undefined) await registerWriterEpoch(db, writerEpoch);
@@ -35,8 +42,22 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
   }
   const live = new Map(), sessions = new WeakMap();
   const archive = archival ? archiveChannel({ db, peek, loadHead, materialize, segmentDigest: segmentId, nativeFault, publish }) : null;
-  const checkpointPlan = (slot, key, packet) => archive ? archive.checkpointWrites(slot, key, packet) :
-    { inserts: [record('checkpoints', slot, packet.id, packet)] };
+  async function checkpointPlan(slot, key, packet) {
+    if (!archive) return { inserts: [record('checkpoints', slot, packet.id, packet)] };
+    if (typeof packet.snapshot === 'string') return archive.checkpointWrites(slot, key, packet);
+    // A stale string-only archive would encode an object as "[object Object]".
+    // Refuse it before encoding, then bind the returned plan to this exact paged head.
+    check(archive.historyFormat === PAGE_FORMAT && packet.header.snapshotEncoding === PAGE_FORMAT &&
+      packet.snapshot?.format === PAGE_FORMAT, 'incompatible archive writer runtime');
+    const plan = await archive.checkpointWrites(slot, key, packet);
+    const [table, address, signed] = plan.inserts[0] ?? [], root = signed?.body;
+    check(table === 'checkpoints' && address === keyOf(slot, packet.id) && root?.version === PAGE_FORMAT &&
+      root.slot === slot && root.id === packet.id && root.bytes === packet.snapshot.bytes &&
+      root.parts?.length === packet.snapshot.pages.length && same(root.header, packet.header) &&
+      same(root.layout, packet.snapshot.layout) && await verifySeal(key, PAGE_FORMAT, signed),
+    'incompatible history checkpoint plan');
+    return plan;
+  }
   // A cached capability belongs only to this store instance. It is issued after IDB completion or a verified read.
   function release(slot, key, head, handle) {
     const session = Object.freeze({ slot, ...headPointer(head), readOnly: handle.readOnly });
@@ -80,7 +101,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
   }
 
   function validatePointer(head, pointer) {
-    check(same({ version: INCREMENTAL_VERSION, ...headPointer(head) }, pointer), 'durable pointer does not match authenticated head');
+    check(!Object.hasOwn(head, 'replay') && same({ version: INCREMENTAL_VERSION, ...headPointer(head) }, pointer), 'durable pointer does not match authenticated head');
   }
 
   async function verifyRollbackReceipt(head, key, meter) {
@@ -93,13 +114,32 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
       signed.body.ancestry.at(-1) === previous, 'missing or invalid rollback confirmation');
   }
 
-  async function materialize(tip, key, meter) {
+  async function materialize(tip, key, meter, historicalRead = false) {
     const suffix = [];
     let base = tip;
-    while (base.anchor.id !== tip.checkpoint) {
-      check(suffix.length < 32 && base.checkpoint === tip.checkpoint && base.anchor.header.method === 'suffix', 'invalid checkpoint suffix path');
+    async function stepBack() {
+      const { previous, sequence, sourceRoot, epoch, method } = base.anchor.header;
+      check(method === 'suffix' && base.segment && suffix.length < MAX_REPLAY_HEADS - 1, 'invalid checkpoint suffix path');
       suffix.push(base);
-      base = await loadHead(tip.slot, base.anchor.header.previous, key, meter);
+      base = await loadHead(tip.slot, previous, key, meter);
+      const parent = base.anchor.header;
+      check(parent.sequence < sequence && parent.sourceRoot === sourceRoot && parent.epoch === epoch, 'invalid checkpoint ancestry');
+    }
+    for (;;) {
+      const boundary = base.checkpoint;
+      let depth = 0;
+      while (base.anchor.id !== boundary) {
+        check(depth++ < NATIVE_SUFFIX && base.checkpoint === boundary && !Object.hasOwn(base, 'replay'),
+          'invalid checkpoint suffix path');
+        await stepBack();
+      }
+      if (!Object.hasOwn(base, 'replay')) break;
+      const marker = base.replay;
+      check(historicalRead && archive && source.context.recovery === 'latest-only' && base.checkpoint === boundary &&
+        base.count === 0 && base.bytes === 0 && marker?.version === REPLAY_VERSION &&
+        /^[0-9a-f]{64}$/.test(marker.from) && marker.from !== boundary, 'invalid deferred checkpoint');
+      await stepBack();
+      check(base.checkpoint === marker.from, 'disconnected deferred checkpoint');
     }
     const { previous, abandoned } = base.anchor.header;
     const [packet, parent, retired] = await Promise.all([
@@ -164,6 +204,12 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     const meter = {};
     if (await peek(slot, meter)) return { status: 'conflict' };
     const admitted = await engine.admit(snapshot, { origin, epoch: crypto.randomUUID() });
+    const { key, head, batch, certificate } = await admissionPlan(slot, admitted, origin);
+    const result = await publish(batch);
+    return { ...result, ...(result.status === 'committed' ? { session: release(slot, key, head, admitted), confirmation: certificate } : {}), meter };
+  }
+
+  async function admissionPlan(slot, admitted, origin) {
     const key = await createStorageKey();
     const packet = engine.exportPacket(admitted), { id, header } = packet;
     const head = { version: INCREMENTAL_VERSION, slot, anchor: { id, header }, checkpoint: id, segment: null,
@@ -174,8 +220,8 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     const [headProof, receiptProof] = await Promise.all([seal(key, 'head', head), seal(key, 'confirmation', certificate)]);
     const checkpoint = await checkpointPlan(slot, key, packet);
     const writes = [['keys', slot, key], record('heads', slot, id, headProof), ...checkpoint.inserts, ...indexedRows(slot, certificate, receiptProof)];
-    const result = await publish({ slot, pointer: { version: INCREMENTAL_VERSION, ...headPointer(head) }, inserts: writes, shared: checkpoint.shared });
-    return { ...result, ...(result.status === 'committed' ? { session: release(slot, key, head, admitted), confirmation: certificate } : {}), meter };
+    return { key, head, certificate, handle: admitted,
+      batch: { slot, pointer: { version: INCREMENTAL_VERSION, ...headPointer(head) }, inserts: writes, shared: checkpoint.shared } };
   }
 
   async function open(slot) {
@@ -207,36 +253,127 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
       const { handle } = await materialize(head, key, meter);
       verified = { head, handle };
     }
-    check(!verified.handle.readOnly, 'incompatible runtime cannot replay or write');
-    const count = body.rows.length, sequence = pointer.sequence + count, revision = body.rows.at(-1).revision;
-    const refs = body.rows.map((row, index) => reference(row, pointer.sequence + index + 1));
-    const previous = verified.head;
-    if (previous.retired.some(branch => refs.some(ref => branch.transactions.includes(ref.transactionId)))) return { status: 'retired-intent', meter };
-    if (previous.retired.some(branch => refs.some(ref => ref.effect && branch.effects.includes(ref.effect)))) return { status: 'retired-effect-needs-review', meter };
-    const target = await engine.extend(verified.handle, body.rows, { sequence, revision });
-    const { id, header } = target;
-    const section = { version: INCREMENTAL_VERSION, slot, from: body.parent, to: id, start: pointer.sequence + 1, end: sequence,
-      rows: body.rows, requestId: request.id };
-    const [segment, size] = [await segmentId(section), rowBytes(section)];
-    const window = { count: previous.count + count, bytes: previous.bytes + size };
-    const checkpoint = shouldCheckpoint(window, thresholds);
-    const head = { version: INCREMENTAL_VERSION, slot, anchor: { id, header }, checkpoint: checkpoint ? id : previous.checkpoint,
-      segment, ...(checkpoint ? { count: 0, bytes: 0 } : window), requestId: request.id, lineage: previous.lineage, retired: previous.retired };
-    const certificate = { version: INCREMENTAL_VERSION, slot, requestId: request.id, epoch: pointer.epoch, sourceRoot: pointer.sourceRoot,
-      head: id, parent: pointer.id, segment, through: sequence, revision, refs, origin: 'native-transaction' };
-    const [headProof, receiptProof] = await Promise.all([seal(key, 'head', head), seal(key, 'confirmation', certificate)]);
-    const indices = indexedRows(slot, certificate, receiptProof);
-    const inserts = [record('heads', slot, id, headProof), record('segments', slot, segment, section), ...indices];
-    const plan = checkpoint ? await checkpointPlan(slot, key, engine.exportPacket(target)) : { inserts: [] };
-    inserts.push(...plan.inserts);
+    const step = await extensionPlan(slot, key, verified, request, meter);
+    if (step.status) return step;
+    const { head, handle:target, certificate, checkpoint, batch } = step;
     if (special?.kind === 'before-cas') await special.wait();
-    const result = await publish({ slot, parent: pointer, pointer: { version: INCREMENTAL_VERSION, ...headPointer(head) },
-      inserts, shared: plan.shared, identityChecks: indices.map(row => row.slice(0, 2)) }, special);
+    const result = await publish({ ...batch, parent: pointer }, special);
     if (result.status !== 'committed') {
       const latest = await peek(slot, meter);
       return { ...(await lookup(slot, latest, request, meter) ?? result), meter };
     }
     return { ...result, session: release(slot, key, head, target), confirmation: certificate, checkpoint, meter };
+  }
+
+  async function extensionPlan(slot, key, verified, request, meter, policy = 'native') {
+    const {body}=request;
+    check(!verified.handle.readOnly, 'incompatible runtime cannot replay or write');
+    const count = body.rows.length, sequence = body.sequence + count, revision = body.rows.at(-1).revision;
+    const refs = body.rows.map((row, index) => reference(row, body.sequence + index + 1));
+    const previous = verified.head;
+    if (previous.retired.some(branch => refs.some(ref => branch.transactions.includes(ref.transactionId)))) return { status: 'retired-intent', meter };
+    if (previous.retired.some(branch => refs.some(ref => ref.effect && branch.effects.includes(ref.effect)))) return { status: 'retired-effect-needs-review', meter };
+    const target = await engine.extend(verified.handle, body.rows, { sequence, revision });
+    const { id, header } = target;
+    const section = { version: INCREMENTAL_VERSION, slot, from: body.parent, to: id, start: body.sequence + 1, end: sequence,
+      rows: body.rows, requestId: request.id };
+    const [segment, size] = [await segmentId(section), rowBytes(section)];
+    const window = { count: previous.count + count, bytes: previous.bytes + size };
+    const checkpoint = policy === 'physical' || (header.snapshotEncoding === PAGE_FORMAT && previous.anchor.header.snapshotEncoding !== PAGE_FORMAT) ||
+      shouldCheckpoint(window, thresholds);
+    const deferred = checkpoint && policy === 'historical';
+    const head = { version: INCREMENTAL_VERSION, slot, anchor: { id, header }, checkpoint: checkpoint ? id : previous.checkpoint,
+      ...(deferred ? { replay: { version: REPLAY_VERSION, from: previous.checkpoint } } : {}),
+      segment, ...(checkpoint ? { count: 0, bytes: 0 } : window), requestId: request.id, lineage: previous.lineage, retired: previous.retired };
+    const certificate = { version: INCREMENTAL_VERSION, slot, requestId: request.id, epoch: body.epoch, sourceRoot: body.sourceRoot,
+      head: id, parent: body.parent, segment, through: sequence, revision, refs, origin: 'native-transaction' };
+    const [headProof, receiptProof] = await Promise.all([seal(key, 'head', head), seal(key, 'confirmation', certificate)]);
+    const indices = indexedRows(slot, certificate, receiptProof);
+    const inserts = [record('heads', slot, id, headProof), record('segments', slot, segment, section), ...indices];
+    const plan = checkpoint && !deferred ? await checkpointPlan(slot, key, engine.exportPacket(target)) : { inserts: [] };
+    inserts.push(...plan.inserts);
+    return { key, head, handle: target, certificate, checkpoint,
+      batch: { slot, pointer: { version: INCREMENTAL_VERSION, ...headPointer(head) },
+        inserts, shared: plan.shared, identityChecks: indices.map(row => row.slice(0, 2)) } };
+  }
+
+  // Latest-only restores never re-admit an unbounded hydrated state as text.
+  // Stage trusted history privately and advance the same slot once, or not at all.
+  async function importLatest(slot, envelope, fault) {
+    check(archival && source.context.recovery === 'latest-only', 'not a latest-only career');
+    const special=nativeFault(fault);
+    const {journal}=await decodeCareerBackup(envelope);
+    check(journal.runtimeId===runtimeId && journal.frames.every(frame=>frame.kind==='batch'),
+      'latest-only backup requires the original runtime and forward history');
+    const opened=await open(slot);
+    const held=opened && writableSession(opened.session);
+    const origin='external-full';
+    let root=await engine.admit(journal.base,{origin,epoch:crypto.randomUUID()});
+    check(root.header.sourceRoot===journal.sourceRoot && root.header.snapshotDigest===journal.baseDigest,
+      'latest-only backup source or base differs');
+    let pending,previous;
+    if(held){
+      // Validate the whole foreign branch before comparing it with local data.
+      for(const {rows,digest} of journal.frames){
+        root=await engine.extend(root,rows,{sequence:root.header.sequence+rows.length,revision:rows.at(-1).revision});
+        check(root.header.snapshotDigest===digest,'latest-only backup differs from exact replay');
+      }
+      const target=engine.read(root).receipts,local=engine.read(held.handle).receipts;
+      for(let i=0;i<Math.min(target.length,local.length);i++)
+        check(same(local[i],target[i]),'latest-only restore cannot replace a different confirmed branch');
+      if(local.length>=target.length){
+        check((await peek(slot,{})).pointer.id===opened.session.id,'latest-only slot changed during recovery');
+        return opened.session;
+      }
+      pending=[];
+      for(let i=local.length;i<target.length;i+=MAX_BATCH)pending.push({rows:target.slice(i,i+MAX_BATCH)});
+      previous=held;
+    } else {
+      previous=await admissionPlan(slot,root,origin);
+      pending=journal.frames;
+    }
+    const inserts=[],shared=new Map();
+    let allocation=0;
+    function stage({batch}){
+      for(const row of batch.inserts){
+        allocation+=rowBytes(row[1])+rowBytes(row[2]);
+        inserts.push(row);
+      }
+      for(const row of batch.shared??[]){
+        const existing=shared.get(row[1]);
+        if(existing){
+          const prior=existing[2],part=row[2];
+          check(prior.length===part.length&&prior.every((b,i)=>part[i]===b),'different bytes for shared chunk');
+        }else{
+          shared.set(row[1],row);
+          allocation+=rowBytes(row[1])+row[2].byteLength;
+        }
+      }
+      check(allocation<=BACKUP_MAX_BYTES,'latest-only recovery staging budget');
+    }
+    if(!held)stage(previous);
+    // Keep all original frames, signed heads, confirmations and indexes. Only
+    // redundant physical snapshots *inside* this unpublished import are deferred.
+    // Normal writes and small imports keep their original cadence. A large
+    // import always publishes a physical terminal snapshot in the same CAS.
+    const bulk = Number.isSafeInteger(writerEpoch) && pending.length > MAX_BATCH;
+    for(const [index,{rows,digest}] of pending.entries()){
+      const intent=await issueIntent(previous.key,slot,previous.head,rows);
+      const request=await verifyIntent(previous.key,intent);
+      const anchor = index + 1 === pending.length || (index + 1) % (MAX_REPLAY_HEADS - NATIVE_SUFFIX) === 0;
+      const policy = !bulk ? 'native' : anchor ? 'physical' : 'historical';
+      const step=await extensionPlan(slot,previous.key,previous,request,{},policy);
+      check(!step.status && (held || step.handle.header.snapshotDigest===digest),'latest-only backup differs from exact replay');
+      stage(step);
+      previous=step;
+    }
+    const parent=held?{version:INCREMENTAL_VERSION,...headPointer(held.head)}:undefined;
+    if(special?.kind==='before-cas')await special.wait();
+    // Unique add() for every staged index also rejects a repeat within the same
+    // imported batch. The existing native writer epoch and head guards still apply.
+    const result=await publish({slot,parent,pointer:previous.batch.pointer,inserts,shared:[...shared.values()]},special);
+    check(result.status==='committed','latest-only slot changed during recovery');
+    return release(slot,previous.key,previous.head,previous.handle);
   }
 
   async function restore(slot, expectedHead) {
@@ -354,7 +491,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     const { pointer, key } = info;
     const [head, active] = await Promise.all([loadHead(slot, target, key, meter), loadHead(slot, pointer.id, key, meter)]);
     validatePointer(active, pointer);
-    const { handle } = await materialize(head, key, meter);
+    const { handle } = await materialize(head, key, meter, true);
     return { state: engine.read(handle), meter, applicability: applicability(active, { epoch: head.anchor.header.epoch,
       through: head.anchor.header.sequence }) };
   }
@@ -425,7 +562,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
   }
 
   return Object.freeze({ admit, open, submit, historical, close: () => db.close(), ...(archive ? {
-    authorizeRollback, authorizeRepairRollback, rollback, backupHistory, publishRestored, openRestored,
+    authorizeRollback, authorizeRepairRollback, rollback, backupHistory, publishRestored, openRestored, importLatest,
     matchesSnapshot(session, digest) { return sessions.get(session)?.handle.header.snapshotDigest === digest; },
     prepareArchive: (session, range) => archive.prepareArchive(writableSession(session), range),
     archive: archive.archive, exportArchive: archive.exportArchive, repairArchive: archive.repairArchive,
@@ -491,11 +628,11 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
         check(parent.anchor.header.sequence <= head.anchor.header.sequence && previous !== head.anchor.id, 'invalid audit ancestry');
         head = parent;
       }
-      const { handle } = await materialize(tip, key, meter);
-      const packet = engine.exportPacket(handle);
-      const readBack = await engine.admit(packet.snapshot, { origin: 'recovery-full', epoch: crypto.randomUUID() });
-      check(readBack.header.snapshotDigest === packet.header.snapshotDigest, 'full fallback differs from segment playback');
-      return { sections, audited, snapshotDigest: readBack.header.snapshotDigest, meter };
+      const { handle } = await materialize(tip, key, meter, target !== undefined);
+      const snapshotDigest = handle.header.snapshotEncoding === PAGE_FORMAT ? await engine.auditPages(handle) :
+        (await engine.admit(engine.exportPacket(handle).snapshot, { origin: 'recovery-full', epoch: crypto.randomUUID() })).header.snapshotDigest;
+      check(snapshotDigest === handle.header.snapshotDigest, 'full fallback differs from segment playback');
+      return { sections, audited, snapshotDigest, meter };
     },
   });
 }

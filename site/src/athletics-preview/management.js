@@ -162,6 +162,29 @@ export function managementQuotes(state) {
   }),brands:BRANDS};
 }
 
+// Use the same offer and locks for the player-facing controls and the transaction.
+export function sponsorQuote(state,subjects=managementQuotes(state).subjects) {
+  const value=subjects.reduce((sum,row)=>sum+row.value,0);
+  const weekly=OPERATIONS_RATES.sponsor+Math.min(1050,value>=8 ? value*12 : 0);
+  const prior=state.program.operations.sponsor;
+  return {weekly,canApply:!(prior?.until>state.clock.absoluteWeek && weekly<=prior.weekly)};
+}
+
+export function releaseLock(state,athleteId) {
+  if (state.development.activity?.plans.some(row=>row.athleteId===athleteId)) return 'training';
+  if (lockedWorldTeamAthletes(state).has(athleteId) || state.registration.entries.some(row=>
+    row.absoluteWeek>=state.clock.absoluteWeek && ACTIVE_STATUSES.includes(row.status) &&
+    row.athleteIds.includes(athleteId))) return 'event';
+  return null;
+}
+
+export function expiringContracts(state,contracts=clubContracts(state)) {
+  const week=state.clock.absoluteWeek;
+  const starts=new Set(contracts.map(row=>row.athleteId+':'+row.startsAtWeek));
+  return contracts.filter(row=>activeAt(row,week) && row.endsAtWeek-week<=4 &&
+    !starts.has(row.athleteId+':'+row.endsAtWeek)).sort((a,b)=>a.endsAtWeek-b.endsAtWeek);
+}
+
 export function managementForecast(state,week=state.clock.absoluteWeek) {
   const program=state.program;
   const management=managementOf(state);
@@ -182,6 +205,36 @@ export function managementForecast(state,week=state.clock.absoluteWeek) {
   return {coachWages,maintenance,commercial,products,sponsorship,athleteWages,
     income:sponsorship+commercial.reduce((sum,row)=>sum+row.weekly,0)+products.reduce((sum,row)=>sum+row.weekly,0),
     expenses:coachWages+maintenance+athleteWages};
+}
+
+// Read-only sensitivity check, never a transaction or a prediction of a bailout.
+// Starting from available cash keeps travel holds out exactly once. Already paid
+// fees are in the balance; only scheduled operations enter the two projections.
+export function managementOutlook(state,trainingFee,current) {
+  const management=managementOf(state);
+  if (!management || management.crisis.ended) return null;
+  const {program,development:{career,activity}}=state;
+  const start=state.clock.absoluteWeek;
+  const until=Math.min(start+4,management.crisis.deadline??Infinity);
+  const rows=[];
+  const activeIds=new Set(career.entities.athletes.filter(row=>row.status==='active').map(row=>row.id));
+  let available=availableCash(program),recovery=available;
+  for (let week=start; week<until; week++) {
+    const budget=week===start && current ? current : managementForecast(state,week);
+    const members=owned(career,program.clubId,week);
+    const active=id=>members.has(id) && activeIds.has(id);
+    const locked=week===start && Boolean(activity);
+    const billable=locked ? activity.plans.filter(row=>active(row.athleteId) && row.plan.intensity!=='rest').length :
+      [...members].filter(active).length;
+    const training=trainingFee*billable;
+    const operating=budget.income-budget.expenses;
+    const change=operating-training;
+    available+=change;
+    recovery+=locked ? change : operating;
+    rows.push({week,locked,income:budget.income,sponsor:budget.sponsorship,wages:budget.athleteWages,
+      training,change,available,recovery});
+  }
+  return rows.length ? {rows,firstGap:rows.find(row=>row.available<0)??null} : null;
 }
 
 function enoughCash(state,amount,addedWages=0) {
@@ -242,9 +295,7 @@ export function applyManagementCommand(state,request,at) {
       proof={contract:fresh,replaces:active.id,ledger:debit(quote.fee,'contract-renewal',fresh.id)};
     } else {
       if (program.legacy?.lineage?.some(row=>row.athleteId===active.athleteId)) return reject('club-contract-lineage');
-      if (lockedWorldTeamAthletes(state).has(active.athleteId) ||
-        development.activity?.plans.some(row=>row.athleteId===active.athleteId) || state.registration.entries.some(row=>
-        row.absoluteWeek>=week && ACTIVE_STATUSES.includes(row.status) && row.athleteIds.includes(active.athleteId))) return reject('club-contract-week-locked');
+      if (releaseLock(state,active.athleteId)) return reject('club-contract-week-locked');
       const amount=quoteRelease(state,active);
       if (availableCash(program)<amount) return reject('club-cash-reserve');
       const removed=endAthleteTerms(career,active);
@@ -305,10 +356,8 @@ export function applyManagementCommand(state,request,at) {
     changes.products.push(product);
     proof={product,ledger:debit(fee,'licensed-product',product.id)};
   } else if (type==='club-management-sponsor') {
-    const value=managementQuotes(state).subjects.reduce((sum,row)=>sum+row.value,0);
-    const prior=operations.sponsor;
-    const rate=650+Math.min(1050,value>=8 ? value*12 : 0);
-    if (prior?.until>week && rate<=prior.weekly) return reject('club-sponsor-active');
+    const {weekly:rate,canApply}=sponsorQuote(state);
+    if (!canApply) return reject('club-sponsor-active');
     const sponsor={name:rate>650?'雾岬体育':'青羽运动',start:week,until:week+WEEKS_PER_SEASON,
       weekly:rate,accepted:request.transactionId};
     operations={...operations,sponsor};

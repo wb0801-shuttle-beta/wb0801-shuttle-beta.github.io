@@ -38,6 +38,14 @@ jobs:
           assert not root.is_symlink()
           paths = list(root.rglob('*'))
           assert not any(path.is_symlink() for path in paths)
+          # Only the five reviewed first-party Aurora SVGs; no broader SVG admission.
+          aurora_svg = {
+              'preview/beta/aurora/favicon.svg': '0707cf8be1b0f74d77c5cf51ac2aee4704b3dcf48152e19adb5e463e337f6d27',
+              'preview/beta/aurora/mark-dark.svg': 'b17af75d6d16a4fe955edb23e75ea77b27578e8e9e83ce894996c96c043feea6',
+              'preview/beta/aurora/mark-light.svg': 'e0ab34d940418d98284a3353ff0aa47f5b0000d0d82562e43d8b78904475f06f',
+              'preview/beta/aurora/wordmark-dark.svg': '2d5adc72526449f8ddf9e710b9b784a70ecb0c591a45851853f7b703f9c0fb8e',
+              'preview/beta/aurora/wordmark-light.svg': '9478020985f852b19882e9f796be4f5633dbc17bfb699b6b2f857f9c456eb1ba',
+          }
           recorded = set()
           for line in index.decode('ascii').splitlines():
               digest, relative = line.split('  ', 1)
@@ -45,6 +53,8 @@ jobs:
               if relative in {'preview/beta/brand-logo.svg', 'preview/beta/brand-cover.webp'}:
                   expected_brand = {'preview/beta/brand-logo.svg': 'b5b02a49e191136509e4e38bd283d1258f85bc2dea033d2e6619c1b8345a2409', 'preview/beta/brand-cover.webp': '3ea174588ccd8eafed73c36dc2c93dd5abfe5770028652b674ac6f2682c868f5'}
                   assert digest == expected_brand[relative]
+              elif relative in aurora_svg:
+                  assert digest == aurora_svg[relative], relative
               else:
                   assert Path(relative).suffix in ('.js', '.html', '.css', '.png', '.webmanifest', '.wav', '.json', '.txt')
               assert hashlib.sha256((root / relative).read_bytes()).hexdigest() == digest, relative

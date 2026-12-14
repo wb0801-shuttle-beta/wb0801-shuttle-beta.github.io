@@ -83,12 +83,16 @@ export function createReferee(global = globalThis, { context, destination } = {}
       const rate = speed === 2 ? 1.18 : 1;
       let start = ctx.currentTime + .025;
       try {
+        // A managed destination may intentionally decline this point.
+        // Only the standalone preview can connect straight to the device.
+        const output = destination ? destination(stop) : ctx.destination;
+        if (!output) return;
         for (const token of tokens) {
           const [offset, duration] = bank.clips[token];
           const node = ctx.createBufferSource();
           node.buffer = bank.buffer;
           node.playbackRate.value = rate;
-          node.connect(destination?.() ?? ctx.destination);
+          node.connect(output);
           nodes.push(node);
           node.start(start, offset, duration);
           start += duration / rate + .045;

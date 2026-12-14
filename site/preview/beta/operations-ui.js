@@ -1,10 +1,12 @@
 import { athleteFitsCategory,MAX_ROSTER_PER_CATEGORY,pairFitsCategory,readClubRoster } from '../../src/core/roster.js';
 import { availableCash,lockedClubAthletes,pairEvidence,OPERATIONS_RATES } from '../../src/athletics-preview/operations.js';
-import { trainingRows } from '../../src/athletics-preview/career-view.js';
+import { managedIds,trainingRows } from '../../src/athletics-preview/career-view.js';
+import { managementOutlook } from '../../src/athletics-preview/management.js';
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
-import { btn,html,labelWeek,labels,portrait } from './views.js';
+import { btn,fixtureName,html,labelWeek,labels,portrait } from './views.js';
 import { isPairCategory } from '../../src/core/identity.js';
 import { choiceList,closePicker,playerInformation } from './player-ui.js';
+import { INJURY_LEVELS,INJURY_REGIONS } from '../../src/training/injury.js';
 import { scheduleFor,worldEntryChoices } from '../../src/world/career.js';
 
 const money=value=>new Intl.NumberFormat('zh-CN').format(value);
@@ -22,13 +24,20 @@ function rosterData(trial) {
   return {players,pairs,roster,people};
 }
 
-export function rosterControls(trial) {
+export function rosterControls(trial,restricted=false,peoplePage='') {
   const {program}=trial.state;
-  if (!program?.operations) return '';
+  const teaching=program?.phase==='training-next' && program.operations && !program.operations.tutorial.roster;
+  const tools=restricted || program?.operations?.management?.crisis.ended ? '' :
+    '<div class="squad-tools" role="group" aria-label="球队管理">'+
+      (teaching ? btn('club-read-roster','开始安排全队训练','primary') : actionTab('training','训练'))+
+      (program?.clubId ? actionTab('recruitment','招募')+btn('squad-contracts','合同','soft') : '')+'</div>';
+  if (!program?.operations) return tools+peoplePage;
   const {roster,people,players}=rosterData(trial);
-  const teaching=program.phase==='training-next' && !program.operations.tutorial.roster;
-  return '<section class="card stack"><div class="between"><h1>比赛阵容</h1><span class="pill">'+
-    roster.athletes.length+' 人 · 后备 '+roster.unassigned.length+'</span></div>'+
+  return '<header class="squad-lead"><div class="between"><h1 tabindex="-1" id="players">球队</h1><span class="pill">'+
+    roster.athletes.length+' 人 · 后备 '+roster.unassigned.length+'</span>'+
+    btn('section-jump','比赛阵容 ↓','soft','data-jump="lineup"')+'</div>'+tools+'</header>'+peoplePage+
+    '<section class="card stack squad-board"><div class="between"><h2 tabindex="-1" id="lineup">比赛阵容</h2>'+
+    btn('section-jump','球员名单 ↑','soft','data-jump="players"')+'</div>'+
     '<div class="roster-board">'+roster.categories.map(({category,slots})=>
       '<section class="roster-project" aria-label="'+labels[category]+'"><h2>'+labels[category]+
       ' <small>'+slots.length+'/'+MAX_ROSTER_PER_CATEGORY+'</small></h2><div class="roster-seats">'+
@@ -41,8 +50,7 @@ export function rosterControls(trial) {
           (member?rows.map(row=>'<span class="seat-person">'+portrait(row.athlete.id)+'<span>'+html(row.athlete.name)+'</span></span>').join('')+
             (rows.some(row=>row.locked)?'<small>已锁定</small>':''):'<span>＋ 空位</span>')+'</button>';
       }).join('')+'</div></section>').join('')+'</div>'+
-    '<details><summary>阵容与报名规则</summary><p>每项 3 席。擅长项目供参考，报名从已安排的阵容选择。允许兼项或多个搭档；同周锁定后不能调整相应阵容或重复占用。</p></details>'+
-    (teaching?btn('club-read-roster','开始安排全队训练','primary'):actionTab('training','进入全队训练'))+'</section>';
+    '<details><summary>阵容与报名规则</summary><p>每项 3 席。擅长项目供参考，报名从已安排的阵容选择。允许兼项或多个搭档；同周锁定后不能调整相应阵容或重复占用。</p></details></section>';
 }
 
 export function rosterSeatView(trial,seat) {
@@ -105,14 +113,44 @@ export function rosterSeatCommand(trial,seat,id) {
     : {type:'club-single',category:seat.category,athleteId:id,enabled:true};
 }
 
-export function eventEntryPicker(trial,projectId) {
+function eventEntryOptions(trial,projectId) {
   const edition=scheduleFor(trial).find(row=>row.projects?.some(project=>project.id===projectId));
   const project=edition?.projects.find(project=>project.id===projectId);
+  const options=project&&edition.absoluteWeek===trial.state.clock.absoluteWeek ?
+    worldEntryChoices(trial,edition,project,{review:true}) : [];
+  return {edition,project,options};
+}
+
+export function eventEntryOption(trial,projectId,id) {
+  const {edition,project,options}=eventEntryOptions(trial,projectId);
+  const choice=options.find(option=>option.id===id);
+  return choice ? {edition,project,choice} : null;
+}
+
+export function entryReviewPicker(trial,{edition,project,choice}) {
+  const players=trial.state.development.career.entities.athletes;
+  const checks=choice.injuryReview.injuries.map(row=>{
+    const name=players.find(a=>a.id===row.athleteId).name;
+    const status=row.stage==='returning'?'恢复返场':INJURY_LEVELS[row.severity].label;
+    const risk=INJURY_REGIONS[row.region].label+' · '+status;
+    return btn('entry-medical-check','核对 '+name+' · '+risk,'soft',
+      'aria-pressed="false" data-athlete="'+html(row.athleteId)+'"');
+  }).join('');
+  return pickerPanel(labels[project.category]+' · 核对伤情',
+    '<p>'+html(fixtureName(edition))+' · '+html(choice.name)+'</p>'+
+    '<p>预计预留 <strong>'+money(choice.cost)+' TST</strong>。带伤参赛可能加重伤势。</p>'+
+    '<p>请逐人核对。确认仅限本次报名，开赛前还会重新检查。</p>'+checks+
+    btn('entry-medical-confirm','确认报名','primary','disabled')+
+    '<form method="dialog" class="buttons"><button class="quiet">暂不报名</button></form>');
+}
+
+export function eventEntryPicker(trial,projectId) {
+  const {project,options}=eventEntryOptions(trial,projectId);
   if (!project) return '';
   const {players,pairs,roster,people}=rosterData(trial);
-  const choices=worldEntryChoices(trial,edition,project).map(choice=>({
+  const choices=options.map(choice=>({
     id:choice.id,rows:(pairs.get(choice.id)?.athleteIds??[choice.id]).map(id=>players.get(id)).filter(Boolean),
-    note:'报名 · 预计预留 '+money(choice.cost)+' TST',
+    note:(choice.injuryReview?'核对伤情':'报名')+' · 预计预留 '+money(choice.cost)+' TST',
   }));
   const eligible=new Set(choices.map(choice=>choice.id));
   const excluded=roster.categories.find(row=>row.category===project.category).slots.filter(member=>!eligible.has(member.id)).map(member=>{
@@ -130,7 +168,46 @@ function pickerPanel(title,body) {
 }
 
 
-export function operationsAccount(trial,management) {
+function outlookView(state,current,reserved) {
+  const future=managementOutlook(state,M7_ECONOMY.training,current);
+  if (!future) return '';
+  const {rows,firstGap}=future;
+  const last=rows.at(-1);
+  const date=week=>labelWeek(week).replace('赛季','季');
+  const title=firstGap?date(firstGap.week)+'预计差 '+money(-firstGap.available)+' TST':
+    rows.length+' 周后预计可用 '+money(last.available)+' TST';
+  const flexible=last.recovery>last.available;
+  const lines=rows.map((row,index)=>{
+    const before=rows[index-1];
+    const notes=[];
+    if (row.locked) notes.push('训练已定');
+    if (before) {
+      if (before.sponsor && !row.sponsor) notes.push('赞助到期');
+      if (row.income-row.sponsor<before.income-before.sponsor) notes.push('商业收入减少');
+      if (row.wages!==before.wages) notes.push('球员周薪变动');
+    }
+    return `<li${row.available<0?' class="budget-low"':''}>
+      <span>${date(row.week)}</span>
+      <span>${row.change>0?'+':''}${money(row.change)}</span><b>${money(row.available)}</b>
+      ${notes.length?'<small>'+notes.join(' · ')+'</small>':''}</li>`;
+  });
+  const alternate=flexible?'<p>未定周全队恢复 · 期末预计可用 <b>'+money(last.recovery)+' TST</b></p>':'';
+  const guide=!firstGap?'':!rows[0].sponsor?
+    '<small data-sponsor-guide>可先查看上方待签赞助。</small>':!rows[0].locked && flexible && rows[0].change>=0?
+    actionTab('training','调整本周训练'):current.coachWages?
+    '<small>可在下方教练团队调整周薪支出。</small>':'';
+  return `<details class="cash-horizon${firstGap?' cash-caution':''}"${firstGap?' open':''}>
+    <summary>${title}</summary>
+    <div class="budget-body">
+      <small>含本周 · 仅按现有合同，未定周按全队训练</small>
+      <ul><li><small>周次</small><small>预计净额</small><small>预计可用</small></li>${lines.join('')}</ul>
+      ${alternate}
+      <small>单位 TST · ${reserved?'参赛预留按全额支出。':''}不计未签收入、奖金或救助。</small>
+      ${guide}
+    </div></details>`;
+}
+
+export function operationsAccount(trial,management,ledger='') {
   const {program,clock}=trial.state;
   const operations=program.operations;
   if (!operations) return program.recruitment.version ? btn('club-enable','启用多人经营','soft') : '';
@@ -138,38 +215,69 @@ export function operationsAccount(trial,management) {
   const {sponsor,trips}=operations;
   const reserved=trips.reduce((sum,row)=>sum+row.held,0);
   const active=Boolean(sponsor && sponsor.until>current);
+  const members=new Set(managedIds(trial));
+  const {activity}=trial.state.development;
+  const billable=activity ? activity.plans.filter(row=>members.has(row.athleteId) &&
+    row.plan.intensity!=='rest').length : members.size;
+  const trainingCost=M7_ECONOMY.training*billable;
   const weeklyWages=management ? management.athleteWages+management.coachWages :
-    OPERATIONS_RATES.founderWage+trainingRows(trial).filter(row=>row.athlete.id!==trial.state.development.career.opening.athleteId).length*M7_ECONOMY.wage;
-  const items=program.finance.entries.filter(row=>row.at.absoluteWeek===current && row.reason!=='capital');
-  const subtotal=items.reduce((sum,row)=>sum+row.amountMinor,0);
-  const previous=program.finance.entries.filter(row=>row.at.absoluteWeek===current-1 && row.reason!=='capital')
+    OPERATIONS_RATES.founderWage+(members.size-Number(members.has(trial.state.development.career.opening.athleteId)))*M7_ECONOMY.wage;
+  const ended=operations.management?.crisis.ended;
+  // The career clock advances before the closing notice. Do not substitute
+  // the following week's empty activity for a confirmed final settlement.
+  const entries=program.finance.entries;
+  const confirmed=Number.isSafeInteger(ended?.week) && ended.week>0 &&
+    trial.state.development.development.receipts?.some(row=>row.absoluteWeek===ended.week) &&
+    entries.some(row=>row.at.absoluteWeek===ended.week);
+  const period=ended?(confirmed?ended.week:null):current;
+  const weekly=entries.filter(row=>row.at.absoluteWeek===period);
+  const items=weekly.filter(row=>row.reason!=='capital');
+  const subtotal=period==null?null:items.reduce((sum,row)=>sum+row.amountMinor,0);
+  const previous=entries.filter(row=>row.at.absoluteWeek===period-1 && row.reason!=='capital')
     .reduce((sum,row)=>sum+row.amountMinor,0);
   const regularIncome=management?.income??(active?sponsor.weekly:0);
-  const forecast=regularIncome-weeklyWages-(management?.maintenance??0)-M7_ECONOMY.training*trainingRows(trial).length;
+  const forecast=regularIncome-weeklyWages-(management?.maintenance??0)-trainingCost;
 
   const income=items.filter(row=>row.amountMinor>0).reduce((sum,row)=>sum+row.amountMinor,0);
   const expenses=items.filter(row=>row.amountMinor<0).reduce((sum,row)=>sum-row.amountMinor,0);
-  const normalTraining=M7_ECONOMY.training*trainingRows(trial).length;
-  const cell=(name,value)=>'<div><dt>'+name+'</dt><dd>'+money(value)+' <small>TST</small></dd></div>';
-  const lines=active?'<span class="pill">已生效</span><strong>'+html(sponsor.name)+'</strong>'+
-    '<p>每周 '+money(sponsor.weekly)+' TST · '+html(labelWeek(sponsor.until))+'到期</p>':
-    '<span class="pill gold">待接受</span><strong>青羽运动</strong>'+
-    '<p>每周 '+money(OPERATIONS_RATES.sponsor)+' TST · 52 周</p>'+btn('club-sponsor','接受基础赞助','soft');
-  return '<section class="stack finance-dashboard" aria-label="经营仪表板">'+
-    '<dl class="finance-grid">'+cell('资金余额',program.finance.balanceMinor)+cell('可用资金',availableCash(program))+
-    cell('参赛预留',reserved)+cell('本周已入账净额',subtotal)+'</dl>'+
-    '<section class="finance-block"><h2>本周已入账</h2><dl class="finance-grid">'+cell('经营收入',income)+
-    cell('经营支出',-expenses)+'</dl>'+(current>1?'<small>上周净额 '+money(previous)+' TST</small>':'')+'</section>'+
-    '<section class="finance-block"><h2>常规周预计</h2><dl class="finance-grid">'+cell('预计净额',forecast)+
-    cell('周薪',-weeklyWages)+cell('全队常规训练',-normalTraining)+cell(management?'常规收入':'已生效赞助',regularIncome)+
-    (management?.maintenance?cell('设施维护',-management.maintenance):'')+'</dl>'+
-    (forecast<0?'<p class="cash-warning">常规周预计亏损 '+money(-forecast)+' TST。</p>'+
-      actionTab('training','查看训练安排'):'')+'</section>'+
-    '<section class="finance-block stack"><h2>主要赞助</h2>'+lines+'</section>'+
-    (trips.length?'<details><summary>参赛费用明细</summary><ul class="fact">'+trips.slice(-6).reverse().map(row=>
-      '<li>'+html(labelWeek(row.week))+' · 已付 '+money(row.spent)+' · 预留 '+money(row.held)+'</li>').join('')+'</ul></details>':'')+
-    (program.phase==='training-next' && !operations.tutorial.accounts
-      ? btn('club-read-accounts','看完账簿，返回经营指引','primary'):'')+'</section>';
+  const cell=(name,value,sign=false)=>`<div><dt>${name}</dt><dd${value<0?' class="cash-out"':''}>${value==null?'未知':
+    (sign&&value>0?'+':'')+money(value)+' <small>TST</small>'}</dd></div>`;
+  const horizon=management && program.phase==='ready' ? outlookView(trial.state,management,reserved) : '';
+  const lines=active?'<strong>'+html(sponsor.name)+' · +'+money(sponsor.weekly)+' TST/周</strong>'+
+    '<small>周结入账 · '+html(labelWeek(sponsor.until).replace('赛季','季'))+'到期</small>':
+    '<strong>青羽运动 · +'+money(OPERATIONS_RATES.sponsor)+' TST/周</strong><small>签约后周结 · 有效期 52 周</small>';
+  const when=ended?'结算周':'本周';
+  const details=period==null?'<p>未找到结算周记录。</p>':
+    (items.length?'<dl class="finance-grid">'+cell('经营收入',income,true)+cell('经营支出',-expenses||0)+'</dl>':
+      '<p>'+when+'暂无经营收支。</p>')+
+    (period>1?'<small>上周净额 '+money(previous)+' TST</small>':'')+
+    (items.length!==weekly.length?'<small>启动资金不计入经营净额。</small>':'');
+  const travel=trips.slice(-6).reverse().map(row=>{
+    const event=trial.state.teamEditions?.find(item=>item.id===row.editionId)??
+      trial.state.registration?.editions?.find(item=>item.id===row.editionId);
+    const name=event?.venue?.name && event.name ? fixtureName(event) : event?.name;
+    return `<li><small>${html(labelWeek(row.week))}</small>${name?'<b>'+html(name)+'</b>':''}
+      <span>已付 ${money(row.spent)} TST · 预留 ${money(row.held)} TST</span></li>`;
+  }).join('');
+  return `<section class="stack finance-dashboard" aria-label="俱乐部资金">
+    ${confirmed?'<b>'+html(labelWeek(period))+'结算</b>':''}
+    <dl class="finance-grid club-wallet">${cell('可用资金',availableCash(program))}${cell(when+'已入账净额',subtotal,true)}
+      ${cell('资金余额',program.finance.balanceMinor)}${cell('参赛预留',reserved)}</dl>
+    <details class="club-ledger"><summary>资金账簿<small>${when}已入账明细${items.length?' · '+items.length+' 笔':''}</small></summary>
+      ${details}${ledger}</details>
+    ${ended?'':`<section class="club-sponsor-line" data-office="sponsor" tabindex="-1" aria-label="主要赞助">
+      <div><small>主要赞助 · ${active?'已生效':'待接受'}</small>${lines}</div>
+      ${active?'':btn('club-sponsor','接受基础赞助','primary')}</section>
+    <section class="finance-block"><h2>${activity?'本周结算预计':'常规周预计 · 假设全队训练'}</h2>
+      <dl class="finance-grid">${cell('预计净额',forecast,true)}${cell('周薪',-weeklyWages)}
+        ${cell(activity?'已定训练费':'训练费',-trainingCost||0)}${cell(management?'常规收入':'已生效赞助',regularIncome)}
+        ${management?.maintenance?cell('设施维护',-management.maintenance):''}</dl>
+      ${forecast<0?'<div class="cash-warning"><p>预计亏损 '+money(-forecast)+' TST。</p>'+
+        (activity?'':actionTab('training','查看训练安排'))+'</div>':''}</section>`}
+    ${horizon}
+    ${travel?' <details class="club-travel"><summary>参赛费用明细<small>最近 '+Math.min(6,trips.length)+' 站</small></summary><ul class="fact">'+travel+'</ul></details>':''}
+    ${program.phase==='training-next' && !operations.tutorial.accounts && !ended?
+      btn('club-read-accounts','看完账簿，返回经营指引','primary'):''}</section>`;
 }
 
 
@@ -185,8 +293,9 @@ export function guidedOperations(trial) {
       '<ul class="fact">'+flags.map(([title,done,tab])=>'<li>'+title+' · '+(done?'已确认':actionTab(tab,'前往'+title))+'</li>').join('')+'</ul>'+
       btn('club-tutorial-events','继续到参赛教学','primary',flags.every(([,done])=>done)?'':'disabled')+'</section>';
   }
-  return '<section class="card stack"><h2>经营教学 · 正式参赛</h2><p>选择合资格站次，核对费用后报名并完成一场正式比赛。若本周无法报名，可正常推进至下一站。</p>'+
-    (tutorial.match?btn('club-tutorial-finish','完成序章','primary'):actionTab('events','查看年度赛历'))+'</section>';
+  // Registration and its completion belong to the current home call, not a second
+  // instruction block above the actual booking. Training-next remains standalone.
+  return '';
 }
 
 export const operationsHelp='<details class="card"><summary>重读经营指引</summary><p>已签球员可训练。进入赛事前先安排正式项目，确认阵容与体能。参赛先预留费用，真正开赛才入账。</p></details>';

@@ -1,7 +1,7 @@
 import { describeWeek } from '../core/time.js';
 import { isPairCategory } from '../core/identity.js';
 import { entryActions, eligibility, projectAction,teamAction,weekAction } from '../athletics-preview/play.js';
-import { readIndividualProject,readIndividualResults,readTeamEdition } from '../tournament/individual.js';
+import { readIndividualProject,readIndividualResults,readTeamEdition,worldEntryHealth } from '../tournament/individual.js';
 import { controlledAthletes } from '../athletics-preview/club-program.js';
 import { availableCash,estimatedTravel,rosterEntrants } from '../athletics-preview/operations.js';
 import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
@@ -69,7 +69,20 @@ export function worldMatchStart(state,context,action) {
   const draw=readIndividualResults(state,action.projectId);
   const slot=draw.stages.flatMap(stage=>stage.rounds.flatMap(round=>round.slots)).find(row=>row.key===action.slotKey);
   const sides=slot.participantIds.map(id=>draw.paths.find(row=>row.participant.id===id).participant.athleteIds);
-  return {...action,action:worldMedicalStart(state,context,action.action,sides)};
+  const checked=worldMedicalStart(state,context,action.action,sides);
+  // A confirmed withdrawal can leave a two-sided slot ready. Use only this
+  // draw's participant IDs: a partner can still play in a different project.
+  const current=state.draws.findLast(row=>row.plan.id===draw.id);
+  if (slot.status==='ready' && action.drawId===draw.id && current.unavailable.length && checked.ruling?.kind!=='cancelled') {
+    const absent=slot.participantIds.map(id=>current.unavailable.includes(id));
+    const mixed=absent.some(Boolean) && checked.ruling?.kind==='withdrawal-before-start' &&
+      checked.ruling.reason==='medical-ineligible' && !absent[checked.ruling.side];
+    if (absent.every(Boolean) || mixed) return {...action,action:{kind:'ruling',ruling:{
+      kind:'cancelled',reason:'no-eligible-entrants',officialId:'draw-availability-v1',side:null}}};
+    if (absent.some(Boolean) && checked.kind==='start') return {...action,action:{kind:'ruling',ruling:{
+      kind:'withdrawal-before-start',reason:'withdrawn',officialId:'draw-availability-v1',side:absent.indexOf(true)}}};
+  }
+  return {...action,action:checked};
 }
 
 function worldMedicalStart(state,context,start,sides) {
@@ -123,15 +136,37 @@ export function worldTeamAction(state,editionId,context,options) {
   return {...command,action:{...action,action:worldMedicalStart(state,context,action.action,sides)}};
 }
 
-export function worldEntryChoices(trial,edition,project) {
+export function worldEntryChoices(trial,edition,project,{review=false}={}) {
   const {state,profile}=trial;
-  const {career}=state.development;
-  return registrationMenu(trial,edition,project).filter(app=>eligibility(state,app,profile.source.context).status==='eligible')
-    .map(app=>{
-      const ids=app.entrant.kind==='athlete' ? [app.entrant.id] : career.entities.pairs.find(row=>row.id===app.entrant.id).athleteIds;
-      return {id:app.entrant.id,name:ids.map(id=>career.entities.athletes.find(row=>row.id===id)?.name).join('／'),
-        cost:estimatedTravel(state,edition,ids)};
-    });
+  const {career}=state.development,context=profile.source.context;
+  const interactive=review&&state.program?.operations&&context.worldPolicy===FULL_WORLD_POLICY;
+  return registrationMenu(trial,edition,project).flatMap(app=>{
+    const gate=interactive ? worldEntryHealth(state,app,context) : eligibility(state,app,context);
+    if(gate.status!=='eligible'&&!gate.injuryReview)return [];
+    const ids=app.entrant.kind==='athlete' ? [app.entrant.id] : career.entities.pairs.find(row=>row.id===app.entrant.id).athleteIds;
+    return [{id:app.entrant.id,name:ids.map(id=>career.entities.athletes.find(row=>row.id===id)?.name).join('／'),
+      cost:estimatedTravel(state,edition,ids),...(gate.injuryReview?{injuryReview:gate.injuryReview}:{})}];
+  });
+}
+
+// An earlier project can create a real same-week medical restriction while
+// this project is still unpublished. A missing menu alone proves nothing.
+export function worldEntryAcuteBlock(trial,edition,project) {
+  const {state,profile}=trial,context=profile.source.context,week=state.clock.absoluteWeek;
+  if(context.worldPolicy!==FULL_WORLD_POLICY||context.authority!=='tournament-official'||!state.program?.operations||
+    edition.absoluteWeek!==week||state.rankings.publications.at(-1)?.week!==week||
+    !(project.stages[0]?.capacity>0)||readIndividualProject(state,project.id)?.phase!=='unpublished'||
+    state.registration.entries.some(row=>row.application.projectId===project.id))return false;
+  const apps=registrationMenu(trial,edition,project);
+  return apps.length>0&&apps.every(app=>{
+    const gate=eligibility(state,app,context);
+    if(gate.status!=='eligible'||estimatedTravel(state,edition,gate.athleteIds)>availableCash(state.program))return false;
+    return gate.athleteIds.some(id=>{
+      const acute=latestAcuteInjury(state.development,id,week);
+      const row=acute&&state.development.development.athletes.find(r=>r.athleteId===id);
+      return row&&medicalRestrictions(row.health,acute,false).match.status==='blocked';
+    })&&worldEntryHealth(state,app,context).status==='ineligible';
+  });
 }
 
 export function selectableProject(trial,edition,project) {

@@ -82,6 +82,14 @@ export function registerWriterEpoch(db, epoch) {
   });
 }
 
+// Compare every saved byte, including the tail, without a JS callback per
+// byte inside the strict IDB transaction. Do not trust the chunk key alone.
+function equalChunk(prior, bytes) {
+  if (!(prior instanceof Uint8Array) || prior.length !== bytes.length) return false;
+  for (let i = 0; i < prior.length; i++) if (prior[i] !== bytes[i]) return false;
+  return true;
+}
+
 // Crypto and gameplay verification have finished by this point. This transaction only uses native IDB requests.
 export function publishBatch(db, { slot, parent, pointer, inserts, identityChecks = [], guards = [], shared = [], removals = [], replacements = [] }, fault = {}) {
   if (fault.kind === 'before-write') return Promise.reject(new Error('injected failure before write'));
@@ -101,7 +109,7 @@ export function publishBatch(db, { slot, parent, pointer, inserts, identityCheck
         const missing = shared.filter(([name, key, bytes], i) => {
           const prior = matches[identityChecks.length + guards.length + i];
           if (prior === undefined) return true;
-          if (!(prior instanceof Uint8Array) || prior.length !== bytes.length || !prior.every((byte, k) => byte === bytes[k])) {
+          if (!equalChunk(prior, bytes)) {
             throw new Error('existing shared checkpoint chunk is corrupt');
           }
           read[name] = (read[name] ?? 0) + rowBytes(key) + prior.byteLength;

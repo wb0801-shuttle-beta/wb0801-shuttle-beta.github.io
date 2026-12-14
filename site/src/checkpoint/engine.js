@@ -1,5 +1,6 @@
+import {PAGE_FORMAT,encodePages,decodePages,digestPages} from './hot-pages.js';
 import { acceptIndividual, verifyIndividualLedger } from '../tournament/individual.js';
-import { canonicalJSON, digestJSON, digestText, ENCODING_ID, JSON_LIMITS, parseStrictJSON, utf8Bytes } from './encoding.js';
+import { canonicalJSON, digestJSON, digestSnapshot, ENCODING_ID, JSON_LIMITS, parseStrictJSON } from './encoding.js';
 
 export const CHECKPOINT_VERSION = 'sd-pg2-checkpoint-v1';
 const LEDGER_ENCODING = 'exact-game-json-v1';
@@ -25,12 +26,15 @@ async function receiptsAfter(chain, records, start) {
   return chain;
 }
 
-export function createCheckpointEngine({ source, runtimeId, storageAuthority, onMeasure = () => {} } = {}) {
+export function createCheckpointEngine({ source, runtimeId, storageAuthority, historyPages = false, onMeasure = () => {} } = {}) {
   if (!source || !token(source.id) || !token(runtimeId) || !['sandbox', 'reviewed-world'].includes(source.kind) ||
       !source.genesis || source.genesis.receipts?.length !== 0 || !source.context) throw new TypeError('invalid trusted source profile');
   if (source.kind === 'reviewed-world' && !hex.test(source.pin ?? '')) throw new TypeError('reviewed world source requires trusted pin');
   const { id, kind, genesis, context, pin } = structuredClone(source);
   const profile = identity(genesis);
+  const pageEligible = historyPages && context.recovery === 'latest-only' && storageAuthority !== undefined;
+  const paged = header => header.snapshotEncoding === PAGE_FORMAT;
+  const unpack = packet => paged(packet.header) ? decodePages(packet.snapshot, true) : JSON.parse(packet.snapshot);
   const checkpoints = new WeakMap();
   let rootPromise, arithmeticPromise;
   const rootOf = () => rootPromise ??= digestJSON('source', { id, kind, genesis, context }).then(root => {
@@ -51,16 +55,31 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, on
     checkpoints.set(handle, packet);
     return handle;
   }
-  async function make(state, lineage) {
+  async function make(state, lineage, usePages = false) {
     const start = performance.now();
-    const snapshot = JSON.stringify(state);
-    requireThat(snapshot.length <= JSON_LIMITS.maxBytes && utf8Bytes(snapshot) <= JSON_LIMITS.maxBytes, 'snapshot exceeds checkpoint bytes limit');
+    // Only an authenticated forward extension may cross the legacy limit.
+    // Never retry parsing an external, over-budget snapshot as internal pages.
+    let snapshot, digest;
+    if (!usePages) {
+      snapshot = JSON.stringify(state);
+      try { digest = await digestSnapshot(snapshot); }
+      catch (error) {
+        if (!pageEligible || lineage.method !== 'suffix' ||
+            !(error instanceof RangeError) || error.message !== 'snapshot exceeds checkpoint bytes limit') throw error;
+        usePages = true;
+      }
+    }
+    if (usePages) {
+      requireThat(pageEligible, 'history pages not enabled');
+      snapshot = encodePages(state);
+      digest = await digestPages(snapshot);
+    }
     const { career, loads } = state.development;
     const [sourceRoot, observed, snapshotDigest, rngDigest, publicationDigest] = await Promise.all([
-      rootOf(), runtime(), digestText('snapshot', snapshot), digestJSON('rng', [career.rng, career.settlement.tasks,
+      rootOf(), runtime(), digest, digestJSON('rng', [career.rng, career.settlement.tasks,
         Object.entries(loads).map(([task, load]) => [task, load.checkpoint.cursor])]), digestJSON('publications', state.rankings?.publications ?? []),
     ]);
-    const header = { version: CHECKPOINT_VERSION, encoding: ENCODING_ID, snapshotEncoding: LEDGER_ENCODING, sourceId: id, sourceRoot,
+    const header = { version: CHECKPOINT_VERSION, encoding: ENCODING_ID, snapshotEncoding: usePages ? PAGE_FORMAT : LEDGER_ENCODING, sourceId: id, sourceRoot,
       ...profile, ...lineage, runtime: observed, sequence: state.receipts.length, revision: state.revision,
       parentRevision: state.receipts.at(-1)?.parentRevision ?? null, clock: state.clock, snapshotDigest, rngDigest, publicationDigest };
     const handle = await issue({ id: await digestJSON('header', header), header, snapshot });
@@ -90,7 +109,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, on
     requireThat(expectedSnapshot === undefined || typeof expectedSnapshot === 'string', 'invalid expected target snapshot');
     const rows = structuredClone(incoming);
     canonicalJSON(rows);
-    let state = JSON.parse(packet.snapshot);
+    let state = unpack(packet);
     const began = performance.now();
     for (const row of rows) {
       requireThat(row && Object.keys(row).length === RECEIPT_KEYS.length && RECEIPT_KEYS.every(key => Object.hasOwn(row, key)), 'invalid suffix receipt fields');
@@ -107,7 +126,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, on
     onMeasure({ phase: 'suffix-replay', operations: rows.length, ms: performance.now() - began });
     const { epoch, admissionEpoch, origin, receiptChain: priorChain } = parent.header;
     const receiptChain = await receiptsAfter(priorChain, rows, parent.header.sequence);
-    return make(state, { origin, method: 'suffix', epoch, admissionEpoch, previous: parent.id, abandoned: null, receiptChain });
+    return make(state, { origin, method: 'suffix', epoch, admissionEpoch, previous: parent.id, abandoned: null, receiptChain }, paged(parent.header));
   }
 
   async function recover(parent, { epoch, abandoned, ancestry, rollbackTag } = {}, authority) {
@@ -134,17 +153,20 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, on
       }
     }
     const { admissionEpoch, origin, receiptChain } = parent.header;
-    return make(JSON.parse(packet.snapshot), { origin, method: 'restore', epoch, admissionEpoch, previous: parent.id,
-      abandoned: abandoned.id, receiptChain, ...(rollbackTag === undefined ? {} : { rollbackTag }) });
+    return make(unpack(packet), { origin, method: 'restore', epoch, admissionEpoch, previous: parent.id,
+      abandoned: abandoned.id, receiptChain, ...(rollbackTag === undefined ? {} : { rollbackTag }) }, paged(parent.header));
   }
 
   async function openStored(packet, trusted, authority, { parent, abandoned } = {}) {
     requireThat(storageAuthority !== undefined && authority === storageAuthority, 'storage authority required');
     requireThat(anchor(trusted), 'missing trusted checkpoint anchor');
-    requireThat(packet?.id === trusted.id && typeof packet.snapshot === 'string' && packet.snapshot.length <= JSON_LIMITS.maxBytes,
-      'checkpoint snapshot or ID mismatch');
     const header = trusted.header;
-    requireThat(header.version === CHECKPOINT_VERSION && header.encoding === ENCODING_ID && header.snapshotEncoding === LEDGER_ENCODING &&
+    requireThat(packet?.id === trusted.id && (paged(header) ?
+      pageEligible && header.method === 'suffix' && packet.snapshot?.format === PAGE_FORMAT :
+      typeof packet.snapshot === 'string' && packet.snapshot.length <= JSON_LIMITS.maxBytes),
+      'checkpoint snapshot or ID mismatch');
+    requireThat(header.version === CHECKPOINT_VERSION && header.encoding === ENCODING_ID &&
+      (header.snapshotEncoding === LEDGER_ENCODING || paged(header)) &&
       header.sourceId === id && header.sourceRoot === await rootOf() && compatible(profile, header), 'incompatible checkpoint profile');
     requireThat(canonicalJSON(packet.header) === canonicalJSON(header) && await digestJSON('header', header) === trusted.id, 'checkpoint header mismatch');
     if (header.method === 'full') {
@@ -163,11 +185,18 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, on
           abandoned.header.sourceRoot === header.sourceRoot, 'invalid recovery lineage');
       }
     }
-    requireThat(utf8Bytes(packet.snapshot) <= JSON_LIMITS.maxBytes && await digestText('snapshot', packet.snapshot) === header.snapshotDigest,
+    requireThat(await (paged(header) ? digestPages(packet.snapshot) : digestSnapshot(packet.snapshot)) === header.snapshotDigest,
       'checkpoint snapshot digest mismatch');
-    return issue({ id: trusted.id, header: structuredClone(header), snapshot: packet.snapshot });
+    return issue({ id: trusted.id, header: structuredClone(header),
+      snapshot: paged(header) ? structuredClone(packet.snapshot) : packet.snapshot });
   }
 
-  return Object.freeze({ admit, extend, recover, openStored, read: handle => JSON.parse(packetFor(handle).snapshot),
+  async function auditPages(handle) {
+    const packet = packetFor(handle);
+    requireThat(pageEligible && paged(packet.header), 'verified history handle required');
+    const state = verifyIndividualLedger(unpack(packet), genesis, () => context);
+    return digestPages(encodePages(state));
+  }
+  return Object.freeze({ admit, extend, recover, openStored, auditPages, read: handle => unpack(packetFor(handle)),
     exportPacket: handle => structuredClone(packetFor(handle)) });
 }

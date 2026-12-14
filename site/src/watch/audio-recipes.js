@@ -20,27 +20,57 @@ function musicScore234(id){
  }
  return {notes,seconds:bars*4*beats,bpm:q.bpm,bars}
 }
+// Keep the reference API synchronous. The live player advances the same
+// calculation in small steps, without changing sample order or precision.
 export function renderMusic234(id,rate=22050){
+ const steps=musicSteps234(id,rate);
+ for(;;){const part=steps.next();if(part.done)return part.value;}
+}
+export function* musicSteps234(id,rate=22050){
  const score=musicScore234(id);if(!score||!Number.isFinite(rate)||rate<8000)return null;
  const len=Math.ceil(score.seconds*rate),left=new Float32Array(len),right=new Float32Array(len),tau=2*Math.PI;
  for(let n of score.notes){
   let f=440*Math.pow(2,(n.midi-69)/12),dur=n.dur,role=n.role,from=Math.round(n.at*rate),count=Math.ceil(dur*rate),lp=Math.sqrt((1-n.pan)*.5)*n.gain,rp=Math.sqrt((1+n.pan)*.5)*n.gain,attack=role==="pad"?.24:role==="pulse"?.012:.014,release=role==="pad"?.38:.08;
-  for(let j=0;j<count;j++){let t=j/rate,p=tau*f*t,edge=Math.min(1,t/attack,Math.max(0,(dur-t)/release)),x;
-   if(role==="pad")x=(Math.sin(p)+.30*Math.sin(p*2+.4)+.12*Math.sin(p*3))*.61*edge*(.9+.1*Math.sin(tau*.47*t));
-   else if(role==="bass")x=(Math.sin(p)+.23*Math.sin(2*p))*.78*edge*Math.exp(-t/(dur*.8));
-   else if(role==="pulse")x=Math.sin(tau*(56*t+6*(1-Math.exp(-14*t))))*edge*Math.exp(-t/.095);
-   else if(role==="pluck")x=(Math.sin(p)+.30*Math.sin(2*p)*Math.exp(-t/.12)+.10*Math.sin(3*p))*edge*Math.exp(-t/(dur*.42))*.71;
-   else x=(Math.sin(p)+.36*Math.sin(2*p)*Math.exp(-t/.24)+.13*Math.sin(3*p)*Math.exp(-t/.11))*edge*Math.exp(-t/(dur*.72))*.67;
-   let idx=from+j;if(idx>=len)break;left[idx]+=x*lp;right[idx]+=x*rp
+  for(let start=0;start<count;start+=4096){
+   mix(start,Math.min(start+4096,count));
+   yield;
+  }
+  function mix(start,end){
+   for(let j=start;j<end;j++){let t=j/rate,p=tau*f*t,edge=Math.min(1,t/attack,Math.max(0,(dur-t)/release)),x;
+    if(role==="pad")x=(Math.sin(p)+.30*Math.sin(p*2+.4)+.12*Math.sin(p*3))*.61*edge*(.9+.1*Math.sin(tau*.47*t));
+    else if(role==="bass")x=(Math.sin(p)+.23*Math.sin(2*p))*.78*edge*Math.exp(-t/(dur*.8));
+    else if(role==="pulse")x=Math.sin(tau*(56*t+6*(1-Math.exp(-14*t))))*edge*Math.exp(-t/.095);
+    else if(role==="pluck")x=(Math.sin(p)+.30*Math.sin(2*p)*Math.exp(-t/.12)+.10*Math.sin(3*p))*edge*Math.exp(-t/(dur*.42))*.71;
+    else x=(Math.sin(p)+.36*Math.sin(2*p)*Math.exp(-t/.24)+.13*Math.sin(3*p)*Math.exp(-t/.11))*edge*Math.exp(-t/(dur*.72))*.67;
+    let idx=from+j;if(idx>=len)break;left[idx]+=x*lp;right[idx]+=x*rp
+   }
   }
  }
  // Small stereo room reflections; no random simulation state or external files.
  let delay=Math.round(rate*.087),delay2=Math.round(rate*.129);
- for(let i=len-1;i>=delay2;i--){let l=left[i],r=right[i];left[i]=l+right[i-delay]*.105+left[i-delay2]*.045;right[i]=r+left[i-delay]*.105+right[i-delay2]*.045}
+ for(let end=len;end>delay2;end-=32768){
+  reflect(Math.max(delay2,end-32768),end);
+  yield;
+ }
+ function reflect(from,to){
+  for(let i=to-1;i>=from;i--){let l=left[i],r=right[i];left[i]=l+right[i-delay]*.105+left[i-delay2]*.045;right[i]=r+left[i-delay]*.105+right[i-delay2]*.045}
+ }
  let edge=Math.min(Math.floor(rate*.18),Math.floor(len/4)),peak=0;
- for(let i=0;i<len;i++){let envelope=i<edge?Math.sin(Math.PI*.5*i/edge):i>=len-edge?Math.sin(Math.PI*.5*(len-1-i)/edge):1;left[i]*=envelope;right[i]*=envelope;peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]))}
+ for(let start=0;start<len;start+=32768){
+  fade(start,Math.min(start+32768,len));
+  yield;
+ }
+ function fade(from,to){
+  for(let i=from;i<to;i++){let envelope=i<edge?Math.sin(Math.PI*.5*i/edge):i>=len-edge?Math.sin(Math.PI*.5*(len-1-i)/edge):1;left[i]*=envelope;right[i]*=envelope;peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]))}
+ }
  let gain=peak?Math.min(4.0,.55/peak):0;
- for(let i=0;i<len;i++){left[i]*=gain;right[i]*=gain}
+ for(let start=0;start<len;start+=32768){
+  amplify(start,Math.min(start+32768,len));
+  yield;
+ }
+ function amplify(from,to){
+  for(let i=from;i<to;i++){left[i]*=gain;right[i]*=gain}
+ }
  return {left,right,rate,seconds:len/rate}
 }
 

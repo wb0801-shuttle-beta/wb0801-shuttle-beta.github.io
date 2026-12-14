@@ -96,11 +96,24 @@ export function canonicalJSON(value, options) {
   return encoded;
 }
 
-export async function sha256Text(text) {
-  const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(text));
+export const sha256Text = text => sha256Bytes(encoder.encode(text));
+
+async function sha256Bytes(input) {
+  const bytes = await crypto.subtle.digest('SHA-256', input);
   return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
 }
 
-export const digestText = (domain, text) => sha256Text(`shuttle-pg2-v1/${domain}\0${text}`);
+const domainPrefix = domain => `shuttle-pg2-v1/${domain}\0`;
+export const digestText = (domain, text) => sha256Text(domainPrefix(domain) + text);
+
+// One UTF-8 encoding serves both the byte guard and the exact, domain-separated hash.
+// The prefix is ASCII, so its length on the wire is exactly its JS length.
+export async function digestSnapshot(snapshot) {
+  const prefix = domainPrefix('snapshot');
+  if (snapshot.length > JSON_LIMITS.maxBytes) throw new RangeError('snapshot exceeds checkpoint bytes limit');
+  const input = encoder.encode(prefix + snapshot);
+  if (input.byteLength - prefix.length > JSON_LIMITS.maxBytes) throw new RangeError('snapshot exceeds checkpoint bytes limit');
+  return sha256Bytes(input);
+}
 export const digestJSON = (domain, value) => digestText(domain, canonicalJSON(value));
 export const utf8Bytes = byteLength;

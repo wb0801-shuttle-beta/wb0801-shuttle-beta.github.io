@@ -6,18 +6,20 @@
   "start_url": "/preview/beta/",
   "scope": "/preview/beta/",
   "display": "standalone",
-  "theme_color": "#143b30",
-  "background_color": "#f4f3eb",
+  "theme_color": "#233B54",
+  "background_color": "#F5F6F8",
   "icons": [
     {
-      "src": "../../icon-192.png",
+      "src": "/preview/beta/aurora/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "../../icon-512.png",
+      "src": "/preview/beta/aurora/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

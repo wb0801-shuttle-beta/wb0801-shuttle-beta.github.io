@@ -1,7 +1,7 @@
 import { flagFor, PIXEL_VARIANT, resolveFounderLook, resolveVisualDNA } from '../../src/watch/pixel-identity.js';
 import { loadPixelCatalog } from '../../src/watch/pixel-assets.js';
 import { mountPixelCourt } from '../../src/watch/pixel-court.js';
-import { controlledAthletes } from '../../src/athletics-preview/club-program.js';
+import { cleanProgramCommand, controlledAthletes } from '../../src/athletics-preview/club-program.js';
 import { mountWatchCourt } from '../../src/watch/court.js';
 import { matchWardrobes, normalizeWardrobe } from '../../src/watch/pixel-wardrobe.js';
 import { drawPracticeBackdrop,drawPracticeShuttle } from '../../src/watch/practice-visuals.js';
@@ -177,10 +177,8 @@ export function decoratePixel(root,trial) {
       }).catch(()=>{});
     }
     for (const marker of root.querySelectorAll('[data-association]')) {
-      const code=associations.get(athletes.get(marker.dataset.association)?.associationId);
-      marker.textContent=flagFor(code) ?? code ?? '';
-      marker.setAttribute('aria-label',code ?? '');
-      marker.hidden=!code;
+      // A match badge belongs to its locked representative, not the profile.
+      if (!marker.closest('[data-live-side]')) showAssociation(marker,associations.get(athletes.get(marker.dataset.association)?.associationId));
     }
     const crest=root.querySelector('[data-celebration-crest]');
     if (crest) {
@@ -200,21 +198,54 @@ export function decoratePixel(root,trial) {
   });
 }
 
+function showAssociation(marker,code) {
+  marker.textContent=flagFor(code) ?? code ?? '';
+  marker.setAttribute('aria-label',code ?? '');
+  marker.hidden=!code;
+}
+
+function teamUniforms(trial,projection,nations,assets) {
+  const {program,development}=trial.state;
+  const club=development.career.entities.clubs.find(row=>row.id===program?.clubId);
+  const gear=program?.wardrobe;
+  const verified=club && gear && cleanProgramCommand({...gear,type:'m7-found',name:club.name}) &&
+    assets.crests.crests.some(row=>row.id===gear.crest && row.version===2);
+  const managedSides=projection.members.map((_,i)=>{
+    const rep=projection.representatives?.[i];
+    return Boolean(verified && rep?.kind==='club' && rep.id===club.id);
+  });
+  // Keep the existing contrast choice, but never present a demo club or a
+  // browser-local cosmetic as the identity of an actual team.
+  const identity={...assets.teams,teams:assets.teams.teams.filter(row=>row.id.startsWith('nation.'))};
+  const uniforms=matchWardrobes({identity,registry:assets.crests,nations,managedSides,gear});
+  return uniforms.map((style,i)=>managedSides[i]?style:{...style,crest:null});
+}
+
 export function mountAppearanceCourt(canvas,trial,projection,team,{practice=false}={}) {
+  let nations;
+  if (team && pixelEnabled) {
+    const codes=codesOf(trial);
+    nations=projection.representatives?.map(rep=>rep.kind==='association'?codes.get(rep.id):null);
+    for (const marker of canvas.closest('.live-match')?.querySelectorAll('[data-live-side] [data-association]')??[]) {
+      const side=marker.closest('[data-live-side]').dataset.liveSide;
+      showAssociation(marker,projection.members[side]?.includes(marker.dataset.association)?nations?.[side]:null);
+    }
+  }
   const classic = () => { canvas.dataset.renderer='classic';return mountWatchCourt(canvas); };
   if (!requestedStyle() && !(practice&&pixelEnabled)) return classic();
   let view=classic(), disposed=false, recent, story, isPixel=false;
   void load().then(assets=>{
     if (disposed) return;
     const athletes=athletesOf(trial);
-    const byId=new Map(athletes.map(row=>[row.id,row]));
-    const associations=codesOf(trial);
     const identities=signedDNA(trial);
     const roster=new Map(athletes.map(row=>[row.id,identities.get(row.id) ?? resolveVisualDNA(row)]));
-    const owned=controlledAthletes(trial.state,trial.profile.source.context);
-    const managedSides=projection.members.map(ids=>ids.some(id=>owned.includes(id)));
-    const nations=team ? projection.members.map(ids=>associations.get(byId.get(ids[0])?.associationId)) : null;
-    const uniforms=matchWardrobes({ identity:assets.teams,registry:assets.crests,gear:gearOf(trial),nations,managedSides });
+    let uniforms;
+    if (team) uniforms=teamUniforms(trial,projection,nations,assets);
+    else {
+      const owned=controlledAthletes(trial.state,trial.profile.source.context);
+      const managedSides=projection.members.map(ids=>ids.some(id=>owned.includes(id)));
+      uniforms=matchWardrobes({identity:assets.teams,registry:assets.crests,gear:gearOf(trial),managedSides});
+    }
     view.dispose();
     view=mountPixelCourt(canvas,{ assets,roster,uniforms,
       backdrop:practice?drawPracticeBackdrop:undefined,

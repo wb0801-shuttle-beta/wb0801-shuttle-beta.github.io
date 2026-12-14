@@ -1,5 +1,6 @@
 import { acceptIndividual, inspectRankedRegistration, proposeIndividual, readIndividualProject,
   readIndividualResults, readTeamEdition } from '../tournament/individual.js';
+import { rankingPublicationAction } from '../tournament/ranking.js';
 import { loadReview } from '../tournament/adjudication.js';
 import { readConfirmedMatchBoundary } from '../training/settlement.js';
 import { matchTaskId } from '../core/transaction-data.js';
@@ -9,10 +10,25 @@ const ranked = entry => ({ type: 'ranked-registration', entry });
 const ranking = action => ({ type: 'ranking', action });
 const actions = stages => stages.flatMap(stage => stage.rounds.flatMap(round => round.slots));
 
-export function makeOperation(state, context, command, { capture = false } = {}) {
+function propose(state, context, command) {
   const request = { careerId: state.careerId, transactionId: token(), parentRevision: state.revision,
     revision: token(), command };
-  const proposed = proposeIndividual(state, request, context);
+  return proposeIndividual(state, request, context);
+}
+
+// Do not build a disposable second world for an unwatched action. This is NOT
+// an acceptance: the store still replays and checks the exact receipt against
+// its authenticated parent, and publishes only after the durable transaction.
+export function proposeOperation(state, context, command) {
+  const result = propose(state, context, command);
+  if (result.status !== 'candidate') return result;
+  const { request, at, proof } = result.proposal;
+  const { transactionId, parentRevision, revision, command: normalized } = request;
+  return { status: 'candidate', row: { transactionId, parentRevision, revision, command: normalized, at, proof } };
+}
+
+export function makeOperation(state, context, command, { capture = false } = {}) {
+  const proposed = propose(state, context, command);
   if (proposed.status !== 'candidate') return proposed;
   const accepted = acceptIndividual(state, proposed.proposal, context, { capture });
   return accepted.status === 'accepted'
@@ -43,7 +59,7 @@ export function entryActions(state, applications, { dry = false, context } = {})
 
 export function weekAction(state) {
   const week = state.clock.absoluteWeek;
-  if (!state.rankings.publications.some(row => row.week === week)) return ranking({ kind: 'publish', week });
+  if (!state.rankings.publications.some(row => row.week === week)) return ranking(rankingPublicationAction(state));
   const settled = new Set(state.rankings.settlements.map(row => row.id));
   const project = state.registration.editions.filter(row => row.absoluteWeek === week)
     .flatMap(row => row.projects).find(row => !settled.has(row.id) &&

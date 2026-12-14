@@ -1,3 +1,4 @@
+import { serviceLane } from '../match/rules.js';
 import { adjustTactics } from '../match/engine.js';
 import { runCompetition, stepCompetition } from '../match/doubles.js';
 import { DOUBLES_PLANS } from '../match/doubles-court.js';
@@ -30,6 +31,9 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
   let playing = false, speed = 1, diagnostics = false, batchIndex = 0, waiting = Boolean(initial.interval);
   let recent = [], advice = [], lastPoint = null, lastFlight = null, latestStats = statistics.result();
   let frame = null;
+  // A restored in-flight checkpoint already owns its current stroke. Read
+  // confirmed events once, never count requestAnimationFrame callbacks.
+  let strokes=initial.strokes ?? 0, call=null;
 
   // A stroke event shares its flight with the live engine. Observers get an
   // independent batch, so instrumentation cannot change that flight.
@@ -38,12 +42,18 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
   function accept(events, refresh) {
     statistics.accept(events);
     for (const event of events) {
+      if (event.kind==='stroke') strokes++;
+      if (event.kind==='point'||event.kind==='let'){
+        call=event.kind==='point'?Object.freeze({phase:'point',winner:event.winner,
+          reason:event.reason,strokes:event.strokes,serviceOver:score.server!==event.winner}):null;
+        strokes=0;
+      }
       score = reduceScore(score, event);
       if (event.players) still = event.players;
       if (event.kind === 'interval') advice = [];
       if (event.kind === 'tactics-review') advice.push(compactEvent(event));
       if (event.kind === 'point' || event.kind === 'let') lastPoint = compactEvent(event);
-      if (event.kind === 'flight-end') lastFlight = { actualMs: event.elapsedMs, result: event.result,
+      if (event.kind === 'flight-end') lastFlight = { timeMs:event.timeMs, actualMs: event.elapsedMs, result: event.result,
         position: { ...event.ball }, receiver: event.receiver, contact: event.contact && { ...event.contact },
         reason: event.reception.contactMode ?? event.reception.readingMode, responsibility: event.responsibility && { ...event.responsibility },
         diagnosis:event.watchDiagnosis ?? null };
@@ -146,8 +156,23 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
     },
     view() {
       const segment = current?.segment;
-      frame ??= sampleFrame(initial, segment, segment ? progress / (segment.presentationMs || 1) * segment.durationMs : 0,
-        score, roster, still, diagnostics);
+      if (!frame) {
+        frame=sampleFrame(initial, segment, segment ? progress / (segment.presentationMs || 1) * segment.durationMs : 0,
+          score, roster, still, diagnostics);
+        if (frame.stroke) {
+          frame=Object.freeze({...frame,broadcast:Object.freeze({phase:'flight',strokes})});
+        } else if (segment?.kind==='setup') {
+          // Preserve the adjudicated point during the existing return to base;
+          // no time, RNG, pause or point is added. A let is not a scored point.
+          const awarded=call && lastPoint.timeMs===segment.startMs && progress<1100;
+          const broadcast=awarded ? call : Object.freeze({phase:'serve',side:score.server,lane:serviceLane(score).side});
+          const landed=awarded && progress<480 && lastFlight?.timeMs===lastPoint.timeMs && lastFlight.result!=='contact';
+          frame=Object.freeze({...frame,broadcast,...(landed?{landing:Object.freeze({
+            position:Object.freeze({...lastFlight.position}),result:lastFlight.result,
+            winner:call.winner,progress:progress/480,
+          })}:{})});
+        }
+      }
       return { frame, score, playing, speed, canAdjust: adjustable(), canSkip: score.winner === null &&
         (Boolean(score.interval) || segment?.kind === 'setup'), complete: score.winner !== null,
       mode: replay ? 'replay' : 'live', tactics: state.tactics[manualSide].mode, advice: [...advice],

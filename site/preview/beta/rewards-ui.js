@@ -1,5 +1,7 @@
-import { readRewardDashboard } from '../../src/athletics-preview/rewards.js';
-import { describeWeek } from '../../src/core/time.js';
+import { expiringContracts } from '../../src/athletics-preview/management.js';
+import { OPERATIONS_RATES } from '../../src/athletics-preview/operations.js';
+import { nextClubMilestones, readRewardDashboard, SEASON_CLOSE_TICKETS, SEASON_SWEEP_TICKETS } from '../../src/athletics-preview/rewards.js';
+import { describeWeek, WEEKS_PER_SEASON } from '../../src/core/time.js';
 import { btn, html, labels } from './ui-parts.js';
 
 const icon={recurring:'◈',tournament:'◆',challenge:'✓',achievement:'★'};
@@ -10,6 +12,49 @@ const date=({absoluteWeek})=>{
   return `第 ${season} 季 · 第 ${weekOfSeason} 周`;
 };
 
+const trainingGoal=goal=>goal.key==='growth'||goal.key==='trainedWeeks';
+const compactLabels={trainedWeeks:'训练周',growth:'能力成长',entries:'正式项目',wins:'正式胜场',champions:'冠军',international:'国际项目'};
+
+// A single next step, not a second dashboard. Never re-rank the saved season array.
+export function careerPulse({state}) {
+  const {program,clock,development}=state;
+  if (!program?.clubId || program.phase!=='ready') return '';
+  const {operations,rewards}=program;
+  const crisis=operations?.management?.crisis;
+  if (crisis?.ended) return '';
+  const cue=(label,tab,urgent=false)=>btn('nav',label+'  ›','career-pulse'+(urgent?' urgent':''),'data-tab="'+tab+'"');
+  const week=clock.absoluteWeek;
+  if (crisis?.deadline) return cue('资金自救 · '+Math.max(0,crisis.deadline-week)+' 周内补足','club',true);
+  const due=operations?.management && expiringContracts(state);
+  if (due?.length) {
+    const last=due[0].endsAtWeek-week;
+    return cue(due.length+' 份合同近期到期 · '+(last===1?'本周可续约':'最早还剩 '+last+' 周'),'club',true);
+  }
+  if (operations && !(operations.sponsor?.until>week)) {
+    return cue('基础赞助可签 · +'+OPERATIONS_RATES.sponsor+' TST/周','club',true);
+  }
+  if (!rewards) return '';
+  if (describeWeek(week).weekOfSeason===WEEKS_PER_SEASON) {
+    return cue('赛季收官 · 季末奖励 +'+SEASON_CLOSE_TICKETS+' 券','rewards');
+  }
+  if (rewards.operatingWeeks%4===3) return cue('本周结算 +1 券 · 查看赛季挑战','rewards');
+  const unfinished=rewards.season.goals.filter(row=>!row.completedAt);
+  if (!unfinished.length) return cue('六项挑战已达成 · 查看生涯成就','rewards');
+  const goal=unfinished.filter(row=>!trainingGoal(row)||!development.activity)
+    .sort((a,b)=>b.progress/b.target-a.progress/a.target)[0];
+  if (!goal) return cue('已安排本周计划 · 查看赛季进度','rewards');
+  return cue(compactLabels[goal.key]+' '+Math.max(0,goal.progress)+' / '+goal.target+
+    ' · 达成 +'+goal.tickets+' 券',trainingGoal(goal)?'training':'events');
+}
+
+function milestones(rewards) {
+  const list=nextClubMilestones(rewards);
+  if (!list.length) return '';
+  return `<section class="season-next"><h2>下个里程碑</h2>
+    <div class="season-ladders">${list.map(row=>
+      `<div><span>${row.label}</span><b>${row.progress} / ${row.target}</b>${amount(row.tickets)||'<small>成就</small>'}</div>`).join('')}</div></section>`;
+}
+
 function awards(rows,empty) {
   return rows.length ? `<ul class="reward-rows">${rows.map(row=>`<li>
     <span class="reward-mark" aria-hidden="true">${icon[row.kind]??'◆'}</span>
@@ -17,14 +62,20 @@ function awards(rows,empty) {
     `<p class="muted">${empty}</p>`;
 }
 
-function challenges(season) {
+function challenges(season,ended,committed) {
   return `<div class="reward-challenges">${season.goals.map(goal=>{
     const progress=Math.max(0,Math.min(goal.target,goal.progress));
-    return `<article class="reward-challenge${goal.completedAt?' achieved':''}">
-      <div class="between"><small>${goal.tier}</small>${amount(goal.tickets)}</div>
+    const linked=!goal.completedAt&&!ended;
+    const element=linked?'button':'article';
+    const target=trainingGoal(goal)?'training':'events';
+    const action=linked?` type="button" data-action="nav" data-tab="${target}"`:'';
+    const label=trainingGoal(goal)?(committed?'查看计划':'去训练'):'看赛事';
+    return `<${element}${action} class="reward-challenge${goal.completedAt?' achieved':''}">
+      <span class="between"><small>${goal.tier}</small>${amount(goal.tickets)}</span>
       <b>${html(goal.label)}</b>
       <progress aria-label="${html(goal.label)}" max="${goal.target}" value="${progress}"></progress>
-      <small>${goal.completedAt?'✓ 已到账':`${progress} / ${goal.target}`}</small></article>`;
+      <small class="between">${goal.completedAt?'✓ 已到账':`${progress} / ${goal.target}`}
+        ${linked?`<span class="challenge-link">${label} ›</span>`:''}</small></${element}>`;
   }).join('')}</div>`;
 }
 
@@ -40,11 +91,15 @@ export function rewardsView(trial) {
   if (!dashboard) return `<section class="card stack"><h1>赛季与荣誉</h1><p>完成俱乐部成立和开局引导后开启。</p>
     ${btn('nav','返回首页','primary','data-tab="home"')}</section>`;
   const {season,nextRewardIn,balance}=dashboard;
+  const ended=trial.state.program.operations?.management?.crisis.ended;
+  const completed=season.goals.filter(goal=>goal.completedAt).length;
   return `<section class="stack reward-room"><header class="reward-hero"><div><p class="eyebrow">第 ${season.season} 赛季</p>
-    <h1>赛季与荣誉</h1><small>再经营 ${nextRewardIn} 周获得 1 张券</small></div>
+    <h1>赛季与荣誉</h1><small>${ended?'生涯已结束':'再经营 '+nextRewardIn+' 周 +1 券 · 季末 +'+SEASON_CLOSE_TICKETS+' 券'}</small></div>
     <div class="reward-ticket"><span aria-hidden="true">◇</span><b>${balance}</b><small>招募券</small></div></header>
-    <section class="stack"><div class="between"><h2>赛季挑战</h2><span class="pill">${season.goals.filter(goal=>goal.completedAt).length} / 6</span></div>
-      ${challenges(season)}</section>
+    <section class="stack"><div class="between"><h2>赛季挑战</h2><span class="pill">${completed} / 6</span></div>
+      <small class="season-sweep">六项全达成${completed===6?' · 已到账':'额外奖励'} +${SEASON_SWEEP_TICKETS} 券</small>
+      ${challenges(season,ended,trial.state.development.activity)}</section>
+    ${ended?'':milestones(trial.state.program.rewards)}
     <details class="card"><summary>最近到账</summary>${awards(dashboard.recent,'本阶段还没有奖励到账。')}</details>
     <details class="card"><summary>生涯成就 <span class="pill">${dashboard.achievements.length}</span></summary>
       ${awards(dashboard.achievements,'从正式参赛、训练及签约开始积累成就。')}</details>
@@ -52,7 +107,7 @@ export function rewardsView(trial) {
       ${honours(dashboard.honours)}</details>
     ${dashboard.previousSeasons.length ? `<details class="card"><summary>往季挑战</summary><ul class="fact">${dashboard.previousSeasons.toReversed().map(row=>
       `<li>第 ${row.season} 赛季 · ${row.goals.filter(goal=>goal.completedAt).length}/6</li>`).join('')}</ul></details>` : ''}
-    ${btn('nav','前往新秀招募','primary','data-tab="recruitment"')}</section>`;
+    ${ended?'':btn('nav','前往新秀招募','primary','data-tab="recruitment"')}</section>`;
 }
 
 export function rewardNotice(entries) {

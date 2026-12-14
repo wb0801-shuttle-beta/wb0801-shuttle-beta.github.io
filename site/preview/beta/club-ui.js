@@ -1,10 +1,9 @@
-import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { PATTERNS } from '../../src/watch/pixel-identity.js';
 import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { operationsAccount } from './operations-ui.js';
-import { managementForecast } from '../../src/athletics-preview/management.js';
+import { managementForecast,FACILITIES,COACH_ROLES } from '../../src/athletics-preview/management.js';
 import { managementView } from './management-ui.js';
-import { btn,html,labelWeek,portrait } from './views.js';
+import { btn,html,labelWeek,portrait,fixtureName } from './views.js';
 
 const crests=[['wave','海浪'],['eagle','苍鹰'],['tiger','猛虎'],['wolf','狼群'],['phoenix','凤凰'],['dragon','巨龙'],['thunder','雷霆'],['crown','王冠']];
 const safeCurrency=value=>new Intl.NumberFormat('zh-CN').format(value);
@@ -54,36 +53,93 @@ export function clubWelcome(trial) {
 export function practiceView(founder,friend) {
   return `<section class="story-stage"><div class="story-controls stack"><h1>好友挑战</h1><div class="story-score" aria-label="剧情比分">
     <small>剧情练习赛</small>${[founder,friend].map((p,i)=>`<div class="story-score-row" data-story-side="${i}">
-      <i aria-label="发球方" hidden></i>${portrait(p.id)}<strong>${html(p.name)}</strong><output>0</output></div>`).join('')}</div>
+      <b>${i?'B':'A'}<i aria-label="发球方" hidden></i></b>${portrait(p.id)}<strong>${html(p.name)}</strong><output>0</output></div>`).join('')}</div>
     <p id="practice-caption">双方就位</p><div class="buttons">${btn('practice-pause','暂停','soft')}${btn('practice-skip','直接看结果','quiet')}</div>
     <div id="practice-finish" class="stack" hidden><div class="dialogue">${portrait(friend.id)}<p><b>${html(friend.name)}</b>「走吧，一起组队！」</p></div>${btn('practice-finish','一起建立俱乐部','primary')}</div></div><canvas class="court" id="court" aria-label="好友挑战球场"></canvas></section>`;
+}
+
+// Only attach an item name when a booking points to that exact source.
+// The same club can have multiple sponsors and pairs over its career.
+function accountLabel(state,entry) {
+  const {program,development:{career}}=state;
+  const {reason,reference}=entry;
+  const {management,sponsor}=program.operations??{};
+  const player=id=>id&&career.entities.athletes.find(person=>person.id===id)?.name;
+  if (reason==='recruitment') return player(program.signatures?.find(row=>row.ledgerId===entry.id)?.athleteId);
+  if (!reference) return '';
+  switch (reason) {
+    case 'facility': return FACILITIES[reference]?.label;
+    case 'coach-hire': return COACH_ROLES[reference]?.name??player(reference);
+    case 'sponsor': return sponsor?.accepted===reference?sponsor.name:'';
+    case 'event-travel': case 'team-prize': {
+      const event=state.teamEditions?.find(row=>row.id===reference)??
+        state.registration?.editions?.find(row=>row.id===reference);
+      return event?.venue?.name && event.name ? fixtureName(event) : event?.name;
+    }
+    case 'contract-renewal': case 'contract-compensation': case 'endorsement': {
+      const contract=career.entities.contracts.find(row=>row.id===reference);
+      if (contract) return player(contract.athleteId);
+      const deal=management?.deals.find(row=>row.id===reference);
+      return deal?.members.map(player).filter(Boolean).join(' / ');
+    }
+    case 'licensed-product': case 'merchandise':
+      return management?.products.find(row=>row.id===reference)?.name;
+    default: return '';
+  }
+}
+
+function recentBookings(state) {
+  const {entries,currency}=state.program.finance;
+  if (!entries.length) return '<p class="muted">暂无入账记录。</p>';
+  const types={capital:'启动资金',training:'训练费',wages:'球员薪资',recruitment:'初签费',sponsor:'俱乐部赞助','event-travel':'赛事出行',
+    'coach-wages':'教练薪资','facility-maintenance':'维护费','coach-hire':'教练聘用',facility:'设施升级','contract-renewal':'续约费',
+    'contract-compensation':'解约金',endorsement:'代言','licensed-product':'周边授权',merchandise:'周边分成','team-prize':'团体赛奖金','crisis-aid':'天使投资救助'};
+  // Keep the recent 18, extending only when the newest week itself is longer.
+  let start=Math.max(0,entries.length-18);
+  while (start>0 && entries[start-1].at.absoluteWeek===entries.at(-1).at.absoluteWeek) start--;
+  const recent=entries.slice(start).reverse();
+  const rows=recent.map((row,index)=>{
+    const context=accountLabel(state,row);
+    const week=row.at.absoluteWeek;
+    const date=week!==recent[index-1]?.at.absoluteWeek?`<li class="booking-date">${html(labelWeek(week))}</li>`:'';
+    const amount=row.amountMinor;
+    return `${date}<li class="booking-row"><div>${html(types[row.reason]??row.reason)}
+      ${context?`<small>${html(context)}</small>`:''}</div>
+      <b class="${amount>0?'cash-in':amount<0?'cash-out':''}">${amount>0?'+':''}${safeCurrency(amount)}</b></li>`;
+  }).join('');
+  return `<p class="book-count">${start?'最近 '+recent.length+' 笔 · ':''}共 ${entries.length} 笔 · 单位 ${html(currency)}</p>
+    <ul class="booking-list">${rows}</ul>`;
 }
 
 export function clubView(trial) {
   const { program,development }=trial.state;
   const { career }=development;
   const club=career.entities.clubs.find(row=>row.id===program.clubId);
-  const succession=successionOpportunity(trial.state);
+  const ended=program.operations?.management?.crisis.ended;
+  const succession=ended?null:successionOpportunity(trial.state);
   const lineage=succession?.predecessor.status==='retired'?'<section class="card stack"><h2>俱乐部传承</h2>'+
     (succession.reason?'<p>'+html({'legacy-under-age':'下一代年满 16 岁后可入队。',
       'legacy-court-or-week-locked':'下周训练开始前可安排签约。',
       'legacy-signing-cash':'俱乐部资金暂不足。'}[succession.reason])+'</p>':
       btn('successor-create','创建传承球员','primary'))+'</section>':'';
   const account=program.finance;
-  const movements=account.entries;
-  const types={capital:'启动资金',training:'训练费',wages:'球员薪资',recruitment:'初签费',sponsor:'俱乐部赞助','event-travel':'赛事出行',
-    'coach-wages':'教练薪资','facility-maintenance':'维护费','coach-hire':'教练聘用',facility:'设施升级','contract-renewal':'续约费',
-    'contract-compensation':'解约金',endorsement:'代言','licensed-product':'周边授权',merchandise:'周边分成','team-prize':'团体赛奖金','crisis-aid':'天使投资救助'};
+  const ledger=recentBookings(trial.state);
+  const forecast=managementForecast(trial.state);
   const contracts=career.entities.contracts.filter(row=>row.clubId===club.id);
-  return '<section class="card stack"><p class="eyebrow">俱乐部</p><h1>'+html(club.name)+'</h1>'+
-    (program.operations?'':'<p>俱乐部资金 <strong>'+safeCurrency(account.balanceMinor)+'</strong> '+html(M7_ECONOMY.currency)+'</p>')+
-    operationsAccount(trial,managementForecast(trial.state))+
-    managementView(trial)+
-    '<details><summary>资金账簿</summary><ul class="fact">'+movements.slice(-18).reverse().map(row=>
-    '<li>'+html(labelWeek(row.at.absoluteWeek))+' · '+html(types[row.reason]??row.reason)+' · '+
-    (row.amountMinor>0?'+':'')+safeCurrency(row.amountMinor)+'</li>').join('')+'</ul></details>'+
-    '<details><summary>历史及现有合同</summary>'+(contracts.length?'<ul>'+contracts.map(row=>'<li>'+
-    html(career.entities.athletes.find(person=>person.id===row.athleteId)?.name)+' · '+html(labelWeek(row.endsAtWeek))+'</li>').join('')+'</ul>':
-    '<p>当前由创始人管理，还没有新秀签约。</p>')+'</details>'+
-    btn('nav','球员招募','soft','data-tab="recruitment"')+'</section>'+lineage;
+  return `<section class="card club-office">
+    <header class="office-name"><span data-celebration-crest aria-hidden="true">${html(Array.from(club.name)[0])}</span>
+      <h1>${html(club.name)}</h1>${ended?'<b>已封存</b>':''}</header>
+    <div class="office-cash">
+      ${program.operations?'':`<p>俱乐部资金 <strong>${safeCurrency(account.balanceMinor)}</strong> ${html(account.currency)}</p>`}
+      ${operationsAccount(trial,forecast,ledger)}
+      ${program.operations?'':`<details class="club-ledger"><summary>资金账簿</summary>${ledger}</details>`}
+    </div>
+    <div class="office-plans">
+      ${managementView(trial,forecast)}
+      <details data-contracts="history"><summary>历史及现有合同</summary>
+        ${contracts.length?'<ul class="fact">'+contracts.map(row=>'<li>'+
+          html(career.entities.athletes.find(person=>person.id===row.athleteId)?.name)+' · '+html(labelWeek(row.endsAtWeek))+'</li>').join('')+'</ul>':
+          '<p>当前由创始人管理，还没有新秀签约。</p>'}</details>
+      ${ended?'':btn('nav','球员招募','soft','data-tab="recruitment"')}
+    </div></section>${lineage}`;
 }

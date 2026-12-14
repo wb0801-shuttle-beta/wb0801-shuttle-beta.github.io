@@ -5,9 +5,10 @@ import { inspectInjuryTraining, readInjuryRestrictions } from '../training/injur
 import { readIndividualProject, readIndividualResults, readTeamEdition } from '../tournament/individual.js';
 import { readRanking, readRankingCareer } from '../tournament/ranking.js';
 import { eligibility, entryActions, projectAction, weekAction } from './play.js';
-import { isWorldTrial, pendingPlayerTeams, registrationMenu, scheduleFor, selectableProject, worldObligations } from '../world/career.js';
+import { isWorldTrial, pendingPlayerTeams, registrationMenu, scheduleFor, selectableProject, worldObligations, worldTeamEntry } from '../world/career.js';
 
 import { controlledAthletes } from './club-program.js';
+import { readRetirementArchive } from './legacy.js';
 
 const context = trial => trial.profile.source.context;
 export const managedIds = trial=>controlledAthletes(trial.state,context(trial));
@@ -95,6 +96,12 @@ export function trainingRows(trial) {
   });
 }
 
+function teamOffer(trial,edition) {
+  if (edition.kind==='individual' || !worldTeamEntry(trial,edition)?.canEnter) return null;
+  return {kind:'registration',action:'review-team',id:edition.id,
+    label:edition.kind==='club-team'?'查看团体赛阵容':'查看国家队征召'};
+}
+
 export function nextCareerAction(trial) {
   const { state, profile } = trial;
   const week = state.clock.absoluteWeek;
@@ -116,6 +123,10 @@ export function nextCareerAction(trial) {
   if (command.action?.kind === 'publish' && !isWorldTrial(trial)) return { kind:'publish', action:'week', label:'开启本周 · 发布榜单' };
   if (!state.development.activity) return { kind:'training', action:'nav', tab:'training', label:'安排本周训练' };
   if (isWorldTrial(trial)) {
+    for (const edition of current) {
+      const offer=teamOffer(trial,edition);
+      if (offer) return offer;
+    }
     const decisions=worldObligations(trial);
     if (decisions.some(({ edition,project })=>selectableProject(trial,edition,project))) {
       return { kind:'registration',action:'nav',tab:'events',label:'选择本周赛事' };
@@ -161,7 +172,14 @@ export function careerNotices(trial) {
       label:next.kind === 'settlement' ? '赛事结束 · 赛果待确认' : next.label });
   }
   for (const edition of scheduleFor(trial)) {
-    if (edition.entryCloseWeek !== week || edition.kind !== 'individual') continue;
+    if (edition.entryCloseWeek !== week) continue;
+    if (edition.kind !== 'individual') {
+      if (next.id!==edition.id && isWorldTrial(trial)) {
+        const offer=teamOffer(trial,edition);
+        if (offer) result.push({...offer,idKey:week+':team:'+edition.id});
+      }
+      continue;
+    }
     for (const project of edition.projects) {
       const { entries, window } = entryStatus(trial,edition,project);
       const allowed = registrationMenu(trial,edition,project).some(app =>
@@ -226,7 +244,8 @@ export function athleteCareer(trial, row) {
     const view = projectPresentation(trial,project.id,[id]);
     return view.mine.filter(path => path.matches.length).map(path => ({ ...path, edition,project,confirmed:Boolean(view.settlement) }));
   }));
-  const teamAppearances = scheduleFor(trial).filter(edition => edition.kind !== 'individual').flatMap(edition => {
+  // A new season has a new calendar, but older team results still belong to the athlete.
+  const teamAppearances = (trial.state.teamEditions ?? []).flatMap(edition => {
     const record = readTeamEdition(trial.state,edition.id);
     return Object.values(record?.ties ?? {}).flatMap(tie => tie.children.flatMap(child => {
       const side = tie.lineups.findIndex(lineup => lineup?.lineup[child.index]?.includes(id));
@@ -255,17 +274,31 @@ export function publicAthlete(trial,id) {
   const athlete=snapshot.career.entities.athletes.find(row=>row.id===id);
   if (!athlete) return null;
   const tracked=snapshot.development.athletes.find(row=>row.athleteId===id);
-  const retired=trial.state.world?.population.flatMap(row=>row.retired).find(row=>row.athleteId===id);
+  const retired=readRetirementArchive(trial.state,id)??undefined;
   return { athlete, retired, condition:tracked?.condition,health:tracked && readInjuryRestrictions(tracked.health),
     specialties:athlete.specialties ?? [],assigned:[],fixtureCategories:[],
     pairs:snapshot.career.entities.pairs.filter(row=>row.status==='active' && row.athleteIds.includes(id)).map(pair=>({ category:pair.category,
       partner:snapshot.career.entities.athletes.find(row=>row.id===pair.athleteIds.find(member=>member!==id))?.name })) };
 }
 
+export function teamName(trial,representative) {
+  const entities=trial.state.development.career.entities;
+  const group=representative?.kind==='club'?entities.clubs:entities.associations;
+  return group.find(row=>row.id===representative?.id)?.name ?? '待定';
+}
+
 export function worldNews(trial) {
   const { state }=trial;
   const editions=new Map(state.registration.editions.map(row=>[row.id,row]));
+  const teams=new Map((state.teamEditions??[]).map(row=>[row.id,row]));
   const settled=state.rankings.settlements.flatMap(row=>{
+    if (row.kind==='team') {
+      const edition=teams.get(row.editionId);
+      const winner=row.titles.find(title=>title.title==='champion');
+      if (!edition || !winner) return [];
+      return [{week:edition.absoluteWeek,id:row.id,
+        message:edition.name+' · '+teamName(trial,winner.representative)+'夺冠'}];
+    }
     const edition=editions.get(row.editionId);
     if (!edition) return [];
     const result=state.draws.findLast(item=>item.plan.projectId===row.id);

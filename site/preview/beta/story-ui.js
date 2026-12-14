@@ -23,7 +23,8 @@ export function playStory(root,trial,founder,friend,{audio,voice}) {
       }
     }
     for(const [i,row] of rows.entries()){
-      row.querySelector('i').hidden=shot.done||shot.server!==i;
+      const indicator=row.querySelector('i'), hidden=shot.done||shot.server!==i;
+      if(indicator.hidden!==hidden)indicator.hidden=hidden;
       const output=row.querySelector('output');
       if(output.value!==String(frame.score.points[i]))output.value=frame.score.points[i];
     }
@@ -43,7 +44,7 @@ export function playStory(root,trial,founder,friend,{audio,voice}) {
     if(done||paused)return;
     paused=true;pauseButton.textContent='继续播放';cancelAnimationFrame(frameId);voice.stop();audio.clipEnded();
   }
-  voice.reset();audio.setScene(null);
+  voice.reset();audio.resetMatch();audio.setSpeed(1);audio.setScene(null);
   frameId=requestAnimationFrame(step);
   return {
     pause,

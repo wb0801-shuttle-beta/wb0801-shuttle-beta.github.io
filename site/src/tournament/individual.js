@@ -1,5 +1,5 @@
 import { isCareerId, isToken } from '../core/identity.js';
-import { matchTaskId, exact, isRecord } from '../core/transaction-data.js';
+import { commandKey, matchTaskId, exact, isRecord } from '../core/transaction-data.js';
 import { checkTransactionRevision, validTransactionEnvelope } from '../core/transaction-revision.js';
 import { deriveTaskStream } from '../core/random.js';
 import { isClock, proposeCommit } from '../core/time.js';
@@ -21,7 +21,7 @@ import { cleanRecruitmentCommand } from '../athletics-preview/recruitment.js';
 import { applyClubCommand,cleanClubCommand,endClubTerms,settleClubAction } from '../athletics-preview/operations.js';
 import { cleanRewardsCommand, enableRewards, settleRewards } from '../athletics-preview/rewards.js';
 import { applyLegacyCommand, cleanLegacyCommand } from '../athletics-preview/legacy.js';
-import { managementTraining } from '../athletics-preview/management.js';
+import { managementEnded, managementTraining } from '../athletics-preview/management.js';
 export { readTeamEdition } from './teams.js';
 
 export const INDIVIDUAL_VERSION = 'm52a-individual-v2';
@@ -68,6 +68,20 @@ function editionFor(state, projectId) {
   return edition?.kind === 'individual' ? { edition, project } : null;
 }
 
+// The extra shape is opt-in. Legacy world fields (including AI-only and
+// the original implicit-entrant form) retain their exact command bytes.
+function validEntryReview(value) {
+  const percent=n=>Number.isFinite(n)&&n>=0&&n<=100;
+  return exact(value,['revision','week','projectId','entrantId','injuries'])&&isToken(value.revision)&&
+    Number.isSafeInteger(value.week)&&value.week>0&&key(value.projectId)&&key(value.entrantId)&&
+    Array.isArray(value.injuries)&&[1,2].includes(value.injuries.length)&&
+    Array.from(value.injuries).every((row,i)=>exact(row,['athleteId','injuryId','healthReceipt','changedWeek',
+      'stage','severity','region','progress','returnReadiness'])&&key(row.athleteId)&&key(row.injuryId)&&
+      isToken(row.healthReceipt)&&Number.isSafeInteger(row.changedWeek)&&row.changedWeek>0&&
+      key(row.stage)&&key(row.severity)&&key(row.region)&&percent(row.progress)&&percent(row.returnReadiness)&&
+      (!i||value.injuries[i-1].athleteId<row.athleteId));
+}
+
 function cleanCommand(command) {
   if (!isRecord(command)) return null;
   const { type, projectId } = command;
@@ -83,6 +97,9 @@ function cleanCommand(command) {
   if (type === 'ranked-registration') return exact(command, ['type', 'entry']) &&
     ['apply', 'amend', 'select', 'lock', 'withdraw'].includes(command.entry?.type) ? structuredClone(command) : null;
   if (type === 'advance-week') return exact(command, ['type']) ? { type } : null;
+  if(type==='world-field'&&exact(command,['type','projectId','includePlayer','entrantId','injuryReview'])&&
+      command.includePlayer===true&&key(projectId)&&key(command.entrantId)&&validEntryReview(command.injuryReview))
+    return structuredClone(command);
   if (type === 'world-field' && (exact(command,['type','projectId','includePlayer']) ||
       exact(command,['type','projectId','includePlayer','entrantId']) && command.includePlayer===true && key(command.entrantId)) &&
       key(projectId) && typeof command.includePlayer==='boolean') return command;
@@ -161,12 +178,58 @@ export function inspectRankedRegistration(state, entry, context) {
   return inspectEligibility(state.registration, entry, registrationContext(state, scopedWorldContext(state,context)));
 }
 
-function registrationUpdate(state, registration, request, role, command, context) {
+// Only a current, controlled entry may request this review. Re-derive the
+// complete requirement from admitted medical receipts, never from the UI.
+// Same-week match rulings have not yet been carried into the weekly ledger.
+function inspectEntryHealth(state,app,trusted) {
+  const week=state.clock.absoluteWeek;
+  const snapshot=state.development;
+  const health={...trusted.health};
+  const current={...trusted,health};
+  let gate=inspectEligibility(state.registration,app,trusted);
+  const acuteSources=new Map();
+  for(const id of gate.athleteIds??[]) {
+    const episode=latestAcuteInjury(snapshot,id,week);
+    if(!episode)continue;
+    const ruling=Object.values(snapshot.loads).flatMap(load=>load.rulings??[])
+      .find(r=>r.reviews.some(row=>row.athleteId===id&&row.episode===episode));
+    const source=ruling&&snapshot.career.settlement.receipts.findLast(r=>
+      r.command.type==='rule-match'&&commandKey(state.careerId,r.command)===ruling.key);
+    if(!source||!health[id])return {status:'ineligible'};
+    acuteSources.set(id,source.transactionId);
+    health[id]={...health[id],active:episode,returning:null,lastAppliedWeek:episode.occurredWeek};
+  }
+  if(acuteSources.size)gate=inspectEligibility(state.registration,app,current);
+  if(gate.status!=='needs-confirmation')return {status:gate.status};
+  const injuries=[];
+  for(const athleteId of [...gate.needsConfirmation].sort()) {
+    const row=health[athleteId],episode=row.active??row.history.at(-1);
+    const healthReceipt=acuteSources.get(athleteId)??snapshot.development.receipts
+      .findLast(r=>r.effects.some(effect=>effect.athleteId===athleteId))?.transactionId;
+    if(!episode||!healthReceipt)return {status:'ineligible'};
+    const {stage,severity,region,progress,returnReadiness}=medicalRestrictions(row,null,false);
+    injuries.push({athleteId,injuryId:episode.id,healthReceipt,changedWeek:episode.lastChangedWeek,
+      stage,severity,region,progress,returnReadiness});
+  }
+  const injuryReview={revision:state.revision,week,projectId:app.projectId,entrantId:app.entrant.id,injuries};
+  const application={...app,injuryAcknowledgements:injuries.map(row=>row.athleteId)};
+  if(!validEntryReview(injuryReview)||inspectEligibility(state.registration,application,current).status!=='eligible')
+    return {status:'ineligible'};
+  return {status:gate.status,injuryReview,application,current};
+}
+
+export function worldEntryHealth(state,app,context) {
+  const trusted=registrationContext(state,scopedWorldContext(state,context));
+  const {status,injuryReview}=inspectEntryHealth(state,{...app,injuryAcknowledgements:[]},trusted);
+  return {status,injuryReview};
+}
+
+function registrationUpdate(state, registration, request, role, command, context, reviewed) {
   const seed = state.development.career.settlement.seedContext;
   const tag = `m52a:${request.transactionId}:${role}`;
   const envelope = { careerId: state.careerId, transactionId: deriveTaskStream(seed, 'world', tag + ':tx').state,
     revision: deriveTaskStream(seed, 'world', tag + ':rev').state, parentRevision: registration.revision, command };
-  const trusted = registrationContext(state, context);
+  const trusted = reviewed ?? registrationContext(state, context);
   const candidate = proposeRegistration(registration, envelope, trusted);
   return candidate.status === 'candidate' ? acceptRegistration(registration, candidate.proposal, trusted) : candidate;
 }
@@ -200,17 +263,31 @@ function formWorldField(state,request,context) {
   const project=edition?.projects.find(row=>row.id===projectId);
   if (!project || state.rankings.publications.at(-1)?.week!==state.clock.absoluteWeek) return reject('world-field-not-open');
   const trusted=registrationContext(state,context);
-  const field=worldCandidates(state,context,edition,project,includePlayer,app=>inspectEligibility(state.registration,app,trusted).status==='eligible',entrantId);
+  const {injuryReview}=request.command;
+  if(injuryReview&&(!state.program?.operations||context.worldPolicy!==FULL_WORLD_POLICY||
+      injuryReview.revision!==state.revision||injuryReview.week!==state.clock.absoluteWeek||
+      injuryReview.projectId!==projectId||injuryReview.entrantId!==entrantId))return reject('world-entry-review-stale');
+  let checked;
+  const eligible=app=>{
+    if(!injuryReview||app.entrant.id!==entrantId)
+      return inspectEligibility(state.registration,app,trusted).status==='eligible';
+    checked??=inspectEntryHealth(state,app,trusted);
+    return same(checked.injuryReview,injuryReview);
+  };
+  const field=worldCandidates(state,context,edition,project,includePlayer,eligible,entrantId);
+  if(injuryReview&&(!checked?.application||field?.[0]?.entrant.id!==entrantId))return reject('world-entry-review-stale');
   if (!field) return reject('world-player-ineligible');
   let registration=state.registration;
   const confirmed=[];
-  for (const [i,application] of field.entries()) {
-    let next=registrationUpdate(state,registration,request,`field-${i}:apply`,{ type:'apply',application },context);
+  for (const [i,original] of field.entries()) {
+    const reviewed=i===0 ? checked : undefined;
+    const application=reviewed?.application??original;
+    let next=registrationUpdate(state,registration,request,`field-${i}:apply`,{ type:'apply',application },context,reviewed?.current);
     if (next.status!=='accepted') return reject(next.code ?? next.status,next.eligibility);
     const entryId=next.state.receipts.at(-1).entryId;
-    next=registrationUpdate(state,next.state,request,`field-${i}:select`,{ type:'select',entryId,decision:'accepted',stageKey:'main' },context);
+    next=registrationUpdate(state,next.state,request,`field-${i}:select`,{ type:'select',entryId,decision:'accepted',stageKey:'main' },context,reviewed?.current);
     if (next.status!=='accepted') return reject(next.code ?? next.status,next.eligibility);
-    next=registrationUpdate(state,next.state,request,`field-${i}:lock`,{ type:'lock',entryId },context);
+    next=registrationUpdate(state,next.state,request,`field-${i}:lock`,{ type:'lock',entryId },context,reviewed?.current);
     if (next.status!=='accepted') return reject(next.code ?? next.status,next.eligibility);
     registration=next.state;
     confirmed.push(entryId);
@@ -450,13 +527,16 @@ function performMatch(state, request, target, current, capture, at) {
     ? side : null).filter(side => side !== null);
   const ruling = command.action.ruling;
   if (ruling?.kind === 'cancelled' && ruling.reason === 'event-cancelled') return reject('edition-cancellation-requires-edition-command');
-  const medicalBoth=target.edition.sourceId===FULL_WORLD_POLICY && slot.status==='ready' &&
-    ruling?.kind==='cancelled' && ruling.reason==='no-eligible-entrants' &&
-    task.entries.every(entry=>entry.athleteIds.some(id=>medicalRestrictions(
-      state.development.development.athletes.find(row=>row.athleteId===id)?.health,
-      latestAcuteInjury(state.development,id,target.edition.absoluteWeek),false).match.status==='blocked'));
   if (ruling?.kind === 'cancelled' && ruling.reason === 'no-eligible-entrants' && (slot.status !== 'ready' || absent.length !== 2)) {
-    if (!medicalBoth) return reject('match-cancellation-evidence-required');
+    // A player may be injured in a parallel discipline after both draws were
+    // published. Verify the other side independently; a warning isn't a block.
+    const mixed=current.publishedAt && absent.length===1 && ruling.side===null &&
+      ruling.officialId==='draw-availability-v1';
+    const unavailable=target.edition.sourceId===FULL_WORLD_POLICY && slot.status==='ready' &&
+      task.entries.every((entry,side)=>(mixed && absent.includes(side)) || entry.athleteIds.some(id=>medicalRestrictions(
+        state.development.development.athletes.find(row=>row.athleteId===id)?.health,
+        latestAcuteInjury(state.development,id,target.edition.absoluteWeek),false).match.status==='blocked'));
+    if (!unavailable) return reject('match-cancellation-evidence-required');
   }
   if (!absent.length && slot.status === 'ready' && command.action.ruling?.kind === 'withdrawal-before-start' &&
       command.action.ruling.reason === 'withdrawn') return reject('withdrawal-authorization-required');
@@ -681,6 +761,12 @@ export function readIndividualProject(state, projectId) {
 }
 
 export function proposeIndividual(state, request, context = {}) {
+  // Gate fresh retirements only. Existing receipts must still verify through
+  // acceptIndividual, including retirements confirmed by older clients.
+  if (request?.command?.type==='legacy-retire' && state?.program && managementEnded(state) &&
+      validTransactionEnvelope(request) && request.careerId===state.careerId) {
+    return previousReceipt(state,request) ?? reject('club-career-ended');
+  }
   const result = plan(state, request, context, false);
   return result.status === 'candidate' ? { status: result.status, proposal: result.proposal } : result;
 }

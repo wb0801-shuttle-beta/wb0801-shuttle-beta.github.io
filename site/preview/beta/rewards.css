@@ -20,3 +20,50 @@
 .reward-rows small { display:block; }
 .reward-mark { display:grid;place-items:center;width:1.65rem;height:1.65rem;background:#e8efe3;color:#386a4f;border-radius:.45rem; }
 @media(min-width:690px) { .reward-challenges { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
+/* Career and season goals: one short home action; the detail stays in season view. */
+.career-pulse { display:block; width:100%; min-height:44px; padding:.45rem .65rem;
+  background:#e4efe5; color:#1b513c; font-size:.86rem; line-height:1.3; text-align:left; }
+.career-pulse.urgent { background:#fff1cd; color:#714b11; }
+.contract-due { color:#964a16; }
+.reward-room .reward-hero { align-items:center; }
+.reward-room .reward-hero small { font-size:.78rem; }
+.reward-room .season-sweep { margin-top:-.55rem; color:#79591c; }
+.reward-room .reward-challenge { grid-template-rows:auto 1fr auto auto; gap:.18rem; text-align:left;
+  font-weight:400; font-size:.95rem; color:var(--ink); align-items:start; }
+.reward-room button.reward-challenge:active { border-color:var(--action); background:#e5efe6; }
+.reward-room .reward-challenge .challenge-link { font-weight:700; color:#23604b; }
+.club-wallet { background:linear-gradient(120deg,#163b30,#286247); border-radius:.8rem; color:white; gap:0; }
+.club-wallet > div { background:transparent; padding:.4rem .75rem; }
+.club-wallet > div:nth-child(-n+2) { border-bottom:1px solid #ffffff25; }
+.club-wallet dt, .club-wallet small { color:#d0e2d1; }
+.club-wallet > div:first-child dd { color:#fadd96; font-size:1.1rem; }
+.club-sponsor-line { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.4rem; }
+.club-sponsor-line > div { display:grid; min-width:0; font-size:.92rem; }
+.club-sponsor-line button { flex:1 0 auto; min-height:44px; padding-inline:.5rem; font-size:.87rem; }
+.finance-dashboard { gap:.5rem; }
+.finance-dashboard > .finance-block { padding:.4rem 0 0; }
+.finance-dashboard summary { padding-block:.27rem; }
+[data-career-pulse]:empty { display:none; }
+.season-next { display:grid; gap:.45rem; }
+.season-ladders { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; }
+.season-ladders > div { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.1rem;
+  padding:.45rem .55rem; color:#e7f4e4; background:#204835; border-radius:.5rem; }
+.season-ladders span { font-size:.8rem; grid-column:1/-1; color:#ccdfcd; }
+.season-ladders small,.season-ladders .reward-gain { color:#ffda8d; font-size:.75rem; justify-self:end; text-align:right; }
+.season-ladders b { font-variant-numeric:tabular-nums; font-size:.9rem; }
+@media(min-width:690px) { .season-ladders { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+.cash-horizon { background:#edf3e9; border-radius:.65rem; padding:0 .65rem; min-width:0; }
+.cash-horizon summary { color:var(--green); min-height:44px; line-height:1.45; font-size:.9rem;
+  align-content:center; font-weight:700; overflow-wrap:anywhere; }
+.cash-horizon.cash-caution { background:#fff1cf; }
+.cash-horizon.cash-caution summary,.cash-horizon .budget-low b { color:#8e391f; }
+.budget-body { display:grid; gap:.38rem; padding-bottom:.65rem; font-size:.88rem; }
+.budget-body ul { list-style:none; padding:0; margin:0; font-variant-numeric:tabular-nums; }
+.budget-body li { display:grid; grid-template-columns:minmax(5.4rem,1.4fr) minmax(0,1fr) minmax(0,1fr);
+  gap:0 .25rem; padding:.26rem 0; overflow-wrap:anywhere; border-bottom:1px solid #19372720; }
+.budget-body li > :nth-child(n+2) { text-align:right; }
+.budget-body li > small:only-of-type { grid-column:1/-1; text-align:left; color:#815111; }
+.budget-body small { font-size:.79rem; line-height:1.42; }
+@media(max-width:355px) { .budget-body { font-size:.79rem; } }

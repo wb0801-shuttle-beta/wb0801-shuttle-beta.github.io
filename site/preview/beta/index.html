@@ -3,22 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#143b30">
+  <meta name="theme-color" content="#233B54">
   <title>羽林之巅 Beta</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./play.css">
   <link rel="stylesheet" href="./rewards.css">
-  <link rel="apple-touch-icon" href="../../icon-192.png">
-  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="./watch.css">
+  <link rel="stylesheet" href="./aurora.css">
+  <link rel="stylesheet" href="./club-scene.css">
+  <link rel="stylesheet" href="./week-summary.css">
+  <link rel="icon" type="image/svg+xml" href="./aurora/favicon.svg">
+  <link rel="apple-touch-icon" href="./aurora/touch-180.png">
 </head>
 <body>
   <header class="mast"><div class="mast-inner">
-    <a class="brand" href="./" aria-label="羽林之巅试玩首页"><img src="../../icon-192.png" alt=""><span>羽林之巅<small>Beta</small></span></a>
-    <div id="career-resources" class="career-resources" hidden><button type="button" data-action="nav" data-tab="events" aria-label="赛事日历"><span aria-hidden="true">▦</span> <b data-mast-week></b></button><button type="button" data-action="nav" data-tab="recruitment"><span>券</span> <b data-mast-tickets></b></button><button type="button" data-action="nav" data-tab="club"><span>TST</span> <b data-mast-cash></b></button></div>
-    <button type="button" class="quiet" id="career-menu" aria-haspopup="dialog" aria-controls="game-menu" hidden>菜单</button>
+    <button type="button" class="brand" data-action="brand-home" aria-label="羽林之巅 · 返回首页"><img src="./aurora/mark-dark.svg" alt=""><span>羽林之巅</span><small>Beta</small></button>
+    <div id="career-resources" class="career-resources" hidden><button type="button" data-action="nav" data-tab="events" aria-label="赛事日历"><span>赛历</span> <b data-mast-week></b></button><button type="button" data-action="nav" data-tab="club"><span>资金 · TST</span> <b data-mast-cash></b></button><button type="button" data-action="nav" data-tab="recruitment"><span>招募券</span> <b data-mast-tickets></b></button></div>
+    <button type="button" class="quiet" id="career-menu" aria-haspopup="dialog" aria-controls="game-menu" aria-label="设置与游戏菜单" hidden>
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 5l1-3h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5z"/><circle cx="12" cy="12" r="3.5"/></svg>
+    </button>
   </div></header>
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
   <output id="reward-toast" role="status" aria-live="polite" hidden></output>
+  <span class="visually-hidden" data-watch-report role="status" aria-live="polite" aria-atomic="true"></span>
   <main id="main" class="content" tabindex="-1">
     <section class="empty"><h1>正在打开生涯</h1><p>正在检查已确认的进度。</p></section>
   </main>
@@ -30,7 +37,7 @@
       <button type="button" class="soft" data-action="new">返回标题</button>
     </div>
     <details><summary>声音与音量</summary><div data-menu-sound></div></details>
-    <details><summary>帮助</summary><p>日常从首页查看下一步。赛事页可切换本周、未来赛程与历史赛果。</p><p>生涯进度会在每次操作确认后自动保存。完整备份可在「生涯存档」导出。</p></details>
+    <details><summary>帮助</summary><p>首页查看下一步。球队安排训练、招募和合同；赛事查看赛历与赛果；羽坛查看排名与快讯；经营管理俱乐部。</p><p>生涯进度会在每次操作确认后自动保存。完整备份可在「生涯存档」导出。</p></details>
   </div></dialog>
   <input type="file" id="backup-file" accept=".sdc,application/octet-stream" hidden>
   <script type="module" src="./play.js"></script>

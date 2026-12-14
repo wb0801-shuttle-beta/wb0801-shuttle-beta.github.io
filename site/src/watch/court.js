@@ -1,9 +1,14 @@
 import { LAWS } from '../match/rules.js';
 import { WATCH_FRAME_VERSION } from './frame.js';
+import { paintShuttle } from './practice-visuals.js';
 
 export const SHOT_LABELS = Object.freeze({
   'serve-short':'短发球', 'serve-long':'长发球', clear:'高远球', drop:'吊球', smash:'杀球', drive:'平抽',
   net:'搓放网', lift:'挑球', block:'挡网', push:'推球', kill:'扑球', 'counter-drive':'反抽',
+});
+export const POINT_LABELS = Object.freeze({
+  net:'下网','short-of-net':'未过网','serve-out':'发球出界',out:'出界',
+  unreturned:'落地','service-fault':'发球违例',
 });
 const colors = ['#70e5c1', '#f5ce83'];
 const ink = '#10271f';
@@ -91,7 +96,8 @@ export function mountWatchCourt(canvas) {
     }
     for (const player of frame.players) {
       const ground = project(player.position);
-      const torso = project(player.position, player.body.shoulder * .7);
+      const shoulder=player.body.shoulder ?? player.body.height*.82;
+      const torso = project(player.position, shoulder * .7);
       const radius = clamp(scale * player.body.height * .18, 5, 10);
       const color = colors[player.side];
       dots(ground, radius + 1, '#101e20');
@@ -104,8 +110,8 @@ export function mountWatchCourt(canvas) {
       const faces = -frame.score.occupiedEnds[player.side];
       const side = (usingLeft ? -1 : 1) * faces;
       const ready = project({ x: player.position.x + faces * .21, y: player.position.y + .35 * side },
-        player.body.shoulder * .78);
-      if (action) {
+        shoulder * .78);
+      if (action?.racketContact) {
         const anchor = project(action.racketContact, action.racketContact.h);
         const blend = action.phase === 'prepare' ? action.progress : action.phase === 'contact' ? 1 : 1 - action.progress;
         const racket = { x: ready.x + (anchor.x-ready.x)*blend, y: ready.y + (anchor.y-ready.y)*blend };
@@ -119,10 +125,11 @@ export function mountWatchCourt(canvas) {
     }
     if (frame.shuttle) {
       const { position } = frame.shuttle, shadow = project(position), tip = project(position, position.h);
-      line(shadow, tip, '#f3e3b583');
       dots(shadow, 2.4, '#172821');
-      dots(tip, 7, '#f6e5b442');
-      dots(tip, 3.6, '#fff7d8');
+      const [from,to]=frame.shuttle.tangent?.map(p=>project(p,p.h)) ?? [shadow,tip];
+      ctx.save();
+      paintShuttle(ctx,tip,Math.atan2(to.y-from.y,to.x-from.x),clamp(scale/22,.8,1.25));
+      ctx.restore();
     }
     if (frame.stroke) {
       const player = frame.players.find(row => row.athleteId === frame.stroke.striker);

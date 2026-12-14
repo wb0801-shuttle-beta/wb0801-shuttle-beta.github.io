@@ -23,6 +23,7 @@ async function verifyBackup(source,runtimeId,envelope) {
 // The target is the sole persistent slot of this career on this storage.
 // Never make an alternate playable head when source, prefix or integrity differs.
 export async function recoverLatest(store,slot,source,runtimeId,envelope) {
+  if (store.importLatest) return store.importLatest(slot,envelope);
   const target=await verifyBackup(source,runtimeId,envelope);
   const opened=await store.open(slot);
   if (!opened) {

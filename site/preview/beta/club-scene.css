@@ -1,0 +1,99 @@
+/* Inline pixel gym. Keep lettering off the court; its caption is part of the club name.
+   The entire playing floor and the lower strip share the same 44px+ dialog target. */
+.club-name .club-scene-toggle {
+  min-height:44px; padding:.15rem .05rem; color:#bde9eb; font-size:.8rem;
+  background:transparent; font-weight:540;
+}
+.club-name .club-scene-toggle:focus-visible { outline:2px solid #ccf7ff; outline-offset:-2px; }
+.home-stage:has(.club-scene) { grid-template-columns:minmax(0,1fr); gap:0; min-height:0; }
+.home-stage .club-scene,.home-stage .club-scene-open { grid-area:1/1; }
+.home-stage .club-scene {
+  --floor:clamp(142px,46vw,211px);
+  height:auto; width:100%; min-height:0; border-radius:0; container-type:inline-size;
+  grid-template-columns:minmax(0,1fr); grid-template-rows:var(--floor) auto;
+}
+.club-scene .home-hall { height:var(--floor); object-fit:fill; }
+.club-scene svg.hall-sidelines {
+  position:absolute; inset:0; width:100%; height:var(--floor); stroke:none; shape-rendering:crispEdges;
+}
+.club-scene [data-recruit-sprite] { inset:0 0 auto; height:var(--floor); }
+.club-scene.club-pair [data-recruit-sprite] { right:28%; }
+.club-scene.club-pair [data-recruit-sprite]+[data-recruit-sprite] { right:0; left:28%; }
+.club-scene [data-recruit-sprite] canvas { height:96%; width:auto; image-rendering:pixelated; }
+.club-scene .hall-signs {
+  grid-area:2/1; width:100%; background:var(--au-space); color:#ddeef6; min-height:32px;
+  display:flex; align-items:center; flex-wrap:wrap; gap:.08rem .65rem; line-height:1.35;
+  padding:.36rem var(--home-gutter); font-size:.8rem;
+}
+.club-scene .hall-signs b { font-weight:540; }
+.club-scene .hall-signs b+b { border-left:1px solid #63859d; padding-left:.65rem; }
+.club-scene .hall-signs em { color:#b2ede9; font:680 .82rem var(--au-numbers); }
+.club-scene .hall-signs i { margin-left:auto; font-style:normal; color:#b3f2ea; font-weight:620; }
+.club-scene .club-rack { position:absolute; z-index:1; inset:0 .85rem auto; display:flex; gap:3px; }
+.club-scene .club-rack .club-flag {
+  position:static; width:20px; height:25px; fill:#d4f7ec; stroke:none;
+  color:#a0e5eb; shape-rendering:crispEdges;
+}
+.club-scene .club-rack :is(.champion,.runner-up,.world-first) {
+  margin-left:auto; width:24px; height:30px; color:#ffcf69;
+}
+.club-scene .club-rack .runner-up { color:#deebf3; }
+.club-scene .club-rack .rehab { color:#9aebc2; }
+.club-scene[hidden]+.club-scene-open { display:none; }
+.home-stage .club-scene-open {
+  position:relative; z-index:2; align-self:stretch; min-width:44px; padding:0;
+  border:0; background:transparent; border-radius:0;
+}
+.home-stage .club-scene-open:focus-visible { outline:3px solid #bcffff; outline-offset:-4px; }
+.home-stage .club-scene-open:active { background:#cafbff16; }
+@media(max-height:630px) {
+  .home-stage .club-scene { --floor:clamp(98px,20dvh,125px); }
+}
+@media(max-height:520px) {
+  .home-stage .club-scene { --floor:clamp(82px,31dvh,130px); }
+}
+@media(max-height:350px) {
+  .home-stage .club-scene { --floor:clamp(78px,28dvh,98px); }
+}
+@container(max-width:330px) {
+  .club-scene .hall-signs { gap:.16rem .42rem; padding:.26rem .6rem; font-size:.76rem; min-height:28px; }
+  .club-scene .hall-signs b+b { padding-left:.42rem; }
+  .club-scene .club-rack .club-flag { width:16px; height:20px; }
+}
+@container(max-width:250px) {
+  .club-scene .hall-signs { gap:.15rem .22rem; padding-inline:.35rem; font-size:.74rem; line-height:1.25; }
+  .club-scene .hall-signs em { font-size:.75rem; }
+  .club-scene .hall-signs b+b { padding-left:.22rem; }
+}
+#club-hall .hall-empty { font-size:.82rem; color:var(--au-blue); padding-top:.18rem; }#club-hall {
+  width:min(100%,31rem); max-width:100%; max-height:calc(100dvh - env(safe-area-inset-top) - .65rem);
+  padding:0; border:0; margin:auto auto 0; border-radius:1rem 1rem 0 0;
+  line-height:1.38; overflow-wrap:anywhere; overscroll-behavior:contain;
+}
+#club-hall[open] { display:flex; flex-direction:column; }
+#club-hall::backdrop { background:#0e213ac2; }
+#club-hall :is(header,footer,.hall-facts) {
+  padding-inline:max(.8rem,env(safe-area-inset-left)) max(.8rem,env(safe-area-inset-right));
+}
+#club-hall :is(header,footer) { display:flex; align-items:center; gap:.5rem; flex:none; padding-block:.55rem; }
+#club-hall header { background:var(--au-space); color:white; justify-content:space-between; }
+#club-hall header p { font-size:.81rem; color:#bbe5ef; }
+#club-hall h2 { margin-top:.1rem; font-size:1.1rem; }
+#club-hall form { flex:none; }
+#club-hall header button { color:white; background:#355975; border-color:#7197ae; font-size:.88rem; }
+#club-hall .hall-facts { overflow:auto; overscroll-behavior:contain; padding-block:.4rem .6rem; }
+#club-hall .hall-facts:focus-visible { outline:2px solid var(--au-blue); outline-offset:-2px; }
+#club-hall .hall-honour { display:flex; gap:.55rem; align-items:center; padding:.4rem; font-size:.85rem; background:var(--au-tint); border-radius:.45rem; }
+#club-hall h3 { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.25rem; margin:.5rem 0 .18rem; font-size:1rem; color:var(--au-teal); }
+#club-hall small { font-size:.8rem; font-weight:500; }
+#club-hall ul { margin:0; list-style:none; padding:0; }
+#club-hall li { display:flex; align-items:center; gap:.46rem; font-size:.92rem; padding:.45rem 0; }
+#club-hall li+li { border-top:1px solid var(--border); }
+#club-hall li>span { margin-left:auto; text-align:right; }
+#club-hall li>small { flex:none; }
+#club-hall .hall-facilities span { font:.9rem var(--au-numbers); }
+#club-hall .club-flag { flex:none; width:18px; height:23px; shape-rendering:crispEdges; color:#a0e5eb; fill:#ffda83; }
+#club-hall .hall-honour .club-flag { color:#ffcf69; }
+#club-hall .hall-honour .runner-up { color:#deebf3; }
+#club-hall footer { border-top:1px solid var(--border); padding-bottom:calc(.55rem + env(safe-area-inset-bottom)); }
+#club-hall footer button { padding:.4rem .18rem; }

@@ -107,7 +107,10 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
           ctx.restore();
         } else ctx.drawImage(surface,x,y);
       }
-      layer(racket,0,0);
+      // Split only the two swing poses. Portraits, other poses and the story
+      // sequence still receive the original fully composed image.
+      const swing=pose==='hit_1'||pose==='hit_2';
+      if (!swing) layer(racket,0,0);
       layer(body,0,0);
       if (view === 'front' && crest) {
         const x = asset.headAttach[0]+crests.front_anchor_offset[0];
@@ -120,6 +123,15 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
         ctx.drawImage(mark,mirrorMarkX(x,3,left),y);
       }
       layer(head,...asset.headTop);
+      if (swing) {
+        entry.figure=canvas(96,80);
+        entry.figure.getContext('2d').drawImage(image,0,0);
+        entry.racket=racket;
+        entry.anchors=asset;
+        ctx.globalCompositeOperation='destination-over';
+        layer(racket,0,0);
+        ctx.globalCompositeOperation='source-over';
+      }
       return image;
     }).then(image => { entry.image = image; return image; },error => { errors.add(error.message); return null; });
     return entry;

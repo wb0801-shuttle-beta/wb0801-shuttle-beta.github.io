@@ -1,0 +1,105 @@
+/* Match-only layout. The game never changes state in response to a resize. */
+.content:has(.live-match){padding-top:.35rem}
+.live-match.card{gap:.45rem;padding:.42rem;align-content:start;grid-template-columns:minmax(0,1fr)}
+.live-match .watch-heading{display:flex;align-items:center;gap:.5rem;min-width:0}
+.watch-heading div{flex:1;min-width:0}
+.watch-heading h1{font-size:1rem;line-height:1.3}
+.watch-heading small{display:block;font-size:.77rem;line-height:1.3}
+.live-match .watch-heading button{font-size:.86rem;padding:.4rem .52rem}
+.live-match .watch-heading .pill{max-width:45%;white-space:normal;line-height:1.3;text-align:center}
+/* AURORA score strip. The court's A/B accents remain paired with text and the serve dot.
+   Reserve two digits for every rally, including a deciding point at the cap. */
+.live-match .live-scoreboard{
+  --hud-face:22px;--hud-figures:var(--au-numbers,ui-monospace,monospace);
+  background:var(--au-space,#233b54);color:#fff;padding:.24rem .54rem .32rem;
+}
+.live-match .live-scorehead,.live-match .live-scoreline{grid-template-columns:minmax(0,1fr) 1.85rem 2.7rem;gap:.35rem}
+.live-match .live-scorehead{color:#c3daeb;line-height:1.45;font-weight:600}
+.live-match .live-scoreline{min-height:35px;border-color:#6084a1}
+.live-match .live-team{grid-template-columns:1.1rem minmax(0,1fr);gap:.22rem}
+.live-match .live-team > b{display:grid;justify-items:center;font:700 .85rem/1.35 var(--hud-figures);color:#ffcf73}
+.live-match [data-live-side="1"] .live-team > b{color:#95e8ea}
+.live-match .live-team i{background:currentColor}
+.live-match .live-team .art-person{display:flex;align-items:center;overflow-wrap:anywhere;text-wrap:balance;line-height:1.25}
+.live-match .live-team .art-portrait:not([hidden]){flex-basis:var(--hud-face)}
+.live-match .live-team canvas{width:var(--hud-face);height:var(--hud-face)}
+.live-match .live-scoreline :is([data-live-games],[data-live-points]){
+  font:700 1rem/1.6 var(--hud-figures);font-variant-numeric:tabular-nums;border-radius:.3rem;text-align:center;background:#395a77;
+}
+.live-match .live-scoreline [data-live-points]{font-size:1.36rem;line-height:1.3;background:#a9e3ec;color:#152f48}
+.live-match #watch-games{
+  color:var(--au-space,#233b54);background:var(--au-tint,#e8f2f7);border-radius:.35rem;text-align:center;
+  font:600 .81rem/1.55 var(--au-numbers,ui-monospace,monospace);font-variant-numeric:tabular-nums;
+}
+.live-match #tactics{gap:.36rem}
+.live-match #tactics label{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.42rem;font-size:.89rem;color:var(--au-space,#233b54)}
+.live-match #tactics select{font-size:1rem;color:var(--au-blue,#285576);border-color:var(--au-dawn,#537c9b)}
+.live-match #tactics button{color:var(--au-blue,#285576);background:var(--au-tint,#e8f2f7);border-color:var(--au-border,#cfdde6)}
+[data-playback] .live-match #tactics{display:none}
+html[data-visual] .live-match #court{width:100%;height:clamp(210px,min(98vw,calc(100dvh - 420px)),510px);aspect-ratio:auto;max-height:none;border-radius:.5rem}
+.live-match .watch-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 4.1rem;gap:.36rem}
+.live-match .watch-controls > *{min-width:0;padding:.35rem .15rem;font-size:.9rem;line-height:1.3}
+.live-match .watch-controls select{padding-left:.55rem}
+.live-match .watch-controls [data-action="watch-pause"]{color:white;background:var(--au-space,#233b54)}
+.live-match summary{padding:.5rem .15rem;min-height:44px;font-size:.88rem}
+@media (max-width:719px) and (orientation:portrait) {
+  html[data-visual] .content:not([data-playback]) .live-match #tactics + #court{height:clamp(180px,min(77vw,calc(100dvh - 558px)),420px)}
+}
+@media (max-width:719px) and (orientation:portrait) and (max-height:755px) {
+  .live-match #tactics + #court{order:1}
+  .live-match #tactics ~ details{order:2}
+}
+@media (max-width:365px){
+  .content:has(.live-match){padding-inline:.36rem}
+  .live-match.card{gap:.3rem;padding:.3rem}
+  .live-match .watch-heading{gap:.34rem}
+  .live-match .watch-heading button{padding-inline:.32rem}
+}
+@media (min-width:720px), (min-width:550px) and (orientation:landscape) {
+  .live-match.card{grid-template-columns:minmax(0,1.8fr) minmax(256px,1fr);grid-auto-flow:row;align-items:start}
+  .live-match > *{grid-column:2}
+  html[data-visual] .live-match #court{grid-column:1;grid-row:1/9;align-self:start;height:clamp(226px,calc(100dvh - 153px),595px)}
+  .live-match .live-team .art-person{font-size:.83rem}
+}
+@media (orientation:landscape) and (max-height:510px) and (min-width:550px){
+  .content:has(.live-match){padding-top:.2rem;padding-inline:.35rem}
+  .live-match.card{gap:.22rem;padding:.25rem}
+  .live-match .watch-heading button{font-size:.78rem;padding-inline:.3rem}
+  .live-match .watch-heading small{font-size:.7rem}
+  .live-match #tactics{grid-template-columns:minmax(0,1fr) minmax(4.6rem,1fr)}
+  .live-match #tactics label{grid-template-columns:minmax(0,1fr);gap:0;font-size:0}
+  .live-match #tactics button,.live-match #tactics select{font-size:.79rem;padding:.2rem}
+  .live-match .live-scoreboard{--hud-face:18px;padding:.1rem .38rem .15rem}
+  .live-match .live-scorehead,.live-match .live-scoreline{grid-template-columns:minmax(0,1fr) 1.6rem 2.35rem;gap:.24rem}
+  .live-match .live-scoreline{min-height:31px}
+  .live-match .live-team .art-person{font-size:.78rem;line-height:1.17}
+  .live-match .watch-controls > *{font-size:.83rem}
+  html[data-visual] .live-match #court{height:max(205px,calc(100dvh - 132px))}
+}
+
+/* Keep both pairs and the full interval score visible alongside the existing 44px controls. */
+@media (orientation:landscape) and (min-width:550px) and (max-height:379px){
+  .live-match .live-scoreboard{--hud-face:16px;padding:.1rem .32rem}
+  .live-match .live-scorehead{line-height:1.25}
+  .live-match .live-scoreline{padding-block:1px}
+  .live-match .live-team{grid-template-columns:1rem minmax(0,1fr)}
+  .live-match .live-team > span{gap:1px}
+  .live-match .live-team .art-person{gap:.17rem}
+}
+
+/* On short screens let the navigation follow this match only. It must never
+   intercept a touch aimed at pause or the tactical break's continue button. */
+@media (orientation:landscape) and (max-height:370px), (orientation:portrait) and (max-height:620px){
+  .content:has(.live-match){padding-bottom:.35rem}
+  .content:has(.live-match) + .nav{position:static}
+}
+@media (orientation:portrait) and (max-height:680px){
+  .content:has(.live-match #tactics){padding-bottom:.35rem}
+  .content:has(.live-match #tactics) + .nav{position:static}
+}
+@media (orientation:landscape) and (min-width:550px) and (max-height:400px){
+  html[data-visual] .content:not([data-playback]) .live-match:has(#tactics) #court{grid-row:1/4;height:clamp(205px,calc(100dvh - 175px),220px)}
+  .content:not([data-playback]) .live-match:has(#tactics) #watch-games{grid-column:1;grid-row:4}
+  .content:not([data-playback]) .live-match:has(#tactics) #tactics{grid-row:3}
+  .content:not([data-playback]) .live-match:has(#tactics) .watch-controls{grid-row:4}
+}

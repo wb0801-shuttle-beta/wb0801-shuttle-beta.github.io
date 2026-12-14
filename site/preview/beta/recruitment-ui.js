@@ -1,8 +1,9 @@
-import { ATTRIBUTE_DICTIONARY,ATTRIBUTE_KEYS,summarizeRatings } from '../../src/core/attributes.js';
+import { ATTRIBUTE_DICTIONARY,ATTRIBUTE_KEYS } from '../../src/core/attributes.js';
+import { availableCash } from '../../src/athletics-preview/operations.js';
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { canOpenLegacyRecruitment,recruitSpecialties,rosterGaps } from '../../src/athletics-preview/recruitment.js';
 import { btn,html,labelWeek,opt,portrait } from './views.js';
-import { playerInformation,sexSymbol } from './player-ui.js';
+import { playerInformation,playerCard,estimatedPotential } from './player-ui.js';
 
 const sexes={male:'男子',female:'女子'};
 const categories={MS:'男单',WS:'女单',MD:'男双',WD:'女双',XD:'混双'};
@@ -11,29 +12,20 @@ const pageSize=12;
 const specialties=card=>card.athlete.specialties??recruitSpecialties(card.athlete.ratings,card.athlete.sex);
 const format=value=>new Intl.NumberFormat('zh-CN').format(value);
 
-function estimatedPotential({talent}) {
-  const scores=Object.values(talent);
-  const mid=Math.round(scores.reduce((sum,value)=>sum+value,0)/scores.length/5)*5;
-  return Math.max(0,mid-7)+'–'+Math.min(100,mid+7);
-}
-
-function recruitTile(card,bulk){
-  const {athlete,rarity,expiresAtWeek,storyId}=card;
-  const face=`<span class="tile-top">${portrait(card.id)}<b class="rarity rarity-${rarity}">${rarity}</b></span>
-    <span class="tile-name">${html(athlete.name)}${sexSymbol(athlete.sex)}</span>
-    <small>${html(specialties(card).map(key=>categories[key]).join(' · '))}</small>
-    <span class="tile-stats"><span>能力 <b>${summarizeRatings(athlete.ratings)}</b></span><span>潜力 <b>${estimatedPotential(athlete)}</b></span></span>
-    <small>${html(labelWeek(expiresAtWeek))}到期${storyId?' · 好友':''}</small>`;
+function recruitTile(card,bulk,week){
+  const {athlete,rarity}=card;
+  const face=playerCard({athlete,specialties:specialties(card)},{prospect:card,week,deadline:labelWeek(card.expiresAtWeek)});
+  const description=`aria-describedby="prospect-${html(card.id)}"`;
   return `<article class="recruit-tile rarity-edge-${rarity}" data-card="${html(card.id)}">
-    ${bulk ? `<label class="candidate-open candidate-pick"><input type="checkbox" name="candidate" value="${html(card.id)}" aria-label="选中 ${html(athlete.name)}">
+    ${bulk ? `<label class="candidate-open candidate-pick"><input type="checkbox" name="candidate" value="${html(card.id)}" ${description} aria-label="选中 ${html(athlete.name)}">
       ${face}<span class="candidate-check" aria-hidden="true"></span></label>`
-      : `<button class="candidate-open" type="button" data-action="r-select" data-id="${html(card.id)}" aria-label="查看签约 ${html(athlete.name)}">${face}</button>`}</article>`;
+      : `<button class="candidate-open" type="button" data-action="r-select" data-id="${html(card.id)}" ${description} aria-label="查看签约 ${html(athlete.name)}">${face}</button>`}</article>`;
 }
 
 function revealView({batch}) {
   return `<section class="card stack recruit-reveal" data-reveal="${html(batch.id)}"><div class="between"><h1>揭开新秀卡</h1>
     <button type="button" class="quiet" data-reveal-skip>跳过${batch.slots.length===10?'十连':''}</button></div>
-    <div class="reveal-grid" aria-label="本批已确认的候选">${batch.slots.map(()=>'<div class="reveal-cell" data-reveal-cell>◇</div>').join('')}</div>
+    <div class="reveal-grid" aria-label="本批已确认的候选">${batch.slots.map(()=>'<div class="reveal-slot"><div class="reveal-cell" data-reveal-cell></div></div>').join('')}</div>
     <output data-reveal-progress>0 / ${batch.slots.length}</output><section id="ur-stage" hidden></section>
     <button type="button" class="primary" data-reveal-finish hidden>查看待签候选</button>
     <dialog class="bottom-sheet" aria-labelledby="ur-question"><div class="stack"><h2 id="ur-question">观看 UR 演出？</h2><p></p><div class="buttons">
@@ -45,26 +37,71 @@ function chips(field,choices,initial,label){
     `<label><input type="radio" name="${field}" value="${html(value)}" ${initial===value?'checked':''}><span>${html(name)}</span></label>`).join('')}</fieldset>`;
 }
 
+// Keep the original live region and expiry. Only move the visual line when
+// returning to a scrolled list would put the confirmed award above the screen.
+export function showSigningAward(main,award) {
+  const toast=document.querySelector('#reward-toast');
+  const room=main.querySelector('.recruitment-room');
+  if (!room || !award || toast.hidden || toast.textContent!==award) return;
+  const receipt=toast.firstChild;
+  let line;
+  const cleanup=new MutationObserver(()=>{
+    if (!room.isConnected && toast.firstChild===receipt) toast.hidden=true;
+    if (toast.hidden || toast.firstChild!==receipt) {
+      cleanup.disconnect();
+      line?.remove();
+    }
+  });
+  cleanup.observe(main,{childList:true});
+  cleanup.observe(toast,{childList:true,attributeFilter:['hidden']});
+
+  // Run after the existing focus restoration. Use the gap before a complete row:
+  // a spanning item must not split a row, cover a control or trigger scrolling.
+  requestAnimationFrame(()=>{
+    if (!room.isConnected || toast.hidden || toast.firstChild!==receipt) return;
+    const top=Math.max(0,document.querySelector('.mast').getBoundingClientRect().bottom);
+    const rect=toast.getBoundingClientRect();
+    if (rect.top>=top) return;
+    const bottom=document.querySelector('#nav').getBoundingClientRect().top;
+    const row=[...main.querySelectorAll('.recruit-tile')].find(tile=>{
+      const y=tile.getBoundingClientRect().top;
+      return y>top+rect.height+8 && y<=bottom;
+    });
+    if (!row) return;
+    line=document.createElement('span');
+    line.className='signing-award';
+    line.setAttribute('aria-hidden','true');
+    line.textContent=award;
+    row.before(line);
+  });
+}
+
 function signingView(trial,card) {
   const {program,development}=trial.state;
   const {athlete}=card;
   const single=athlete.sex==='male'?'MS':'WS';
   const space=rosterGaps(development.career,program.clubId).find(row=>row.category===single).remaining>0;
-  const canPay=program.finance.balanceMinor>=M7_ECONOMY.fee+M7_ECONOMY.wage;
+  const remaining=availableCash(program)-M7_ECONOMY.fee;
+  const canPay=remaining>=M7_ECONOMY.wage;
+  const ended=program.operations?.management?.crisis.ended;
   const trainingOpen=Boolean(development.activity);
   const money=(label,value)=>`<div><dt>${label}</dt><dd>${format(value)} <small>${M7_ECONOMY.currency}</small></dd></div>`;
   return `<dialog id="recruit-contract" class="bottom-sheet" aria-labelledby="contract-heading"><div class="stack">
     <div class="between"><h2 id="contract-heading">新秀合约</h2>${btn('r-select','关闭','quiet')}</div>
+    <div class="stack contract-offer">
     <div class="player-row">${playerInformation({athlete,specialties:specialties(card)},{portraitId:card.id,showAssigned:false})}</div>
     <div class="between"><span>球探估计 <b>${estimatedPotential(athlete)}</b></span><b class="rarity rarity-${card.rarity}">${card.rarity}</b></div>
+    <dl class="finance-grid">${money('初签费',M7_ECONOMY.fee)}${money('每周薪资',M7_ECONOMY.wage)}${money('签后可用',remaining)}</dl>
+    ${ended?'<p>生涯已结束，仅可查看。</p>':!canPay?
+      '<p class="cash-warning">扣除参赛预留后，签约及首周薪资还差 '+format(M7_ECONOMY.wage-remaining)+' TST。</p>':
+      trainingOpen?'<p>本周计划已确认，结算后才能签约。</p>':''}
     <details><summary>查看 15 项能力</summary><dl class="recruit-skills">${ATTRIBUTE_KEYS.map(key=>`<div><dt>${html(ATTRIBUTE_DICTIONARY[key].name)}</dt><dd>${athlete.ratings[key]}</dd></div>`).join('')}</dl></details>
-    <dl class="finance-grid">${money('初签费',M7_ECONOMY.fee)}${money('每周薪资',M7_ECONOMY.wage)}${money('签后余额',program.finance.balanceMinor-M7_ECONOMY.fee)}</dl>
-    ${canPay?'':'<p class="cash-warning">资金不足，需同时负担首周薪资。</p>'}${trainingOpen?'<p>请先结算已开始的训练周。</p>':''}
+    </div>
     <form id="r-sign" class="stack"><input type="hidden" name="candidateId" value="${html(card.id)}">
     <h3>合同期限</h3>${chips('years',[1,2,3,4,5].map(year=>[String(year),year+' 年']),'1','合同期限')}
     <h3>阵容安排</h3>${chips('assignment',[['','暂未分配'],...(space?[[single,categories[single]]]:[])],'','阵容安排')}
-    <div class="buttons"><button type="submit" class="primary" ${!canPay||trainingOpen?'disabled':''}>确认签约</button>
-    ${btn('r-discard-one','摒弃此人','soft','data-id="'+html(card.id)+'"')}</div></form></div></dialog>`;
+    <div class="buttons"><button type="submit" class="primary" ${!canPay||trainingOpen||ended?'disabled':''}>确认签约</button>
+    ${ended?'':btn('r-discard-one','摒弃此人','soft','data-id="'+html(card.id)+'"')}</div></form></div></dialog>`;
 }
 
 export function recruitmentView(trial,{sex='',category='',page=0,bulk=false,pool='random'}={},selected){
@@ -100,7 +137,7 @@ export function recruitmentView(trial,{sex='',category='',page=0,bulk=false,pool
     <label>擅长项目<select name="category">${opt([['','全部'],...Object.entries(categories)],category)}</select></label><button type="submit" class="soft">筛选</button></form></details>
     ${cards.length?`<form id="r-pending-discard" class="stack" data-bulk="${bulk?'on':'off'}">
     ${bulk?`<div class="recruit-bulk-bar"><output aria-live="polite" data-bulk-count>已选 0 人</output><button type="submit" class="primary recruit-bulk-submit" disabled>摒弃所选</button></div>`:''}
-    <div class="recruit-list">${cards.map(card=>recruitTile(card,bulk)).join('')}</div></form>`:'<p>当前没有符合条件的候选。</p>'}
+    <div class="recruit-list">${cards.map(card=>recruitTile(card,bulk,trial.state.clock.absoluteWeek)).join('')}</div></form>`:'<p>当前没有符合条件的候选。</p>'}
     ${bulk?`<dialog id="r-bulk-confirm" class="bottom-sheet" aria-labelledby="bulk-review-title"><div class="stack">
       <h2 id="bulk-review-title">摒弃候选</h2><p data-discard-summary></p><div class="buttons">
       <form method="dialog"><button type="submit" class="soft">继续挑选</button></form>

@@ -1,0 +1,17 @@
+/* Only the confirmed weekly message uses this treatment. Other notices keep their normal style. */
+.notice:has(> .week-summary) {
+  color:white;background:var(--au-space,#233b54);border-color:var(--au-dawn,#537c9b);
+  padding:.54rem .65rem;
+}
+.notice > .week-summary {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:.1rem .4rem;font-size:.9rem;font-weight:650;line-height:1.55;
+}
+.week-summary > span { color:#dcebf4;font-weight:500; }
+.week-summary > span b {
+  color:#a8efdf;font-family:var(--au-numbers,monospace);font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.week-summary > span .week-outflow { color:#ffda96; }
+@media (max-width:359px) {
+  .notice > .week-summary { font-size:.84rem; }
+}

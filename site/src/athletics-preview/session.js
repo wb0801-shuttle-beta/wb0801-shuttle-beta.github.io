@@ -6,7 +6,8 @@ import { M7_PROFILE } from './club-program.js';
 import { RECRUITMENT_PROFILE } from './recruitment.js';
 import { OPERATIONS_PROFILE } from './operations.js';
 import { recoverLatest } from './latest-recovery.js';
-import { makeOperation } from './play.js';
+import { makeOperation, proposeOperation } from './play.js';
+import { managementEnded } from './management.js';
 
 const ACTIVE = 'sd:m54:active-slot';
 const descriptorKey = slot => 'sd:m54:profile:' + slot;
@@ -87,10 +88,12 @@ export const PROBLEMS = Object.freeze({
   'writer-updated': '试玩已更新。请关闭旧页面并刷新。',
   'read-only': '当前运行环境无法精确续写。可导出备份，并在原环境继续。',
   'pending': '保存结果待核对。请选择「核对原操作」，当前不会创建新操作。',
+  'restore-pending': '该生涯还有操作待核对，未导入备份。请打开原生涯并选择「核对原操作」，再尝试恢复。',
   'world-events-pending': '本周仍有羽坛赛事待处理，请选择「完成本周并推进」。',
   'world-field-not-open': '请先发布本周榜单，再处理当前赛事的报名。',
   'world-field-unavailable': '本项目已有确认的参赛名单，请重新读取赛事。',
   'world-player-ineligible': '目前没有符合该项目报名资格的我方球员。',
+  'athlete-already-playing': '先完成另一场正在进行的比赛。',
   'unfinished-draw': '先完成本周签表里的比赛。',
   'unfinished-team-edition': '先完成本周团体赛事。',
   'unpublished-project': '本周仍有锁定项目等待发布签表或正式关闭。',
@@ -108,6 +111,8 @@ export function messageFor(value) {
   if (value?.name === 'QuotaExceededError') return '存储空间不足。上一次保存仍有效。可先导出备份，再核对原操作。';
   if (/limit|exceeds|budget|capacity/i.test(value?.message)) return '档案或操作超过试玩容量。上一次保存仍有效，请先导出备份。';
   if (/latest-only/i.test(value?.message)) return '这份备份无法与当前确认进度安全衔接。请保留原档和备份，返回原环境继续。';
+  if (['incompatible archive writer runtime','incompatible history checkpoint plan'].includes(value?.message))
+    return '版本尚未完整更新，原进度仍有效。请关闭旧页面、刷新，再核对原操作。';
   if (/runtime|unconfirmed tournament|exact replay|source .*differs/i.test(value?.message)) return '这份备份无法在当前环境精确恢复。请保留文件，并用原环境打开。';
   return value?.message ?? (code ? '操作未能确认（' + code + '）。' : '操作未能完成。');
 }
@@ -126,7 +131,15 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
   const reload = async () => { const found = await open(); if (!found) throw new Error('没有已确认的试玩生涯'); take(found.session); };
   try {
     if (backup !== undefined) {
-      if (latest) take(await recoverLatest(store,slot,profile.source,RUNTIME,backup));
+      if (latest) {
+        // Only this same career is guarded. Do not clear or replay its
+        // pending intents while replacing or fast-forwarding confirmed data.
+        if (Object.keys(storage).some(key=>key.startsWith(outboxPrefix(slot)))) {
+          const code='restore-pending';
+          throw Object.assign(new Error(PROBLEMS[code]),{code});
+        }
+        take(await recoverLatest(store,slot,profile.source,RUNTIME,backup));
+      }
       else {
         const restored = await restoreCareerBackup(store, backup);
         slot = restored.slot;
@@ -153,13 +166,32 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
     if (blocked === 'retired-effect-needs-review') storage.setItem(reviewKey(slot),blocked);
   }
 
-  async function reconcile(request, { send, fault } = {}) {
+  // Retirement is irreversible. Another tab can have sealed the club since
+  // this tab last rendered. Never rebase a decision onto a different head.
+  async function checkRetirement(parent) {
+    await reload();
+    if (managementEnded(state)) return {status:'rejected',code:'club-career-ended'};
+    if (parent!==undefined && session.id!==parent) return {status:'stale-parent'};
+    if (session.readOnly) return {status:'read-only'};
+    return null;
+  }
+
+  async function reconcile(request, { send, fault, retry = false } = {}) {
     const id = request.body.rows[0].transactionId;
     const prior = await store.query(slot, id);
     let result;
     if (prior) result = { status: prior.confirmation.requestId === request.id ? 'already-confirmed' : 'transaction-conflict',
       applicability: prior.applicability, confirmation: prior.confirmation };
-    else if (send) result = await store.submit(request, fault);
+    else if (send) {
+      // A prior confirmation above always wins. Retain an unsent intent on
+      // a sealed head; on an active head the store still checks the original
+      // signed parent and resolves any stale request as an explicit conflict.
+      if (retry && request.body.rows[0].command.type==='legacy-retire') {
+        const stop=await checkRetirement();
+        if (stop) return stop;
+      }
+      result = await store.submit(request, fault);
+    }
     else return { status: 'pending' };
     if (result.status === 'committed') take(result.session);
     else if (result.status === 'already-confirmed' && result.applicability === 'retired') result = { ...result, status: 'retired-intent' };
@@ -179,8 +211,14 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
     return exclusive(async () => {
       if (blocked || session.readOnly || !command) return { status: blocked ?? (session.readOnly ? 'read-only' : 'no-action') };
       if (pending().length) return { status: 'pending' };
-      const operation = makeOperation(state, profile.source.context, command, { capture });
-      if (operation.status !== 'accepted') return operation;
+      if (command.type==='legacy-retire') {
+        const stop=await checkRetirement(session.id);
+        if (stop) return stop;
+        if (pending().length) return {status:'pending'};
+      }
+      const operation = capture ? makeOperation(state, profile.source.context, command, { capture }) :
+        proposeOperation(state, profile.source.context, command);
+      if (operation.status !== (capture ? 'accepted' : 'candidate')) return operation;
       const request = await store.issue(session, [operation.row]);
       storage.setItem(outboxKey(request), JSON.stringify(request));
       try {
@@ -202,7 +240,7 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
     retry() {
       return exclusive(async () => {
         const results = [];
-        for (const request of pending()) results.push(await reconcile(request, { send: !blocked }));
+        for (const request of pending()) results.push(await reconcile(request, { send: !blocked, retry:true }));
         return results.at(-1) ?? { status: 'no-action' };
       });
     },
