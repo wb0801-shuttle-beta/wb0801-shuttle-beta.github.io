@@ -1,4 +1,4 @@
-import {PAGE_FORMAT,encodePages,decodePages,digestPages} from './hot-pages.js';
+import {createReplayWindow,PAGE_FORMAT,encodePages,decodePages,digestPages} from './hot-pages.js';
 import { acceptIndividual, verifyIndividualLedger } from '../tournament/individual.js';
 import { canonicalJSON, digestJSON, digestSnapshot, ENCODING_ID, JSON_LIMITS, parseStrictJSON } from './encoding.js';
 
@@ -36,6 +36,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
   const paged = header => header.snapshotEncoding === PAGE_FORMAT;
   const unpack = packet => paged(packet.header) ? decodePages(packet.snapshot, true) : JSON.parse(packet.snapshot);
   const checkpoints = new WeakMap();
+  const replayWindow = pageEligible ? createReplayWindow() : null;
   let rootPromise, arithmeticPromise;
   const rootOf = () => rootPromise ??= digestJSON('source', { id, kind, genesis, context }).then(root => {
     requireThat(pin === undefined || pin === root, 'reviewed world source pin mismatch');
@@ -59,10 +60,20 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     const start = performance.now();
     // Only an authenticated forward extension may cross the legacy limit.
     // Never retry parsing an external, over-budget snapshot as internal pages.
-    let snapshot, digest;
+    let snapshot, digest, prepared;
+    // The external full admission, recovery proof and durable open paths remain
+    // uncached. A replay window can only be built by exact local suffix replay.
+    const stream = lineage.method === 'suffix' ? replayWindow : null;
     if (!usePages) {
-      snapshot = JSON.stringify(state);
-      try { digest = await digestSnapshot(snapshot); }
+      try {
+        if (stream) {
+          prepared = await stream.prepare(state, false);
+          ({ snapshot, digest } = prepared);
+        } else {
+          snapshot = JSON.stringify(state);
+          digest = await digestSnapshot(snapshot);
+        }
+      }
       catch (error) {
         if (!pageEligible || lineage.method !== 'suffix' ||
             !(error instanceof RangeError) || error.message !== 'snapshot exceeds checkpoint bytes limit') throw error;
@@ -71,18 +82,24 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     }
     if (usePages) {
       requireThat(pageEligible, 'history pages not enabled');
-      snapshot = encodePages(state);
-      digest = await digestPages(snapshot);
+      if (stream) {
+        prepared = await stream.prepare(state, true);
+        ({ snapshot, digest } = prepared);
+      } else {
+        snapshot = encodePages(state);
+        digest = await digestPages(snapshot);
+      }
     }
     const { career, loads } = state.development;
     const [sourceRoot, observed, snapshotDigest, rngDigest, publicationDigest] = await Promise.all([
       rootOf(), runtime(), digest, digestJSON('rng', [career.rng, career.settlement.tasks,
-        Object.entries(loads).map(([task, load]) => [task, load.checkpoint.cursor])]), digestJSON('publications', state.rankings?.publications ?? []),
+        Object.entries(loads).map(([task, load]) => [task, load.checkpoint.cursor])]), prepared?.publicationDigest ?? digestJSON('publications', state.rankings?.publications ?? []),
     ]);
     const header = { version: CHECKPOINT_VERSION, encoding: ENCODING_ID, snapshotEncoding: usePages ? PAGE_FORMAT : LEDGER_ENCODING, sourceId: id, sourceRoot,
       ...profile, ...lineage, runtime: observed, sequence: state.receipts.length, revision: state.revision,
       parentRevision: state.receipts.at(-1)?.parentRevision ?? null, clock: state.clock, snapshotDigest, rngDigest, publicationDigest };
     const handle = await issue({ id: await digestJSON('header', header), header, snapshot });
+    if (prepared) stream.remember(handle,prepared);
     onMeasure({ phase: 'checkpoint', ms: performance.now() - start });
     return handle;
   }
@@ -109,7 +126,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     requireThat(expectedSnapshot === undefined || typeof expectedSnapshot === 'string', 'invalid expected target snapshot');
     const rows = structuredClone(incoming);
     canonicalJSON(rows);
-    let state = unpack(packet);
+    let state = replayWindow?.resume(parent) ?? unpack(packet);
     const began = performance.now();
     for (const row of rows) {
       requireThat(row && Object.keys(row).length === RECEIPT_KEYS.length && RECEIPT_KEYS.every(key => Object.hasOwn(row, key)), 'invalid suffix receipt fields');

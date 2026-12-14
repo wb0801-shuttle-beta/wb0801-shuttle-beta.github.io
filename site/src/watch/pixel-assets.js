@@ -122,9 +122,17 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
         const mark = await get(crest.marks['3_'+shade] ?? crest.marks['3']);
         ctx.drawImage(mark,mirrorMarkX(x,3,left),y);
       }
+      if(swing) {
+        // The service lean reveals the neck. Keep just that small kit crop
+        // before the head is applied, not a second copy of the full sprite.
+        const [cx,cy]=asset.headAttach;
+        entry.torso=canvas(16,17);
+        entry.torso.getContext('2d').drawImage(image,(left?96-cx:cx)-8,cy-3,16,17,0,0,16,17);
+      }
       layer(head,...asset.headTop);
       if (swing) {
         entry.figure=canvas(96,80);
+        entry.head=head; // Cached portrait re-layered above the service arms.
         entry.figure.getContext('2d').drawImage(image,0,0);
         entry.racket=racket;
         entry.anchors=asset;

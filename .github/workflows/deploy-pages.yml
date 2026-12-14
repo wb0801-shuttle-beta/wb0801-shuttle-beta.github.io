@@ -41,7 +41,7 @@ jobs:
               intent = json.loads(Path('release-intent.json').read_bytes())
               assert set(intent) == {'target', 'approved_index_sha256'} and intent['target'] == 'shuttle-dynasty-beta'
               expected = intent['approved_index_sha256']
-              assert expected == '991492903edd7574570bc4b29ea0a36636e44ad64e41ed063af161532376d65f'  # E50 only
+              assert expected == '81a660fb7fcb8bc65a34e5fafaa058f7f4fbba397269d6b28decd7b11eeede59'  # E74 with corrected provenance only
           else:
               assert os.environ['EVENT'] == 'workflow_dispatch'
               expected = os.environ['EXPECTED']

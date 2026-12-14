@@ -6,6 +6,8 @@ import { mountWatchCourt } from '../../src/watch/court.js';
 import { matchWardrobes, normalizeWardrobe } from '../../src/watch/pixel-wardrobe.js';
 import { drawPracticeBackdrop,drawPracticeShuttle } from '../../src/watch/practice-visuals.js';
 
+import { mountDrills } from './training-action.js';
+
 export const pixelEnabled = document.documentElement.dataset.visual === PIXEL_VARIANT;
 const preference = 'sd:beta:view';
 const realm = 'sd:beta:';
@@ -176,6 +178,13 @@ export function decoratePixel(root,trial) {
         if (image&&mark.isConnected)mark.replaceChildren(painter(image,96,80));
       }).catch(()=>{});
     }
+    mountDrills(root,id=>{
+      const athlete=athletes.get(id);
+      const dna=identities.get(id) ?? resolveVisualDNA(athlete);
+      const [style]=matchWardrobes({identity:assets.teams,registry:assets.crests,gear:gearOf(trial),managedSides:[true,false]});
+      const left=athlete.hand==='left';
+      return {left,pose:name=>assets.frame(dna,style,'front',name,left).ready};
+    });
     for (const marker of root.querySelectorAll('[data-association]')) {
       // A match badge belongs to its locked representative, not the profile.
       if (!marker.closest('[data-live-side]')) showAssociation(marker,associations.get(athletes.get(marker.dataset.association)?.associationId));

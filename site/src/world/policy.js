@@ -131,8 +131,8 @@ function pairPopulation(career, athletes, existing, managed, expanded=false) {
   return result;
 }
 
-export function worldTemplates(home, sex, policy=WORLD_POLICY) {
-  if (policy===FULL_WORLD_POLICY) return fullWorldTemplates(home);
+export function worldTemplates(home, sex, policy=WORLD_POLICY, opening) {
+  if (policy===FULL_WORLD_POLICY) return fullWorldTemplates(home,opening==='five-v1');
   const foundation = sex==='female' ? 'WS' : 'MS';
   const counterpart = foundation==='WS' ? 'MS' : 'WS';
   const legacy=policy===LEGACY_WORLD_POLICY;
@@ -169,13 +169,16 @@ export function worldTemplates(home, sex, policy=WORLD_POLICY) {
   });
 }
 
-function fullWorldTemplates(home) {
+function fullWorldTemplates(home,five) {
   const singles=['MS','WS'], doubles=['MD','WD','XD'];
   const asia=home==='CHN'?'CHN':'MYS';
+  // The first free week is W1 for a direct club and W2 for the tutorial.
+  // Do not silently change archived editions when replaying an E50 career.
+  const opening=five?[...singles,...doubles]:singles;
   // Small game fields keep season persistence within the existing save limits.
   const options = [
-    ['home-opening','新季地方赛',1,'my-local-open',home,singles],
-    ['future','新加坡未来系列赛',2,'sg-future-series','SGP',singles],
+    ['home-opening','新季地方赛',1,'my-local-open',home,opening],
+    ['future','新加坡未来系列赛',2,'sg-future-series','SGP',opening],
     ['club-doubles','地方双打杯',5,'my-local-open',home,doubles],
     ['region','区域个人公开赛',7,'my-regional-open',home,singles],
     ['early-series','国际混双系列赛',9,'sg-international-series','SGP',['XD']],
@@ -211,6 +214,8 @@ function fullWorldTemplates(home) {
       entryWindow:{openWeeksBefore:0,closeWeeksBefore:0},
       eligibility:{representation,ranking,qualificationKind,bwfRankingEvent:!domestic&&!continental,
         ...(ranking!=='none'?{rankingWeeksBefore:qualificationKind?2:0}:{})},
+      ...(five && key==='home-opening' ? {categoryStages:Object.fromEntries(doubles.map(category=>
+        [category,[{key:'main',kind:'knockout',capacity:2}]]))} : {}),
       stages:[{key:'main',kind:'knockout',capacity}],team:null };
   });
   const teamStops=[
@@ -338,12 +343,18 @@ export function worldCandidates(state, context, edition, project, includePlayer,
     (!permitted || permitted.has(entry.entrant.id) && (!entrantId || entrantId===entry.entrant.id) && eligible(candidate(entry))));
   const player=includePlayer && ours ? candidate(ours) : null;
   if (includePlayer && (!player || !eligible(player))) return null;
+  // If all five events share a hall, avoid assigning the very same AI
+  // athletes a second start while equally ranked partners are still fresh.
+  // This reserves real free pairs for later draws; no new entrants are created.
+  const used=context.eventOpening==='five-v1' && edition.projects.length===5
+    ? new Set(state.registration.entries.filter(row=>row.editionId===edition.id && row.status==='locked').flatMap(row=>row.athleteIds))
+    : null;
   const ai=entries.filter(entry=>!conflictsWithWorldEntry(state,context,edition,project,entry.athleteIds) &&
     entry.athleteIds.every(id=>!managed.has(id) && rows.has(id) && rows.get(id).condition.energy>=46 &&
       rows.get(id).condition.fatigue<69 && readInjuryRestrictions(rows.get(id).health).match.eligible))
-    .map(entry=>({ ...entry,application:candidate(entry), points:points.get(entry.entrant.id) ?? 0,
+    .map(entry=>({ ...entry,application:candidate(entry), prior:used?entry.athleteIds.filter(id=>used.has(id)).length:0, points:points.get(entry.entrant.id) ?? 0,
       preference:stream(career,`entry:${project.id}:${entry.entrant.id}`).integer(0,300)+entry.athleteIds.reduce((value,id)=>value+rows.get(id).condition.energy,0)/entry.athleteIds.length }))
-    .filter(entry=>eligible(entry.application)).sort((a,b)=>b.points-a.points || b.preference-a.preference || ordering(a.entrant.id,b.entrant.id));
+    .filter(entry=>eligible(entry.application)).sort((a,b)=>b.points-a.points || a.prior-b.prior || b.preference-a.preference || ordering(a.entrant.id,b.entrant.id));
   const occupied=new Set(player ? ours.athleteIds : []);
   const field=player ? [player] : [];
   for (const entry of ai) {

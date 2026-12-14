@@ -1,6 +1,6 @@
 /* Match-only layout. The game never changes state in response to a resize. */
 .content:has(.live-match){padding-top:.35rem}
-.live-match.card{gap:.45rem;padding:.42rem;align-content:start;grid-template-columns:minmax(0,1fr)}
+.live-match.card{--match-space:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));gap:.45rem;padding:.42rem;align-content:start;grid-template-columns:minmax(0,1fr)}
 .live-match .watch-heading{display:flex;align-items:center;gap:.5rem;min-width:0}
 .watch-heading div{flex:1;min-width:0}
 .watch-heading h1{font-size:1rem;line-height:1.3}
@@ -42,42 +42,60 @@ html[data-visual] .live-match #court{width:100%;height:clamp(210px,min(98vw,calc
 .live-match .watch-controls select{padding-left:.55rem}
 .live-match .watch-controls [data-action="watch-pause"]{color:white;background:var(--au-space,#233b54)}
 .live-match summary{padding:.5rem .15rem;min-height:44px;font-size:.88rem}
+/* Keep the tactical choice and apply action in one row. The player's own
+   score and courtside controls stay on screen at a break. */
 @media (max-width:719px) and (orientation:portrait) {
-  html[data-visual] .content:not([data-playback]) .live-match #tactics + #court{height:clamp(180px,min(77vw,calc(100dvh - 558px)),420px)}
+  .live-match #tactics{grid-template-columns:minmax(0,1fr) auto}
+  .live-match #tactics label{gap:.24rem;min-width:0;font-size:.82rem}
+  .live-match #tactics select{min-width:0;padding-inline:.24rem}
+  .live-match #tactics button{font-size:.84rem;padding-inline:.42rem}
+  html[data-visual] .live-match #court{height:clamp(210px,min(105vw,calc(var(--match-space) - 430px)),510px)}
+  html[data-visual] .content:not([data-playback]) .live-match #tactics + #court{
+    height:clamp(178px,min(100vw,calc(var(--match-space) - 482px)),460px)
+  }
 }
-@media (max-width:719px) and (orientation:portrait) and (max-height:755px) {
-  .live-match #tactics + #court{order:1}
-  .live-match #tactics ~ details{order:2}
+@media (max-width:365px) and (orientation:portrait){
+  .content:has(.live-match){padding-inline:max(.36rem,env(safe-area-inset-left)) max(.36rem,env(safe-area-inset-right))}
+  .live-match .watch-heading button{padding-inline:.32rem}
+  .live-match #tactics label{grid-template-columns:minmax(0,1fr);font-size:0;gap:0}
 }
-@media (max-width:365px){
-  .content:has(.live-match){padding-inline:.36rem}
+@media (orientation:portrait) and (max-height:735px){
   .live-match.card{gap:.3rem;padding:.3rem}
   .live-match .watch-heading{gap:.34rem}
-  .live-match .watch-heading button{padding-inline:.32rem}
+  .live-match .live-scoreboard{--hud-face:18px;padding:.14rem .4rem .22rem}
+  .live-match .live-scoreline{padding-block:1px;min-height:31px}
+  .live-match .live-team .art-person{font-size:.83rem;line-height:1.22}
+  .live-match .live-team > span{gap:1px}
+  html[data-visual] .live-match #court{height:clamp(210px,min(105vw,calc(var(--match-space) - 324px)),410px)}
+  html[data-visual] .content:not([data-playback]) .live-match #tactics + #court{
+    height:clamp(178px,min(100vw,calc(var(--match-space) - 374px)),410px)
+  }
 }
 @media (min-width:720px), (min-width:550px) and (orientation:landscape) {
   .live-match.card{grid-template-columns:minmax(0,1.8fr) minmax(256px,1fr);grid-auto-flow:row;align-items:start}
   .live-match > *{grid-column:2}
-  html[data-visual] .live-match #court{grid-column:1;grid-row:1/9;align-self:start;height:clamp(226px,calc(100dvh - 153px),595px)}
+  html[data-visual] .live-match #court{grid-column:1;grid-row:1/9;align-self:start;height:clamp(226px,calc(var(--match-space) - 153px),595px)}
   .live-match .live-team .art-person{font-size:.83rem}
 }
 @media (orientation:landscape) and (max-height:510px) and (min-width:550px){
-  .content:has(.live-match){padding-top:.2rem;padding-inline:.35rem}
-  .live-match.card{gap:.22rem;padding:.25rem}
+  .content:has(.live-match){
+    padding-top:.2rem;padding-inline:max(.35rem,env(safe-area-inset-left)) max(.35rem,env(safe-area-inset-right))
+  }
+  /* A shallow screen needs height for the far baseline, not wide empty floor.
+     Give the extra width to the four player names instead. */
+  .live-match.card{gap:.22rem;padding:.25rem;grid-template-columns:minmax(0,1.15fr) minmax(256px,1fr)}
   .live-match .watch-heading button{font-size:.78rem;padding-inline:.3rem}
   .live-match .watch-heading small{font-size:.7rem}
   .live-match #tactics{grid-template-columns:minmax(0,1fr) minmax(4.6rem,1fr)}
   .live-match #tactics label{grid-template-columns:minmax(0,1fr);gap:0;font-size:0}
-  .live-match #tactics button,.live-match #tactics select{font-size:.79rem;padding:.2rem}
+  .live-match #tactics button,.live-match #tactics select{font-size:.85rem;padding:.2rem}
   .live-match .live-scoreboard{--hud-face:18px;padding:.1rem .38rem .15rem}
   .live-match .live-scorehead,.live-match .live-scoreline{grid-template-columns:minmax(0,1fr) 1.6rem 2.35rem;gap:.24rem}
   .live-match .live-scoreline{min-height:31px}
   .live-match .live-team .art-person{font-size:.78rem;line-height:1.17}
   .live-match .watch-controls > *{font-size:.83rem}
-  html[data-visual] .live-match #court{height:max(205px,calc(100dvh - 132px))}
+  html[data-visual] .live-match #court{height:max(205px,calc(var(--match-space) - 126px))}
 }
-
-/* Keep both pairs and the full interval score visible alongside the existing 44px controls. */
 @media (orientation:landscape) and (min-width:550px) and (max-height:379px){
   .live-match .live-scoreboard{--hud-face:16px;padding:.1rem .32rem}
   .live-match .live-scorehead{line-height:1.25}
@@ -86,19 +104,15 @@ html[data-visual] .live-match #court{width:100%;height:clamp(210px,min(98vw,calc
   .live-match .live-team > span{gap:1px}
   .live-match .live-team .art-person{gap:.17rem}
 }
-
-/* On short screens let the navigation follow this match only. It must never
-   intercept a touch aimed at pause or the tactical break's continue button. */
-@media (orientation:landscape) and (max-height:370px), (orientation:portrait) and (max-height:620px){
+/* Keep controls usable even with the phone's bottom gesture inset. Let the
+   navigation follow the match rather than cover it on very short displays. */
+@media (orientation:landscape) and (max-height:405px), (orientation:portrait) and (max-height:735px){
   .content:has(.live-match){padding-bottom:.35rem}
   .content:has(.live-match) + .nav{position:static}
 }
-@media (orientation:portrait) and (max-height:680px){
-  .content:has(.live-match #tactics){padding-bottom:.35rem}
-  .content:has(.live-match #tactics) + .nav{position:static}
-}
-@media (orientation:landscape) and (min-width:550px) and (max-height:400px){
-  html[data-visual] .content:not([data-playback]) .live-match:has(#tactics) #court{grid-row:1/4;height:clamp(205px,calc(100dvh - 175px),220px)}
+@media (orientation:landscape) and (min-width:550px) and (max-height:405px){
+  html[data-visual] .live-match #court{height:max(205px,calc(var(--match-space) - 83px))}
+  html[data-visual] .content:not([data-playback]) .live-match:has(#tactics) #court{grid-row:1/4;height:max(192px,calc(var(--match-space) - 122px))}
   .content:not([data-playback]) .live-match:has(#tactics) #watch-games{grid-column:1;grid-row:4}
   .content:not([data-playback]) .live-match:has(#tactics) #tactics{grid-row:3}
   .content:not([data-playback]) .live-match:has(#tactics) .watch-controls{grid-row:4}

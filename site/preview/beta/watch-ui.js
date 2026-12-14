@@ -142,12 +142,27 @@ function watchReport(root){
   return session;
 }
 
+// The short court call fades before the next rally. Keep just the adjudicated
+// cause in the existing header; do not echo it into a second live region.
+export function watchRallyHeading(previous,score,point) {
+  if (!previous || point?.kind!=='point' || !Number.isInteger(point.seq) ||
+      point.seq<=previous.sequence || point.seq>score.sequence || point.winner!==score.server ||
+      score.winner!==null || previous.games.length!==score.games.length ||
+      !point.pointsAfter || !score.points.every((v,i)=>point.pointsAfter[i]===v) ||
+      ![0,1].includes(point.winner) || !Object.hasOwn(POINT_LABELS,point.reason) ||
+      !['unreturned','net','short-of-net','serve-out','out','service-fault'].includes(point.reason)) return '球员';
+  const [winner,other]=point.winner===1?['B','A']:['A','B'];
+  return point.reason==='unreturned'?'上球 '+winner+' 落地得分':
+    '上球 '+other+' '+POINT_LABELS[point.reason]+' · '+winner+' 得分';
+}
+
 export function bindScoreboard(root) {
   const rows=Array.from(root.querySelectorAll('[data-live-side]'),row=>({
     indicator:row.querySelector('i'),wins:row.querySelector('[data-live-games]'),points:row.querySelector('[data-live-points]')
   }));
   const hidden=root.querySelector('#watch-score'), games=root.querySelector('#watch-games');
   const signal=root.querySelector('[data-watch-state]');
+  const hint=root.querySelector('.live-scorehead > span:first-child');
   const report=watchReport(root);
   let last,serveSeq;
   return (score,frame,lastPoint)=>{
@@ -162,6 +177,7 @@ export function bindScoreboard(root) {
     // Immutable frame projections retain these arrays until the score changes.
     if(last && score.points===last.points && score.games===last.games && score.server===last.server &&
         score.interval===last.interval && score.winner===last.winner)return;
+    if (hint) text(hint,watchRallyHeading(last,score,lastPoint));
     if (report) {
       const note=watchAnnouncement(last,score,lastPoint);
       if (note) {

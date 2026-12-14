@@ -25,36 +25,141 @@ function parentOf(state,path,copy){
 }
 
 export function encodePages(state){
-  const remaining={...state},pages=[null],layout=[];
+  const remaining={...state},groups=[];
   for(const path of paths){
     const at=parentOf(remaining,path,true),name=path.at(-1),rows=at[name];
     const map=name==='loads';
     check(rows && (map?Object.getPrototypeOf(rows)===Object.prototype:Array.isArray(rows)),'invalid history stream');
     at[name]=map?{}:[];
+    const keys=Object.keys(rows);
+    const entries=keys.map(k=>{
+      const raw=text(rows[k]);
+      check(typeof raw==='string','invalid history member');
+      return {raw,size:utf8Bytes(raw)};
+    });
+    groups.push({map,keys,entries});
+  }
+  return packGroups(text(remaining),groups);
+}
+
+function packGroups(hot,groups){
+  const pages=[hot],layout=[];
+  let total=utf8Bytes(hot);
+  bounded(total);
+  for(const {map,keys,entries} of groups){
     const start=pages.length;
     let pieces=[],bytes=2;
     function flush(){
       if(pieces.length){
         check(pages.length<MAX_PAGES,'history page count limit');
         pages.push((map?'{':'[')+pieces.join(',')+(map?'}':']'));
+        total+=bytes-2;
         pieces=[];bytes=2;
       }
     }
-    for(const k of Object.keys(rows)){
-      const value=text(rows[k]);
-      check(typeof value==='string','invalid history member');
-      const entry=map?text(k)+':'+value:value,n=utf8Bytes(entry);
+    for(const [i,{raw,size}] of entries.entries()){
+      const prefix=map?text(keys[i])+':':'';
+      const n=map?size+utf8Bytes(prefix):size;
       bounded(n+2);
       if(bytes+n+1>TARGET)flush();
       bytes+=n+(pieces.length?1:0);
-      pieces.push(entry);
+      pieces.push(prefix+raw);
     }
     flush();
     layout.push(pages.length-start);
+    total+=Math.max(0,pages.length-start-1);
   }
-  pages[0]=text(remaining);
-  const meta={format:PAGE_FORMAT,layout,pages};
-  return {...meta,bytes:measure(meta)};
+  check(total>0&&total<=BACKUP_MAX_BYTES,'history aggregate budget');
+  return {format:PAGE_FORMAT,layout,pages,bytes:total};
+}
+
+// One private replay window per latest-only engine. A session never supplies
+// cache data. Only a newly verified local handle can be resumed; a sibling,
+// re-open, interrupted write or stale descendant goes through the normal decoder.
+// Guarding by sequence, revision or a backup's self-declared digest is unsafe.
+export function createReplayWindow() {
+  const rows=new WeakMap(),pending=new WeakMap();
+  let current, timer;
+  function drop() { current=timer=undefined; }
+  // A canonical JSON round trip matters here: unnormalised objects can retain
+  // aliases, negative zero or undefined members across a durable boundary.
+  function immutable(value) {
+    if (value && typeof value==='object') {
+      for (const field of Object.values(value)) immutable(field);
+      Object.freeze(value);
+    }
+    return value;
+  }
+  function member(value) {
+    const known=rows.get(value);
+    if (known) return known;
+    const raw=text(value);
+    check(typeof raw==='string','invalid history member');
+    const parsed=immutable(JSON.parse(raw));
+    const result={parsed,raw,size:utf8Bytes(raw)};
+    if (parsed && typeof parsed==='object') rows.set(parsed,result);
+    return result;
+  }
+  function resume(handle) {
+    if (!current || current.handle!==handle) return;
+    const state=JSON.parse(current.hot);
+    for (const [i,path] of paths.entries()) {
+      const name=path.at(-1),stream=current.streams[i];
+      parentOf(state,path,false)[name]=name==='loads'?{...stream}:stream.slice();
+    }
+    return state;
+  }
+  async function prepare(state,paged) {
+    const last=current;
+    const remaining={...state},streams=[],groups=[];
+    for (const path of paths) {
+      const owner=parentOf(remaining,path,true),name=path.at(-1),source=owner[name];
+      const map=name==='loads';
+      check(source && (map?Object.getPrototypeOf(source)===Object.prototype:Array.isArray(source)),'invalid history stream');
+      owner[name]=map?{}:[];
+      const keys=Object.keys(source);
+      const entries=keys.map(key=>member(source[key]));
+      const normalized=map?Object.fromEntries(keys.map((k,i)=>[k,entries[i].parsed])):entries.map(e=>e.parsed);
+      streams.push(normalized);
+      if(paged)groups.push({map,keys,entries});
+    }
+    const hot=text(remaining);
+    const publications=streams[paths.findIndex(p=>p.at(-1)==='publications')];
+    const previous=last?.publications;
+    const publicationDigest=previous && previous.length===publications.length &&
+      previous.every((p,i)=>p===publications[i])?last.publicationDigest:await digestJSON('publications',state.rankings.publications);
+    let snapshot,digest,pageIndex;
+    if (paged) {
+      // Same ordered pages as encodePages, with exact local row bytes. Neither a
+      // backup nor a durable read can enter with cached hashes or lengths.
+      snapshot=packGroups(hot,groups);
+      const {pages,layout,bytes}=snapshot;
+      const hashes=[];
+      for (const [i,page] of pages.entries()) {
+        hashes.push(last?.pageIndex?.pages[i]===page?last.pageIndex.hashes[i]:await digestSnapshot(page));
+      }
+      digest=await digestJSON(PAGE_FORMAT,{layout,bytes,hashes});
+      pageIndex={pages:[...pages],hashes};
+    } else {
+      snapshot=text(state);
+      digest=await digestSnapshot(snapshot);
+    }
+    const result={snapshot,digest,publicationDigest};
+    pending.set(result,{hot,streams,publications,publicationDigest,pageIndex});
+    return result;
+  }
+  function remember(handle,result) {
+    const data=pending.get(result);
+    check(data,'unknown replay window');
+    pending.delete(result);
+    current={...data,handle};
+    // The editable view already has a detached copy. Never pin another
+    // season of decoded data for the rest of its lifetime after a burst.
+    clearTimeout(timer);
+    timer=setTimeout(drop,4000);
+    timer.unref?.();
+  }
+  return {resume,prepare,remember};
 }
 
 function measure({format,layout,pages}){

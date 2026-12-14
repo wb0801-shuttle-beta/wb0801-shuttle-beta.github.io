@@ -228,13 +228,16 @@ export function createAthleticsAudio(storage, global = globalThis) {
     resetMatch() { lastStroke = lastPoint = 0; lastCourtBeat = -Infinity; stopEffects(); },
     clipEnded() { stopEffects(); },
     observeFrame(frame) {
+      // Consume a hit even while muted, hidden or fast-forwarding. Playback
+      // may otherwise unmute halfway through an old flight and hit it again.
+      const newStroke = frame.stroke?.seq > lastStroke;
+      if (newStroke) lastStroke = frame.stroke.seq;
       if (speed > 2 || !present()) return;
       // Setup walks and accelerated playback compress match time. Use the sound
       // clock so four players cannot stack steps or cover a fresh impact.
       const now = audio.currentTime;
-      if (frame.stroke?.seq > lastStroke) {
+      if (newStroke && !(frame.logicalMs - frame.stroke.contactAtMs > 80*speed)) {
         lastCourtBeat = now;
-        lastStroke = frame.stroke.seq;
         effect(courtKeys[frame.stroke.key] ?? 'drive');
       }
       for (const athlete of frame.players) {

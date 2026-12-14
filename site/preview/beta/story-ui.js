@@ -10,8 +10,10 @@ export function playStory(root,trial,founder,friend,{audio,voice}) {
   const rows=[...root.querySelectorAll('[data-story-side]')];
   const caption=root.querySelector('#practice-caption');
   const pauseButton=root.querySelector('[data-action="practice-pause"]');
-  let elapsed=0,previous,frameId,lastPoint=-1,lastServer=0,paused=false,done=false;
+  let elapsed=0,previous,frameId,lastPoint=-1,lastServer=0,paused=false,done=false,lastShot;
   function show(shot,silent=false) {
+    lastShot=shot;
+    caption.hidden=canvas.dataset.assist==='off';
     const {frame}=shot;
     court.draw(frame,shot);
     if(!silent){
@@ -35,9 +37,10 @@ export function playStory(root,trial,founder,friend,{audio,voice}) {
     }
   }
   function step(stamp){
+    const lastTime=elapsed;
     if(previous!==undefined)elapsed+=Math.min(80,stamp-previous)/1000;
     previous=stamp;
-    show(friendlyFrame(elapsed,bodies));
+    show(friendlyFrame(elapsed,bodies,lastTime));
     if(!done)frameId=requestAnimationFrame(step);
   }
   function pause(){
@@ -48,6 +51,7 @@ export function playStory(root,trial,founder,friend,{audio,voice}) {
   frameId=requestAnimationFrame(step);
   return {
     pause,
+    redraw(){if(lastShot)show(lastShot,true);},
     toggle(){if(!paused){pause();return;}paused=false;previous=undefined;pauseButton.textContent='暂停';frameId=requestAnimationFrame(step);},
     result(){cancelAnimationFrame(frameId);voice.stop();audio.clipEnded();show(friendlyFrame(challengeLength+.01,bodies),true);},
     dispose(){cancelAnimationFrame(frameId);voice.reset();audio.clipEnded();court.dispose();},

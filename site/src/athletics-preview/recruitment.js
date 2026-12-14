@@ -6,6 +6,9 @@ import { ageWeeksAt,WEEKS_PER_SEASON } from '../core/time.js';
 import { exact } from '../core/transaction-data.js';
 import { resolveVisualDNA } from '../watch/pixel-identity.js';
 
+import {createNamePicker, RECRUIT_NAME_POLICY} from './recruit-names.js';
+export {RECRUIT_NAME_POLICY};
+
 export const RECRUITMENT_PROFILE = 'rm1-athletics-preview-v1';
 export const RECRUITMENT_RULES = 'rm1-recruitment-v1';
 export const POOLS = Object.freeze(['random', 'male', 'female']);
@@ -27,7 +30,9 @@ export function cleanRecruitmentCommand(command) {
     case 'r-finish-intro':
       return exact(command,['type']) ? command : null;
     case 'r-draw':
-      return exact(command,['type','pool','count','special']) && POOLS.includes(command.pool) &&
+      return (exact(command,['type','pool','count','special']) ||
+        exact(command,['type','pool','count','special','namePolicy']) && command.namePolicy===RECRUIT_NAME_POLICY) &&
+        POOLS.includes(command.pool) &&
         [1,10].includes(command.count) && typeof command.special==='boolean' &&
         (!command.special || command.pool==='random' && command.count===10) ? command : null;
     case 'r-discard':
@@ -105,6 +110,10 @@ function draw(program, command, request, career, at) {
   const counts=state.counts.slice();
   const cursor=createRandomCursor(RNG_ALGORITHM,state.cursor);
   const batchId=career.careerId+':recruitment:'+String(state.total+1);
+  // Unmarked requests (including saved E50 draws and pending retries) retain
+  // exactly the old name table, receipt shape and profile stream positions.
+  const pick=Object.hasOwn(command,'namePolicy') && command.namePolicy===RECRUIT_NAME_POLICY
+    ? createNamePicker(career,state.candidates,program.mode==='guided'?program.friend.name:null) : null;
   let pity=state.pity;
   const cards=Array.from({length:command.count},(_,i)=>{
     const serial=state.total+i+1;
@@ -119,6 +128,7 @@ function draw(program, command, request, career, at) {
       athlete=original;
     } else {
       athlete=recruitAthlete(career,serial,result.index,command.pool,fixed ? (state.guarantee.oppositeTo==='male'?'female':'male') : null,at.absoluteWeek);
+      if(pick) athlete.name=pick(serial,athlete.sex);
     }
     return {id:career.careerId+':prospect:'+serial, batchId, rarity:RARITIES[result.index],
       storyId:friend?.id??null, availableWeek:at.absoluteWeek, expiresAtWeek:at.absoluteWeek+4,

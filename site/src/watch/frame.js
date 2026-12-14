@@ -1,3 +1,4 @@
+import { footwork } from './formation.js';
 import { sampleFlight } from '../match/flight.js';
 import { PARAMETERS } from '../match/parameters.js';
 import { teamOf } from '../match/rules.js';
@@ -142,12 +143,14 @@ export function sampleFrame(initial, segment, elapsed, score, roster = makeRoste
     const change = Math.hypot(next.vel.x, next.vel.y) - Math.hypot(current.vel.x, current.vel.y);
     const motionHint = action?.pose === 'low-reach' ? 'lunge' : route && t < segment.durationMs ? 'reset-walk' :
       change > .22 ? 'accelerate' : change < -.22 ? 'brake' : speed > .24 ? 'move' : 'ready';
+    const role=flight ? (t === end.elapsedMs ? end.rolesByAthlete?.[i]?.role :
+      roles?.[info.side]?.roles[i]) ?? (i === primary ? 'receiver' : i === segment.stroke.actor ? 'striker' : null) : null;
+    const mode=flight ? (t===end.elapsedMs?end.formations:roles)?.[info.side]?.mode : null;
     return Object.freeze({ ...info, position, velocity, motionHint,
+      footwork:footwork(segment,t,i,position,velocity,role,mode,primary,motionHint==='brake',roster.length===4),
       energy: setup && t === segment.durationMs ? end.players[i].energy : mix(current.energy, next.energy, fraction),
       movement: setup ? t < segment.durationMs ? 'setup-route' : 'ready' : current.phase,
-      role: flight ? (t === end.elapsedMs ? end.rolesByAthlete?.[i]?.role :
-        roles?.[info.side]?.roles[i]) ?? (i === primary ? 'receiver' : i === segment.stroke.actor ? 'striker' : null) : null,
-      action });
+      role, action });
   }));
   const ball = flight ? (t === end.elapsedMs ? end.ball : t === 0 ? segment.stroke.shot.from :
     sampleFlight(segment.stroke.shot, t)) : null;

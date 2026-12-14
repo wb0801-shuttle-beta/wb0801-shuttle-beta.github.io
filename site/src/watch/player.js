@@ -1,3 +1,4 @@
+import { sampleFlight } from '../match/flight.js';
 import { serviceLane } from '../match/rules.js';
 import { adjustTactics } from '../match/engine.js';
 import { runCompetition, stepCompetition } from '../match/doubles.js';
@@ -19,7 +20,13 @@ const compactEvent = event => ({ kind: event.kind, seq: event.seq, timeMs: event
   strokeCount: event.strokes, points: event.pointsAfter ?? event.finalPoints ?? event.points,
   pointsAfter: event.pointsAfter, finalPoints: event.finalPoints, gameWins: event.gameWins });
 
-export function createWatch(initial, { replay = null, labels = [], manualSide = 0, onEvents } = {}) {
+// The competition clock starts exactly at contact. The 500 ms before contact
+// belongs only to the viewer: never step the simulation or emit a hit to fill it.
+const windupMs=500;
+const serviceCue=(stroke,progress)=>Object.freeze({slot:stroke.actor,progress,
+  contact:Object.freeze({...stroke.shot.from})});
+
+export function createWatch(initial, { replay = null, labels = [], manualSide = 0, onEvents, snapContacts = false } = {}) {
   const roster = makeRoster(initial, labels);
   // An active checkpoint is stored just after the release. Reuse that release
   // for interpolation without emitting it again or adding another stroke.
@@ -30,7 +37,7 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
   let state = initial, score = makeScore(initial), still = initial.players, current = null, progress = 0;
   let playing = false, speed = 1, diagnostics = false, batchIndex = 0, waiting = Boolean(initial.interval);
   let recent = [], advice = [], lastPoint = null, lastFlight = null, latestStats = statistics.result();
-  let frame = null;
+  let frame = null, contactSeq = null;
   // A restored in-flight checkpoint already owns its current stroke. Read
   // confirmed events once, never count requestAnimationFrame callbacks.
   let strokes=initial.strokes ?? 0, call=null;
@@ -77,6 +84,10 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
     if (!Number.isFinite(delta) || delta < 0) throw new RangeError('invalid playback delta');
     const shown = [];
     let budget = delta * speed;
+    // A browser's next drawable frame often falls a few ms beyond contact.
+    // Sample the actual release once, on the same draw that plays its sound.
+    // Do not alter progression, accumulate debt, or repeat it on a resize.
+    if (playing && (delta > 0 || skipSetup)) contactSeq = null;
     while (playing) {
       if (!current) {
         const events = nextBatch();
@@ -85,6 +96,10 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
           break;
         }
         current = compileBatch(events, cursor);
+        const stroke=cursor.pending;
+        if (!current.segment && stroke?.shot.kind.startsWith('serve-') && events.includes(stroke)) {
+          current.segment={kind:'service',stroke,presentationMs:windupMs,durationMs:0,startMs:stroke.timeMs};
+        }
         progress = 0;
       }
       const segment = current.segment;
@@ -93,8 +108,10 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
       progress += advanceBy;
       if (!(skipSetup && segment?.kind === 'setup')) budget -= advanceBy;
       if (progress < duration) break;
-      if (segment && !skipSetup && budget === 0) break; // The actual endpoint can be drawn before the following batch.
+      if (segment && segment.kind!=='service' && !skipSetup && budget === 0) break; // The actual endpoint can be drawn before the following batch.
       const events = current.events;
+      if (snapContacts && speed <= 2 && delta <= 80 && !skipSetup && cursor.pending &&
+          events.includes(cursor.pending)) contactSeq = cursor.pending.seq;
       accept(events, true);
       shown.push(...events.map(compactEvent));
       if (!replay && events.some(event => event.kind === 'interval') && state.tactics[manualSide].mode === 'manual') {
@@ -157,19 +174,33 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
     view() {
       const segment = current?.segment;
       if (!frame) {
-        frame=sampleFrame(initial, segment, segment ? progress / (segment.presentationMs || 1) * segment.durationMs : 0,
+        const shownMs = segment?.kind === 'flight' ? (contactSeq === segment.stroke.seq ? 0 : progress) :
+          segment ? progress / (segment.presentationMs || 1) * segment.durationMs : 0;
+        frame=sampleFrame(initial, segment, shownMs,
           score, roster, still, diagnostics);
         if (frame.stroke) {
-          frame=Object.freeze({...frame,broadcast:Object.freeze({phase:'flight',strokes})});
-        } else if (segment?.kind==='setup') {
-          // Preserve the adjudicated point during the existing return to base;
-          // no time, RNG, pause or point is added. A let is not a scored point.
-          const awarded=call && lastPoint.timeMs===segment.startMs && progress<1100;
+          // A fixed history window is sampled from this flight only. It cannot
+          // leak an intended destination, or jump between rallies on a seek.
+          const elapsed=frame.logicalMs-segment.startMs;
+          const trail=[100,75,50,25].filter(age=>age<=elapsed).map(age=>
+            Object.freeze(sampleFlight(segment.stroke.shot,elapsed-age)));
+          frame=Object.freeze({...frame,broadcast:Object.freeze({phase:'flight',strokes}),
+            shuttle:Object.freeze({...frame.shuttle,trail:Object.freeze(trail)}),
+            ...(frame.stroke.key.startsWith('serve-') && elapsed<=160 ?
+              {service:serviceCue(segment.stroke,1+elapsed/windupMs)}:{})});
+        } else if (segment?.kind==='service') {
+          frame=Object.freeze({...frame,service:serviceCue(segment.stroke,progress/windupMs),
+            broadcast:Object.freeze({phase:'serve',side:score.server,lane:serviceLane(score).side})});
+        } else if (segment?.kind==='setup' || (!segment && call && score.logicalMs===lastPoint.timeMs)) {
+          // Hold the adjudicated mark on a paused interval / final frame too.
+          // A let, a service fault without flight, or an early contact gets none.
+          const elapsed=segment ? progress : 480;
+          const awarded=call && lastPoint.timeMs===(segment?.startMs??score.logicalMs) && elapsed<1100;
           const broadcast=awarded ? call : Object.freeze({phase:'serve',side:score.server,lane:serviceLane(score).side});
-          const landed=awarded && progress<480 && lastFlight?.timeMs===lastPoint.timeMs && lastFlight.result!=='contact';
+          const landed=awarded && elapsed<960 && lastFlight?.timeMs===lastPoint.timeMs && lastFlight.result!=='contact';
           frame=Object.freeze({...frame,broadcast,...(landed?{landing:Object.freeze({
             position:Object.freeze({...lastFlight.position}),result:lastFlight.result,
-            winner:call.winner,progress:progress/480,
+            winner:call.winner,progress:elapsed/960,
           })}:{})});
         }
       }
@@ -178,7 +209,7 @@ export function createWatch(initial, { replay = null, labels = [], manualSide = 
       mode: replay ? 'replay' : 'live', tactics: state.tactics[manualSide].mode, advice: [...advice],
       recent: [...recent], lastPoint, lastFlight, stats: latestStats, phase: segment?.kind ?? null,
       buffer: { retainedBatches: replay ? replay.batches.length : Number(Boolean(current)),
-        sampledPositions: segment?.end.samples?.length ?? 0, pendingStroke: Boolean(cursor.pending) } };
+        sampledPositions: segment?.end?.samples?.length ?? 0, pendingStroke: Boolean(cursor.pending) } };
     },
     result() { return score.winner === null ? null : replay?.state ?? state; },
   };

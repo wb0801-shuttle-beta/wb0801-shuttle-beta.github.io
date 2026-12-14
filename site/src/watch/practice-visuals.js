@@ -1,6 +1,3 @@
-import { personOnCourt,placeCourtSprite } from './pixel-camera.js';
-import { screenFlight } from './story-shuttle.js';
-
 // Render-only. A tournament level comes from the edition, never its title,
 // current round, players or standings. Unknown levels borrow the unranked hall.
 const halls={
@@ -48,27 +45,66 @@ export function drawArenaMat({ctx,camera,width,height,arena},practice) {
   floor.addColorStop(1,a.base);
   ctx.fillStyle=floor;ctx.fillRect(0,0,width,height);
   const band=(x0,x1,y0,y1,fill)=>polygon(ctx,fill,[p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)]);
-  // Side-floor planks and a pair of low rails follow perspective.
-  for(let i=-13;i<=13;i++){
-    if(Math.abs(i)<4)continue;
-    band(-7.8,7.7,i,i+.99,i%2?'#061d2522':'#a7e8df09');
-  }
+  // Outside the regulation mat: a dovetailed gym floor, national banner
+  // rails, cold tour LED ribs or a tiered championship rostrum. Coordinates
+  // are on the *same* plane as the lines. No anonymous sponsor branding.
+  const timber=a===halls.localHall||a===halls.training;
+  const finals=a===halls.finalsHall;
   for(const side of [-1,1]){
-    band(-8,7.7,side*5.6,side*6,'#081f2b55');
-    band(-8,7.7,side*5.6,side*5.65,'#bfd6d633');
-    band(-8,7.7,side*7.4,side*9,'#0a192657');
-  }
-  // Keep the playable floor and furniture clear. When the canvas is much
-  // wider than the projected mat, deaden the outer planks with side pads.
-  // No flags, sponsors or additional event labels are inferred here.
-  if(width>camera.unit*16){
-    const pad=(x,y)=>({x:width/2+x,y});
-    for(const side of [-1,1]){
-      const inner=side*camera.unit*5.3,outer=side*width/2;
-      const top=pad(inner*.73,0),bottom=pad(inner*1.28,height);
-      polygon(ctx,practice?'#1e3844bd':a.wall+'d9',[top,pad(outer,0),pad(outer,height),bottom]);
-      polygon(ctx,a.rail+'59',[top,pad(inner*.73+side*2,0),pad(inner*1.28+side*3,height),bottom]);
+    const lane=(x1,x2,y1,y2,tint)=>band(x1,x2,side*y1,side*y2,tint);
+    if(timber){
+      for(let i=0;i<17;i++){
+        const rim=3.5+.27*i;
+        lane(-8,8,rim,rim+.27,['#76543f','#845f44','#825d46','#815a42','#775842'][i%5]);
+        lane(-8,8,rim,rim+.024,'#533c35a3');
+        for(let u=-7.8+(i*7%11)/4;u<8;u+=3.14){
+          lane(u,u+.043,rim,rim+.27,'#48342f80');
+          lane(u+.32,u+1.8,rim+.12,rim+.15,'#ffdfbd0d');
+        }
+      }
+      // Reflected light from the far windows, interrupted at each mullion.
+      for(let i=0;i<4;i++){
+        const x=1.82+i*1.54;
+        lane(x,x+1.3,3.76,7.98,'#ffe9be17');
+        lane(x+.72,x+.78,3.76,7.98,'#472e2319');
+      }
+    }else{
+      lane(-8,8,3.72,5.62,a.apron);
+      lane(-8,8,3.75,3.85,'#122e4488');
+      for(let i=-7;i<8;i+=2){
+        lane(i,i+1.86,5.16,5.64,a.wall);
+        lane(i,i+1.86,5.16,5.2,a.rail);
+        if(a===halls.openHall){
+          lane(i+.16,i+1.67,5.31,5.49,a.panel);
+          lane(i+.16,i+.34,5.31,5.49,a.trim);
+        }else{
+          // Discrete light bars, pitched into a V on the final court.
+          for(let j=0;j<7;j++){
+            const x=i+.22+j*.21;
+            const off=finals ? .04*Math.abs(j-3) : j%2*.03;
+            lane(x,x+.15,5.26+off,5.44+off,finals?a.trim:(j%3?a.rail:a.panel));
+          }
+        }
+      }
+      if(finals){
+        lane(-8,8,4.04,4.08,a.rail);
+        for(let x=-6;x<=6;x+=3){
+          polygon(ctx,'#4d639762',[p(x-.88,side*5.11),p(x,side*4.16),p(x+.88,side*5.11)]);
+        }
+      }
     }
+    // Tiered side walls read as a frame in wide layouts; do not zoom out
+    // to make room for them on phones.
+    lane(-8,8,5.75,30,a.wall);
+    lane(-8,8,5.75,5.82,a.rail);
+    lane(-8,8,5.82,5.97,'#0c1c2f');
+    for(let i=0;i<3;i++){
+      const y=6.1+i*.8;
+      lane(-8,8,y,y+.65,i%2?a.wall:a.panel);
+      lane(-8,8,y+.5,y+.75,'#05162977');
+      for(let x=-7.5;x<8;x+=1.2)lane(x,x+.045,y,y+.55,'#06162dcc');
+    }
+    lane(-8,8,6.1,30,'#07192b60');
   }
   band(-7.33,7.4,-3.78,3.78,'#0c272a');
   band(-7.24,7.4,-3.75,3.75,a.mat);
@@ -90,13 +126,13 @@ export function drawArenaMat({ctx,camera,width,height,arena},practice) {
 
 // Regional hall: daylight on a stepped mountain skyline behind low bleachers.
 function paintWindows(box,width,h,a) {
-  box(0,0,width,h,'#83b7c8');
-  box(0,h*.42,width,h*.58,'#aad6d3');
+  box(0,0,width,h,'#7bacbd');
+  box(0,h*.42,width,h*.58,'#94cacc');
   for(let x=3;x<width;x+=71){
     box(x,h*.27,32,3,'#d8e8df');box(x+9,h*.27-3,14,3,'#d8e8df');
   }
   for(let x=0;x<width;x+=4){
-    const ridge=.55+.14*Math.sin(x*.05)+.07*Math.sin(x*.14);
+    const ridge=.53+.15*Math.sin(x*.05)+.07*Math.sin(x*.14);
     box(x,h*ridge,4,h*(1-ridge)+1,'#699aaa');
     const trees=.77+.08*Math.sin(x*.09)+(x%28)*.002;
     box(x,h*trees,4,h*(1-trees)+1,'#3f747c');
@@ -240,10 +276,19 @@ export function drawCourtBackdrop({ctx,camera,width,arena},trainingLabel) {
         const b=(u,v,w,h,c)=>box(x+u*scale,y+v*scale,w*scale,h*scale,c);
         const skin=['#d7a57d','#efc394','#bd8058','#9d664c'][j%4];
         const coat=['#5b92ac','#ba814c','#489485','#b35e4c','#7c7ca3','#d3bc7b','#596f8d'][j%7];
-        b(-4,6,9,5,'#0e2937');b(-3,6,7,4,coat);b(-2,1,5,5,skin);
-        b(-2,1,5,2,j%3?'#1a2730':'#45332d');b(-3,2,2,2,'#19262f');
-        b(0,4,1,1,'#33332e');b(2,4,1,1,'#33332e');
+        const hair=['#202532','#45332d','#281d2b','#72513b','#4d3847'][j%5];
+        const dark='#0e2434';
+        b(-5,8,11,4,dark);b(-4,6,9,5,dark);b(-3,6,7,4,coat);
+        b(-2,6,5,1,'#ffffff57');b(0,6,2,2,skin);
+        b(-3,1,7,4,hair);b(-2,0,5,2,hair);b(-2,2,5,4,skin);
+        if(j%5===1)b(-3,3,2,4,hair);
+        if(j%4===2){b(-3,1,7,1,coat);b(-4,2,6,1,coat);}
+        else b(-2,1,2,2,hair);
+        b(-1,3,1,1,dark);b(2,3,1,1,dark);
+        if(j%4===1)b(0,5,2,1,'#efdbc6');
         if(j%6===2){b(4,4,1,4,skin);b(5,2,4,3,a.trim);}
+        if(j%7===3){b(-5,4,2,4,skin);b(-4,5,9,2,a.rail);b(4,4,2,4,skin);}
+        if(j%6===0){b(-3,8,3,1,skin);b(2,8,2,1,skin);}
       }
       if(row<rows-1)box(0,y,width,pitch,finals?'#09143270':'#05182733');
     }
@@ -259,6 +304,12 @@ export function drawCourtBackdrop({ctx,camera,width,arena},trainingLabel) {
     else if(!local)paintRig(ctx,box,width,roof,wall,a);
   }
   box(0,wall,width,rail,a.panel);box(0,wall,width,2,a.rail);
+  // Recessed enamel fascia on a solid rail; leave the real names legible.
+  box(0,wall+2,width,1,'#08213166');
+  for(const k of [.33,.67]){
+    box(width*k,wall+3,1,rail-6,'#082131b0');
+    box(width*k+1,wall+3,1,rail-6,'#ffffff22');
+  }
   box(0,depth-2,width,2,'#102735');
   box(width*.35,wall+2,width*.30,rail-4,a.wall);
   for(const side of [-1,1])for(let i=0;i<3;i++){
@@ -281,19 +332,20 @@ export function drawCourtBackdrop({ctx,camera,width,arena},trainingLabel) {
 // Tiny original pixel props, not player sprites: never drawn inside the court.
 function paintCourtside(ctx,camera,width,a,practice){
   const edge=camera.project({x:0,y:-3.05});
-  const scale=Math.max(.72,Math.min(1.85,camera.unit/23,edge.x/40));
-  if(edge.x<26*scale)return;
+  const scale=Math.max(.65,Math.min(2,camera.unit/23,edge.x/44));
+  if(edge.x<29*scale)return;
   for(const side of [-1,1]){
     const left=side<0;
-    const x=Math.round(width/2+side*Math.min(width/2-13*scale,width/2-edge.x+26*scale));
-    const y=Math.round(edge.y+3*scale);
+    const x=Math.round(width/2+side*Math.min(width/2-15*scale,width/2-edge.x+27*scale));
+    const y=Math.round(edge.y+2*scale);
     const box=(u,v,w,h,c)=>{
-      ctx.fillStyle=c;
-      ctx.fillRect(Math.round(x+(left?u:-u-w)*scale),Math.round(y+v*scale),
-        Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+      const start=Math.round(x+(left?u:-u-w)*scale);
+      const end=Math.round(x+(left?u+w:-u)*scale);
+      const top=Math.round(y+v*scale),bottom=Math.round(y+(v+h)*scale);
+      ctx.fillStyle=c;ctx.fillRect(start,top,Math.max(1,end-start),Math.max(1,bottom-top));
     };
-    const dark='#0d2635',light='#98b5b9',skin='#cf9166';
-    box(-12,0,23,3,'#102834ae');
+    const dark='#0d2336',light='#b1ccd2',skin='#d9996e';
+    box(-13,0,25,3,'#10283488');box(-11,-1,22,2,'#081e30a8');
     if(practice){
       // Wooden benches, kit bags and a standing tube of shuttles.
       box(-10,-4,2,5,dark);box(7,-4,2,5,dark);box(-12,-6,23,3,'#a86f45');
@@ -302,63 +354,110 @@ function paintCourtside(ctx,camera,width,a,practice){
       box(6,-17,3,11,'#ece6cf');box(6,-17,3,3,a.panel);
       continue;
     }
-    const seat=left?-23:-8;
-    // Chair, steps and footrest.
-    box(-8,seat,3,-seat,dark);box(-7,seat,1,-seat,light);
-    box(4,seat,3,-seat,dark);box(4,seat,1,-seat,light);
-    for(let v=seat+4;v<0;v+=5)box(-6,v,11,2,'#7498a2');
-    box(-10,seat-10,3,12,dark);box(-10,seat-1,18,3,a.panel);
-    box(-10,seat-1,18,1,a.rail);
-    // Seated official in profile and the score pad.
-    box(-6,seat-11,9,10,dark);box(-4,seat-10,7,7,'#286184');
-    box(-5,seat-3,12,3,'#162835');box(5,seat,3,6,'#172631');box(5,seat+5,6,2,'#e7e6d5');
-    box(-5,seat-19,9,8,'#132230');box(-4,seat-17,8,6,skin);box(3,seat-15,2,2,skin);
-    box(-5,seat-17,3,3,'#242939');box(2,seat-15,1,1,'#2d2b2c');
-    box(-3,seat-10,4,2,'#e8d49a');box(-4,seat-8,4,4,'#398197');
-    box(-1,seat-6,7,2,skin);box(5,seat-7,5,2,'#e4e6dc');
+    const seat=left?-22:-8;
+    // Steel frame and the chair's two heights. Pale rims are deliberately
+    // subdued; the only bright white shape in motion should be the shuttle.
+    box(-9,seat,4,-seat,dark);box(-8,seat,1,-seat,light);
+    box(4,seat,4,-seat,dark);box(5,seat,1,-seat,light);
+    for(let v=seat+4;v<0;v+=5){box(-6,v,11,2,'#5d7f8e');box(-6,v,10,1,'#90a9ae');}
+    box(-11,seat-10,4,12,dark);box(-10,seat-9,2,9,a.rail);
+    box(-11,seat-1,19,4,dark);box(-10,seat-1,17,2,a.panel);box(-9,seat-1,16,1,a.rail);
+    box(4,seat+6,10,2,dark);box(5,seat+6,8,1,'#698da0');
     if(left){
-      box(-9,seat+2,13,10,a.panel);box(-9,seat+2,13,1,a.trim);
-      box(-6,seat+5,7,1,a.rail);box(-5,seat+7,5,1,a.rail);
+      box(-9,seat+2,16,10,dark);box(-8,seat+2,14,9,a.panel);
+      box(-8,seat+2,14,1,a.trim);
+      box(-5,seat+5,8,1,a.rail);box(-4,seat+7,6,1,a.rail);box(-3,seat+9,4,1,a.rail);
+    }
+    // Original low-contrast pixel officials: hairline, headset, rolled cuff,
+    // a bent leg and a small tablet resting between the hands.
+    const top=seat-22;
+    box(-7,top+2,12,8,dark);box(-5,top,7,12,dark);box(-6,top+1,10,10,dark);
+    box(-5,top+1,7,1,'#344159');box(-6,top+2,3,1,'#415068');
+    box(-3,top+4,7,6,skin);box(-1,top+3,5,2,skin);box(4,top+6,2,2,skin);
+    box(-2,top+9,5,1,'#b1755c');box(2,top+5,1,2,dark);
+    box(-4,top+5,2,3,'#a06750');box(-5,top+5,2,2,skin);
+    if(left){box(-5,top+3,1,4,a.rail);box(-6,top+5,3,3,dark);box(-5,top+6,1,1,a.trim);box(-4,top+8,6,1,dark);}
+    box(-7,seat-12,10,11,dark);box(-6,seat-11,8,8,left?'#426691':'#37677d');
+    box(-3,seat-11,5,1,a.trim);box(-2,seat-10,2,2,skin);
+    box(-6,seat-4,13,4,dark);box(-5,seat-3,11,2,'#253c53');box(4,seat-3,5,9,dark);
+    box(5,seat,2,4,'#2a455a');box(5,seat+4,7,2,'#b8cfd0');
+    box(-6,seat-9,5,5,'#6085a0');box(-6,seat-6,5,1,a.rail);
+    box(-3,seat-6,8,3,dark);box(-3,seat-6,7,2,skin);
+    box(2,seat-9,10,4,dark);box(3,seat-9,8,2,'#aacfcf');box(4,seat-6,3,1,skin);
+    // Die-cut camera bays in evening venues, kit racks in the two day halls.
+    // Bounds are constrained by a live projected margin, never canvas width alone.
+    const margin=camera.project({x:3.5,y:-3.76}).x;
+    if(margin>=29*scale){
+      const px=Math.round(width/2+side*(width/2-margin+16*scale));
+      const py=Math.round(camera.project({x:4.2,y:0}).y);
+      ctx.save();ctx.translate(px-x,py-y);
+      box(-11,0,22,2,'#051d2d80');
+      if(a===halls.tourHall||a===halls.finalsHall){
+        for(let j=0;j<8;j++){
+          box(-1-j,-16+j*2,2,2,'#11263b');box(j,-16+j*2,2,2,'#11263b');
+        }
+        box(-1,-16,2,16,'#20364c');box(-8,-23,14,8,dark);
+        box(-8,-23,12,2,'#4b6277');box(5,-22,5,6,'#405970');
+        box(9,-22,2,6,dark);box(9,-21,1,2,a.rail);box(-10,-20,3,3,'#416379');
+        box(-4,-20,2,2,a.trim);
+      }else{
+        box(-10,-3,2,4,dark);box(7,-3,2,4,dark);
+        box(-11,-5,21,3,a.panel);box(-10,-5,19,1,a.rail);
+        box(-8,-11,11,6,dark);box(-6,-12,7,1,dark);box(-7,-10,9,3,'#964f48');
+        box(-4,-10,2,5,'#d09267');box(4,-13,3,8,'#98b7c6');box(4,-13,3,2,a.trim);
+      }
+      ctx.restore();
     }
   }
 }
-export function drawPracticeShuttle({ctx,camera,ratio,people},practice,kits,roster){
-  const shuttle=practice?.frame.shuttle?.position;
-  if(shuttle){
-    const {project,unit}=camera;
-    ctx.save();
-    let head=project(shuttle), angle=Math.PI/4;
-    const tip=(slot,foot,pose)=>racketTip(people,roster,kits,slot,foot,pose,camera,ratio,practice.frame.score.occupiedEnds);
-    if (practice.phase==='ready') {
-      const held=tip(practice.server,null,'hit_1')??head, strike=tip(practice.server,null,'hit_2')??held;
-      const t=practice.serveSwing;
-      head={x:held.x+(strike.x-held.x)*t,y:held.y+(strike.y-held.y)*t};
-      angle=Math.atan2(strike.y-held.y,strike.x-held.x);
-    }
-    if (practice.phase==='flight') {
-      const {t,striker,nextPlayer,next,sampleFlight,originFoot,contactFoot}=practice;
-      const sample=progress=>project(sampleFlight(progress));
-      const start=tip(striker,originFoot,'hit_2')??sample(0);
-      const end=(next?tip(nextPlayer,contactFoot,'hit_2'):null)??sample(1);
-      const flight=screenFlight(sample,start,end,t);
-      head=flight.position;angle=flight.angle;
-      const shadow=project({x:shuttle.x,y:shuttle.y});
-      ctx.fillStyle='#102920b8';ctx.beginPath();ctx.ellipse(shadow.x,shadow.y,3,1.25,0,0,Math.PI*2);ctx.fill();
-    }
-    paintShuttle(ctx,head,angle,Math.max(.78,Math.min(1.05,unit/22)));
-    ctx.restore();
-  }
+// One projection for the two tours and the introductory friendly. Never draw
+// a target before the flight has finished. The high-contrast broken tether is
+// a height cue only; all trail samples precede the observed cork position.
+export function drawPracticeShuttle({ctx,camera,assist},practice){
+  if (practice?.frame.shuttle) paintFlight(ctx,camera,practice.frame.shuttle,assist,practice.t*practice.duration*1000,practice.frame.stroke.key);
 }
 
-function racketTip(people,roster,kits,slot,foot,pose,camera,ratio,ends){
-  const detail=people.find(row=>row.player.slot===slot);
-  if(!detail)return;
-  const body=roster.get(detail.player.athleteId)?.body;
-  const {view,left}=detail;
-  const placement=foot?placeCourtSprite(personOnCourt(camera,{...detail.player,position:foot},ends),ratio,kits.framePx,kits.footOrigin):detail.placement;
-  const [x,y]=kits.frames[`${body}_${view}_${pose}`]?.racketHead??[];
-  if(x===undefined)return;
-  return {x:placement.x+placement.width*(left?96-x:x)/96,y:placement.y+placement.height*y/80};
+export function paintFlight(ctx,camera,shuttle,assist=true,elapsedMs=0,key=''){
+  const {project,unit}=camera;
+  const {position,trail,tangent}=shuttle;
+  const point=project(position),shadow=project({x:position.x,y:position.y});
+  const [prev,next]=tangent?.map(project)??[shadow,point];
+  const scale=Math.max(.82,Math.min(1.25,unit/21));
+  ctx.save();
+  const lift=Math.hypot(shadow.y-point.y,shadow.x-point.x);
+  const radius=Math.min(4.5,Math.max(2.3,unit*.143))/(1+.05*position.h);
+  ctx.beginPath();ctx.ellipse(shadow.x,shadow.y,radius,radius*.48,0,0,2*Math.PI);
+  ctx.fillStyle='#082130dc';ctx.fill();
+  if(assist&&lift>13){
+    ctx.lineWidth=1;ctx.strokeStyle='#d7f8cfad';ctx.stroke();
+    if(lift>24){
+      ctx.fillStyle='#dcf6d789';
+      const count=Math.min(7,Math.floor(lift/10));
+      for(let j=1;j<count;j++){
+        const t=j/count;
+        ctx.fillRect(Math.round(shadow.x+(point.x-shadow.x)*t),Math.round(shadow.y+(point.y-shadow.y)*t),1.5,1.5);
+      }
+    }
+  }
+  if(assist&&trail?.length){
+    let a=project(trail[0]);
+    ctx.lineCap='round';
+    for(let i=1;i<=trail.length;i++){
+      const b=i===trail.length?point:project(trail[i]);
+      ctx.strokeStyle='#fff6bf';ctx.globalAlpha=.14+.48*i/trail.length;
+      ctx.lineWidth=scale*(.6+1.6*i/trail.length);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      a=b;
+    }
+    ctx.globalAlpha=1;
+  }
+  // Axial rotation is a material cue only: thread highlights decelerate
+  // with time since impact. The cork stays on the real tangent and never
+  // follows an added sine wave, even with every guide disabled.
+  const torque=key==='smash'||key==='kill'?8:key==='net'||key==='block'?2.5:5.5;
+  const spin=.42*torque*Math.log1p(elapsedMs/420);
+  paintShuttle(ctx,point,Math.atan2(next.y-prev.y,next.x-prev.x),scale,spin);
+  ctx.restore();
 }
 
 // Original ART-K1 stamp. The cork is centred on the projected contact; the
@@ -381,22 +480,30 @@ function makeShuttle() {
   ];
   const colours={'#':'#14283d',W:'#fcffff',b:'#a6dee5',B:'#47859d',G:'#ffce57',O:'#df9139'};
   const sprite=document.createElement('canvas');
-  sprite.width=rows[0].length;
+  // One packed transparent strip: four axial quarter turns, with a fixed
+  // cork and silhouette so the light ribs spin without orbiting the hit.
+  sprite.width=rows[0].length*4;
   sprite.height=rows.length;
   const ink=sprite.getContext('2d');
   rows.forEach((row,y)=>{
     for(let x=0;x<row.length;x++)if(row[x]!=='.'){
-      ink.fillStyle=colours[row[x]];
-      ink.fillRect(x,y,1,1);
+      for(let phase=0;phase<4;phase++){
+        const key=row[x];
+        const rib=(y+phase+Math.floor(x/4))%4;
+        ink.fillStyle=key==='W'||key==='b'
+          ? (x<8&&rib===0?'#84b4c8':rib===1?'#ffffff':colours[key]) : colours[key];
+        ink.fillRect(phase*15+x,y,1,1);
+      }
     }
   });
   return sprite;
 }
 
-export function paintShuttle(ctx,{x,y},angle,scale){
+export function paintShuttle(ctx,{x,y},angle,scale,spin=0){
   shuttleStamp??=makeShuttle();
   const zoom=Math.min(1.08,Math.max(.92,scale));
   ctx.translate(x,y);ctx.rotate(angle);ctx.scale(zoom,zoom);
   ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(shuttleStamp,-12,-5.5);
+  const phase=Math.floor(spin*4)&3;
+  ctx.drawImage(shuttleStamp,phase*15,0,15,11,-12,-5.5,15,11);
 }

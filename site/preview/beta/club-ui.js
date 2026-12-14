@@ -50,12 +50,12 @@ export function clubWelcome(trial) {
     ${guided?'':btn('nav','去招募新秀','club-unlock-side','data-tab="recruitment"')}</div></section>`;
 }
 
-export function practiceView(founder,friend) {
+export function practiceView(founder,friend,spectatorAssist=true) {
   return `<section class="story-stage"><div class="story-controls stack"><h1>好友挑战</h1><div class="story-score" aria-label="剧情比分">
     <small>剧情练习赛</small>${[founder,friend].map((p,i)=>`<div class="story-score-row" data-story-side="${i}">
       <b>${i?'B':'A'}<i aria-label="发球方" hidden></i></b>${portrait(p.id)}<strong>${html(p.name)}</strong><output>0</output></div>`).join('')}</div>
-    <p id="practice-caption">双方就位</p><div class="buttons">${btn('practice-pause','暂停','soft')}${btn('practice-skip','直接看结果','quiet')}</div>
-    <div id="practice-finish" class="stack" hidden><div class="dialogue">${portrait(friend.id)}<p><b>${html(friend.name)}</b>「走吧，一起组队！」</p></div>${btn('practice-finish','一起建立俱乐部','primary')}</div></div><canvas class="court" id="court" aria-label="好友挑战球场"></canvas></section>`;
+    <p id="practice-caption" ${spectatorAssist?'':'hidden'}>双方就位</p><div class="buttons">${btn('practice-pause','暂停','soft')}${btn('practice-skip','直接看结果','quiet')}</div>
+    <div id="practice-finish" class="stack" hidden><div class="dialogue">${portrait(friend.id)}<p><b>${html(friend.name)}</b>「走吧，一起组队！」</p></div>${btn('practice-finish','一起建立俱乐部','primary')}</div></div><canvas class="court" id="court" aria-label="好友挑战球场" data-assist="${spectatorAssist?'on':'off'}"></canvas><label><input type="checkbox" data-action="spectator-assist" ${spectatorAssist?'checked':''}> 赛场辅助提示</label></section>`;
 }
 
 // Only attach an item name when a booking points to that exact source.

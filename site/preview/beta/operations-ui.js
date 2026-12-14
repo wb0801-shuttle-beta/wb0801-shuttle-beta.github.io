@@ -7,7 +7,7 @@ import { btn,fixtureName,html,labelWeek,labels,portrait } from './views.js';
 import { isPairCategory } from '../../src/core/identity.js';
 import { choiceList,closePicker,playerInformation } from './player-ui.js';
 import { INJURY_LEVELS,INJURY_REGIONS } from '../../src/training/injury.js';
-import { scheduleFor,worldEntryChoices } from '../../src/world/career.js';
+import { disciplineStop,registrationWindow,scheduleFor,worldEntryChoices } from '../../src/world/career.js';
 
 const money=value=>new Intl.NumberFormat('zh-CN').format(value);
 const actionTab=(tab,title)=>btn('nav',title,'soft','data-tab="'+tab+'"');
@@ -22,6 +22,13 @@ function rosterData(trial) {
   const roster=readClubRoster(career,state.program.clubId);
   const people=member=>member.kind==='athlete' ? [member.id] : pairs.get(member.id).athleteIds;
   return {players,pairs,roster,people};
+}
+
+function nextStopButton(trial,category) {
+  if (!trial.profile.source.context.fullGame || !['ready','registration-next'].includes(trial.state.program.phase)) return '';
+  const stop=disciplineStop(trial,category);
+  if(!stop)return '';
+  return btn('discipline',stop.caption+' · '+fixtureName(stop.edition)+' ›','roster-stop soft','data-category="'+category+'"');
 }
 
 export function rosterControls(trial,restricted=false,peoplePage='') {
@@ -40,7 +47,7 @@ export function rosterControls(trial,restricted=false,peoplePage='') {
     btn('section-jump','球员名单 ↑','soft','data-jump="players"')+'</div>'+
     '<div class="roster-board">'+roster.categories.map(({category,slots})=>
       '<section class="roster-project" aria-label="'+labels[category]+'"><h2>'+labels[category]+
-      ' <small>'+slots.length+'/'+MAX_ROSTER_PER_CATEGORY+'</small></h2><div class="roster-seats">'+
+      ' <small>'+slots.length+'/'+MAX_ROSTER_PER_CATEGORY+'</small></h2>'+(restricted?'':nextStopButton(trial,category))+'<div class="roster-seats">'+
       Array.from({length:MAX_ROSTER_PER_CATEGORY},(_,index)=>{
         const member=slots[index];
         const rows=member?people(member).map(id=>players.get(id)).filter(Boolean):[];
@@ -50,7 +57,7 @@ export function rosterControls(trial,restricted=false,peoplePage='') {
           (member?rows.map(row=>'<span class="seat-person">'+portrait(row.athlete.id)+'<span>'+html(row.athlete.name)+'</span></span>').join('')+
             (rows.some(row=>row.locked)?'<small>已锁定</small>':''):'<span>＋ 空位</span>')+'</button>';
       }).join('')+'</div></section>').join('')+'</div>'+
-    '<details><summary>阵容与报名规则</summary><p>每项 3 席。擅长项目供参考，报名从已安排的阵容选择。允许兼项或多个搭档；同周锁定后不能调整相应阵容或重复占用。</p></details></section>';
+    '<details><summary>阵容与报名规则</summary><p>每项 3 席。擅长项目供参考，报名从已安排的阵容选择。可预排多个搭档，每站每项选一席。先排好全部兼项，再报名锁定球员。</p></details></section>';
 }
 
 export function rosterSeatView(trial,seat) {
@@ -117,7 +124,8 @@ function eventEntryOptions(trial,projectId) {
   const edition=scheduleFor(trial).find(row=>row.projects?.some(project=>project.id===projectId));
   const project=edition?.projects.find(project=>project.id===projectId);
   const options=project&&edition.absoluteWeek===trial.state.clock.absoluteWeek ?
-    worldEntryChoices(trial,edition,project,{review:true}) : [];
+    (trial.profile.source.context.fullGame ? registrationWindow(trial,edition,project).choices :
+      worldEntryChoices(trial,edition,project,{review:true})) : [];
   return {edition,project,options};
 }
 

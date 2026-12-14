@@ -1,9 +1,9 @@
 import { describeWeek } from '../core/time.js';
 import { isPairCategory } from '../core/identity.js';
 import { entryActions, eligibility, projectAction,teamAction,weekAction } from '../athletics-preview/play.js';
-import { readIndividualProject,readIndividualResults,readTeamEdition,worldEntryHealth } from '../tournament/individual.js';
+import { readIndividualProject,readIndividualResults,readTeamEdition,worldEntryHealth,worldHasOpponent } from '../tournament/individual.js';
 import { controlledAthletes } from '../athletics-preview/club-program.js';
-import { availableCash,estimatedTravel,rosterEntrants } from '../athletics-preview/operations.js';
+import { availableCash,estimatedTravel,lockedClubAthletes,rosterEntrants } from '../athletics-preview/operations.js';
 import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
 import { conflictsWithWorldEntry,dueIndividualEditions,entrantApplication,FULL_WORLD_POLICY,scopedWorldContext,seasonSchedule,worldEnabled } from './policy.js';
 import { playerTeamEligibility } from './teams.js';
@@ -170,6 +170,10 @@ export function worldEntryAcuteBlock(trial,edition,project) {
 }
 
 export function selectableProject(trial,edition,project) {
+  if(trial.state.program?.operations && trial.profile.source.context.fullGame){
+    return registrationWindow(trial,edition,project).choices.length ?
+      {type:'world-field',projectId:project.id,includePlayer:true} : null;
+  }
   const apps=registrationMenu(trial,edition,project);
   if (!isWorldTrial(trial)) return entryActions(trial.state,apps)[0] ?? null;
   const allowed=apps.some(app=>eligibility(trial.state,app,trial.profile.source.context).status==='eligible');
@@ -181,4 +185,71 @@ export function worldObligations(trial) {
   const settled=new Set(state.rankings.settlements.map(row=>row.id));
   return dueIndividualEditions(state,profile.source.context).flatMap(edition=>edition.projects.filter(project=>!settled.has(project.id))
     .map(project=>({ edition,project,phase:readIndividualProject(state,project.id)?.phase ?? 'unpublished' })));
+}
+
+// Display a calendar stop, not an eligibility promise. Team fixtures do not
+// substitute for a competition where the manager can enter this actual pair.
+export function disciplineStop(trial,category) {
+  const week=trial.state.clock.absoluteWeek;
+  const stops=schedule=>schedule.find(edition=>edition.kind==='individual'&&edition.absoluteWeek>=week&&
+    edition.projects.some(project=>project.category===category));
+  const edition=stops(scheduleFor(trial)) ?? (isWorldTrial(trial)&&stops(scheduleFor(trial,describeWeek(week).season+1)));
+  if (!edition) return null;
+  const project=edition.projects.find(project=>project.category===category);
+  const {season,weekOfSeason}=describeWeek(edition.absoluteWeek);
+  const current=week===edition.absoluteWeek;
+  const caption=current?'本周':season===describeWeek(week).season?'第'+weekOfSeason+'周':'下季'+weekOfSeason+'周';
+  return {edition,project,season,caption,current};
+}
+
+// One decision for event cards, pickers and the skip-week confirmation. Never
+// offer a fake match for a lone entrant or ask to skip an unaffordable trip.
+export function registrationWindow(trial,edition,project) {
+  const {state,profile:{source:{context}}}=trial;
+  const {category}=project;
+  const no=(reason,action=null)=>({choices:[],reason,action});
+  const open=state.program?.operations && context.worldPolicy===FULL_WORLD_POLICY &&
+    edition.absoluteWeek===state.clock.absoluteWeek && edition.kind==='individual' &&
+    !state.world.fields.some(row=>row.projectId===project.id);
+  if(!open) return no('');
+  if(!['ready','registration-next'].includes(state.program.phase))return no('先完成开局教学。');
+  const slots=rosterEntrants(state,category);
+  if(!slots.length) {
+    const members=new Set(controlledAthletes(state,context));
+    const men={MS:1,WS:0,MD:2,WD:0,XD:1}[category],women=(isPairCategory(category)?2:1)-men;
+    const athletes=state.development.career.entities.athletes.filter(a=>a.status==='active'&&members.has(a.id));
+    const missing=rows=>[['male',men,'男'],['female',women,'女']].flatMap(([sex,n,label])=>{
+      const left=n-rows.filter(a=>a.sex===sex).length;
+      return left>0?[left+' 名'+label+'球员']:[];
+    });
+    const need=missing(athletes);
+    if(need.length)return no('还差 '+need.join('、')+'。','recruitment');
+    const locked=lockedClubAthletes(state);
+    if(missing(athletes.filter(a=>!locked.has(a.id))).length)return no('球员已锁定。请在报名前排好兼项阵容。');
+    return no(isPairCategory(category)?'先选两人搭档，再回到本站报名。':'先选一名出场球员。','roster');
+  }
+  const apps=registrationMenu(trial,edition,project);
+  if(!apps.length)return no('同馆每人每周最多两项，不可跨馆或与团体赛冲突。','roster');
+  const choices=worldEntryChoices(trial,edition,project,{review:true});
+  if(!choices.length){
+    const blockers=new Set(apps.flatMap(app=>eligibility(state,app,context).blockers??[]));
+    if(blockers.has('qualification-evidence-required'))return no('尚未取得本站资格。');
+    if(blockers.has('outside-host-association')||blockers.has('outside-host-confederation'))return no('本站限主办协会或所属大洲参赛。');
+    if(blockers.has('injury-blocked')||worldEntryAcuteBlock(trial,edition,project))return no('当前伤情无法参赛。');
+    return no('暂无符合本站资格的阵容。','roster');
+  }
+  const funded=choices.filter(row=>row.cost<=availableCash(state.program));
+  if(!funded.length)return no('可用资金不足，需预留至少 '+Math.min(...choices.map(row=>row.cost)).toLocaleString('zh-CN')+' TST。','club');
+  if(!worldHasOpponent(state,context,edition,project))return no('本站暂无符合资格的对手，不会预扣费用。');
+  return {choices:funded,reason:'',action:null};
+}
+
+export function openDoubles(trial) {
+  const {state,profile:{source:{context}}}=trial;
+  if(!state.program?.operations||context.worldPolicy!==FULL_WORLD_POLICY)return [];
+  return dueIndividualEditions(state,context).flatMap(edition=>edition.projects.flatMap(project=>{
+    if(!isPairCategory(project.category))return [];
+    const {choices}=registrationWindow(trial,edition,project);
+    return choices.length?[{edition,project,choices}]:[];
+  }));
 }

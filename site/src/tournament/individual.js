@@ -256,6 +256,16 @@ function registerWorldTeam(state,request,context,at) {
   return {patch:{world:{...state.world,teamEntries:[...(state.world.teamEntries??[]),entry]}},proof:entry};
 }
 
+// A dry run of the same AI selection as the official field transaction.
+// All managed athletes are excluded from the AI, so the first valid opponent
+// is independent of which eligible managed entrant the manager chooses.
+export function worldHasOpponent(state,context,edition,project) {
+  const scoped={...scopedWorldContext(state,context),managedAthleteIds:controlledAthletes(state,context)};
+  const trusted=registrationContext(state,scoped);
+  const eligible=app=>inspectEligibility(state.registration,app,trusted).status==='eligible';
+  return worldCandidates(state,scoped,edition,project,false,eligible).length>0;
+}
+
 function formWorldField(state,request,context) {
   const { projectId,includePlayer,entrantId }=request.command;
   if (!worldEnabled(context) || !state.world || state.world.fields.some(row=>row.projectId===projectId)) return reject('world-field-unavailable');

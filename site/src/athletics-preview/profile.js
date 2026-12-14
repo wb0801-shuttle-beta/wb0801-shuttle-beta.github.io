@@ -19,7 +19,7 @@ import { validFounderLook } from '../watch/pixel-identity.js';
 export const PLAY_FORMAT = 'm54-athletics-preview-v1';
 export const FULL_GAME_PROFILE = 'full-game-preview-v1';
 export const DATABASE = 'shuttle-dynasty-pg4-isolated-m54-athletics';
-export const WRITER_EDITION = 50;
+export const WRITER_EDITION = 74;
 export const RUNTIME = 'm54-exact-js-v1';
 const randomToken = () => crypto.randomUUID().replaceAll('-', '');
 const keys = (value, fields) => value && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
@@ -80,6 +80,12 @@ export function createPlayProfile(descriptor) {
       if (![OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(descriptor.format) || !validFounderLook(descriptor.founderLook)) throw new TypeError('未知创始球员外观');
       fields.push('founderLook');
     }
+    // Opt-in only for brand-new Focus careers. An E50 descriptor without this
+    // field must reproduce its original schedule root and archived history.
+    if (Object.hasOwn(descriptor,'eventOpening')) {
+      if (descriptor.format!==FULL_GAME_PROFILE||descriptor.eventOpening!=='five-v1') throw new TypeError('未知开季赛历');
+      fields.push('eventOpening');
+    }
     if (!keys(descriptor,fields) || !M7_MODES.includes(descriptor.mode) || descriptor.preset!==false) {
       throw new TypeError('未知开局方式');
     }
@@ -90,6 +96,7 @@ export function createPlayProfile(descriptor) {
       genesis:{...genesis,program:initialClubProgram(genesis.development.career,mode)},
       context:{...context,openingProfile:M7_PROFILE,recovery:'latest-only',
         ...(format===FULL_GAME_PROFILE ? {fullGame:true} : {}),
+        ...(descriptor.eventOpening==='five-v1'?{eventOpening:'five-v1',templates:worldTemplates(profile.association,profile.sex,context.worldPolicy,'five-v1')} : {}),
         ...(format!==M7_PROFILE ? {recruitmentProfile:RECRUITMENT_PROFILE} : {}),
         ...([OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(format) ? {operationsProfile:OPERATIONS_PROFILE} : {})} } };
   }

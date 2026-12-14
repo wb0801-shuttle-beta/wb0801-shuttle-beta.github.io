@@ -1,5 +1,6 @@
 import { controlledAthletes } from '../../src/athletics-preview/club-program.js';
 import { managementEnded } from '../../src/athletics-preview/management.js';
+import { topGain, weekSpotlight } from './training-story.js';
 
 // The last *single* advance-week transition only. The week can have many earlier
 // commands (tournament fees, prizes, signing, etc.); those are not closing entries.
@@ -52,6 +53,29 @@ export function showWeekSummary(notice,trial,{before,result}={}) {
   if (facts.net<0) value.className='week-outflow';
   amount.append('推进结算净额 ',value);
   line.append('上周 '+facts.players+' 人成长 ',amount);
+  const members=new Set(controlledAthletes(before,trial.profile.source.context));
+  let hero=null;
+  for (const effect of trial.state.development.development.receipts.at(-1).effects) {
+    if (!members.has(effect.athleteId)) continue;
+    const gain=topGain(effect);
+    if (gain && (!hero || hero.gain.delta<gain.delta)) hero={gain,effect};
+  }
+  if (hero) {
+    const athlete=before.development.career.entities.athletes.find(row=>row.id===hero.effect.athleteId);
+    if (athlete) {
+      const active=trial.state.program.phase==='ready' && !trial.state.program.recruitment?.batch &&
+        controlledAthletes(trial.state,trial.profile.source.context).includes(athlete.id);
+      const highlight=doc.createElement(active?'button':'span');
+      highlight.className='week-highlight';
+      if (active) {
+        highlight.type='button';
+        highlight.dataset.action='training-review';
+        highlight.dataset.id=athlete.id;
+      }
+      highlight.textContent=athlete.name+' · '+weekSpotlight(hero.effect,hero.gain)+(active?'  ›':'');
+      line.append(highlight);
+    }
+  }
   shown.set(notice,proof.head);
   notice.replaceChildren(line);
   notice.hidden=false;
