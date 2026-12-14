@@ -49,21 +49,7 @@ export function encodePages(state){
 
 // Immutable row comparisons allow complete unchanged pages to retain both
 // their storage bytes and SHA. Never trust an equality by key or row count.
-// One implementation for wire bytes. The synchronous callers run without
-// stops; the interactive path can pause only after a complete physical page.
-async function drive(steps,pause) {
-  for(let next=steps.next();;next=steps.next()){
-    if(next.done)return next.value;
-    const pending=pause();
-    if(pending)await pending;
-  }
-}
-function packGroups(...args) {
-  const step=encodeSteps(false,...args).next();
-  check(step.done,'unexpected page suspension');
-  return step.value;
-}
-function* encodeSteps(sliced,hot,groups,cold=false,prior=[],record=[]) {
+function packGroups(hot,groups,cold=false,prior=[],record=[]) {
   const pages=[hot],layout=[];
   let total=utf8Bytes(hot),expanded=total;
   bounded(total);
@@ -92,11 +78,10 @@ function* encodeSteps(sliced,hot,groups,cold=false,prior=[],record=[]) {
     for(let i=0;i<entries.length;i++){
       const n=entries[i].size+(map?utf8Bytes(text(keys[i])+':'):0);
       bounded(n+2);
-      if(bytes+n+1>TARGET){ flush(i); if(sliced)yield; }
+      if(bytes+n+1>TARGET)flush(i);
       bytes+=n+(i>first?1:0);
     }
     flush(entries.length);
-    if(sliced)yield;
     layout.push(pages.length-start);
     const separators=Math.max(0,pages.length-start-1);
     total+=separators;expanded+=separators;
@@ -211,7 +196,7 @@ export function createReplayWindow() {
     }
     return state;
   }
-  async function prepare(state,paged,pause) {
+  async function prepare(state,paged) {
     const last=current;
     const remaining={...state},streams=[],groups=[];
     let pageZero;
@@ -224,14 +209,7 @@ export function createReplayWindow() {
       check(source && (map?Object.getPrototypeOf(source)===Object.prototype:Array.isArray(source)),'invalid history stream');
       owner[name]=map?{}:[];
       const keys=Object.keys(source);
-      let entries;
-      if(pause&&paged){
-        entries=[];
-        for(let n=0;n<keys.length;n++){
-          entries.push(member(source[keys[n]],paged));
-          if(n%8===0){ const pending=pause(); if(pending)await pending; }
-        }
-      }else entries=keys.map(key=>member(source[key],paged));
+      const entries=keys.map(key=>member(source[key],paged));
       const normalized=map?Object.fromEntries(keys.map((k,i)=>[k,entries[i].parsed])):entries.map(e=>e.parsed);
       streams[i]=normalized;
       groups[i]={map,keys,entries};
@@ -247,8 +225,7 @@ export function createReplayWindow() {
       // backup nor a durable read can enter with cached hashes or lengths.
       hash=undefined;
       segments=[];
-      const args=[pageZero,groups.slice(0,paths.length),coldWorld(state),last?.segments,segments];
-      snapshot=pause?await drive(encodeSteps(true,...args),pause):packGroups(...args);
+      snapshot=packGroups(pageZero,groups.slice(0,paths.length),coldWorld(state),last?.segments,segments);
       const {pages,layout,bytes}=snapshot;
       const hashes=[];
       for (const [i,page] of pages.entries()) {
@@ -330,12 +307,6 @@ function exactPage(page,maxDepth){
   return value;
 }
 export function decodePages(snapshot,verified=false){
-  const step=decodeSteps(snapshot,verified,false).next();
-  check(step.done,'unexpected decode suspension');
-  return step.value;
-}
-export const decodeForeground=(snapshot,pause,verified=false)=>drive(decodeSteps(snapshot,verified,true),pause);
-function* decodeSteps(snapshot,verified,sliced){
   const {layout,pages,bytes}=snapshot;
   if(!verified&&!sealedDigests.has(snapshot))check(measure(snapshot)===bytes,'history aggregate differs');
   const state=verified?JSON.parse(pages[0]):exactPage(pages[0],JSON_LIMITS.maxDepth);
@@ -370,7 +341,6 @@ function* decodeSteps(snapshot,verified,sliced){
           Object.defineProperty(rows,k,{value:group[k],writable:true,enumerable:true,configurable:true});
         }
       }else for(const row of group)rows.push(row);
-      if(sliced)yield;
     }
   }
   return state;

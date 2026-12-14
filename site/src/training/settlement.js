@@ -1,5 +1,3 @@
-import {earlierTrainingWeek} from '../checkpoint/incremental-store.js';
-import {priorTerminal} from '../checkpoint/training-boundary.js';
 import { isReplayRow } from '../core/replay-row.js';
 import { PARAMETERS } from '../match/parameters.js';
 import { stepCompetition } from '../match/doubles.js';
@@ -144,8 +142,6 @@ export function validateMatchLoadHistory(snapshot, matchId) {
   const origin = load?.origin ?? (load?.checkpoint.state.seq === 0 ? load.checkpoint : null);
   const invalid = () => { throw new RangeError('invalid match load history'); };
   if (!origin || !boundToCareer(career, origin) || savedReceipts[0]?.command.type !== 'start-match') invalid();
-  const frontier=earlierTrainingWeek(snapshot);
-  if(frontier!==undefined&&priorTerminal(snapshot,matchId,savedReceipts,frontier))return true;
   const reusable = load.summary && isReplayRow(load) && savedReceipts.every(isReplayRow);
   if (reusable) {
     const prior=witnessed.get(load);

@@ -1,6 +1,5 @@
-import {withTrainingSeal} from './incremental-store.js';
 import {coldWorld} from './cold-page.js';
-import {createReplayWindow,PAGE_FORMAT,encodePages,decodePages,decodeForeground,digestPages} from './hot-pages.js';
+import {createReplayWindow,PAGE_FORMAT,encodePages,decodePages,digestPages} from './hot-pages.js';
 import { acceptIndividual, verifyIndividualLedger } from '../tournament/individual.js';
 import { canonicalJSON, digestJSON, digestSnapshot, ENCODING_ID, JSON_LIMITS, parseStrictJSON } from './encoding.js';
 
@@ -11,19 +10,6 @@ const RECEIPT_KEYS = ['transactionId', 'parentRevision', 'revision', 'command', 
 const hex = /^[0-9a-f]{64}$/;
 const token = value => typeof value === 'string' && value.length > 0 && value.length <= 160;
 const requireThat = (valid, message) => { if (!valid) throw new RangeError(message); };
-
-// No timers in the background, on first admission, portable import or
-// ordinary commands. This never spans an IDB transaction or changes the
-// signed request; the final compare-and-swap still arbitrates every race.
-function foregroundPause(){
-  if(globalThis.document?.visibilityState!=='visible')return;
-  let last=performance.now();
-  return ()=>{
-    if(performance.now()-last<60||document.visibilityState!=='visible')return;
-    const turn=globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0));
-    return turn.then(()=>{last=performance.now();});
-  };
-}
 
 const arithmeticTag = () => digestJSON('arithmetic-sample', [
   Math.log1p(1.7) / Math.log1p(3.4), Math.hypot(4.235, 2.61), Math.exp(-.678), Math.sin(1.23),
@@ -71,7 +57,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     checkpoints.set(handle, packet);
     return handle;
   }
-  async function make(state, lineage, usePages = false, pause) {
+  async function make(state, lineage, usePages = false) {
     const start = performance.now();
     // Only an authenticated forward extension may cross the legacy limit.
     // Never retry parsing an external, over-budget snapshot as internal pages.
@@ -102,7 +88,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     if (usePages) {
       requireThat(pageEligible, 'history pages not enabled');
       if (stream) {
-        prepared = await stream.prepare(state, true, pause);
+        prepared = await stream.prepare(state, true);
         ({ snapshot, digest } = prepared);
       } else {
         snapshot = encodePages(state);
@@ -141,7 +127,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     return make(state, { origin, method: 'full', epoch, admissionEpoch: epoch, previous: null, abandoned: null, receiptChain });
   }
 
-  async function extend(parent, incoming, { sequence, revision, expectedSnapshot, trainingGrant } = {}) {
+  async function extend(parent, incoming, { sequence, revision, expectedSnapshot } = {}) {
     const packet = packetFor(parent);
     requireThat(!parent.readOnly, 'runtime is incompatible for checkpoint replay');
     requireThat(Array.isArray(incoming) && incoming.length > 0 && sequence === parent.header.sequence + incoming.length &&
@@ -149,18 +135,14 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     requireThat(expectedSnapshot === undefined || typeof expectedSnapshot === 'string', 'invalid expected target snapshot');
     const rows = structuredClone(incoming);
     canonicalJSON(rows);
-    const pause=trainingGrant&&paged(parent.header)?foregroundPause():undefined;
-    let state = replayWindow?.resume(parent) ??
-      (pause?await decodeForeground(packet.snapshot,pause,true):unpack(packet));
+    let state = replayWindow?.resume(parent) ?? unpack(packet);
     const began = performance.now();
     for (const row of rows) {
       requireThat(row && Object.keys(row).length === RECEIPT_KEYS.length && RECEIPT_KEYS.every(key => Object.hasOwn(row, key)), 'invalid suffix receipt fields');
       const { transactionId, parentRevision, revision: target, command, at, proof } = row;
       requireThat(parentRevision === state.revision, 'suffix parent mismatch');
       const request = { careerId: state.careerId, transactionId, parentRevision, revision: target, command };
-      const result = trainingGrant && rows.length===1
-        ? withTrainingSeal(trainingGrant,parent,state,()=>acceptIndividual(state,{request,at,proof},context))
-        : acceptIndividual(state, { request, at, proof }, context);
+      const result = acceptIndividual(state, { request, at, proof }, context);
       requireThat(result.status === 'accepted', `invalid suffix receipt: ${result.code ?? result.status}`);
       requireThat(JSON.stringify(row) === JSON.stringify(result.state.receipts.at(-1)), 'non-exact suffix receipt');
       state = result.state;
@@ -170,7 +152,7 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     onMeasure({ phase: 'suffix-replay', operations: rows.length, ms: performance.now() - began });
     const { epoch, admissionEpoch, origin, receiptChain: priorChain } = parent.header;
     const receiptChain = await receiptsAfter(priorChain, rows, parent.header.sequence);
-    return make(state, { origin, method: 'suffix', epoch, admissionEpoch, previous: parent.id, abandoned: null, receiptChain }, paged(parent.header), pause);
+    return make(state, { origin, method: 'suffix', epoch, admissionEpoch, previous: parent.id, abandoned: null, receiptChain }, paged(parent.header));
   }
 
   async function recover(parent, { epoch, abandoned, ancestry, rollbackTag } = {}, authority) {
@@ -243,9 +225,5 @@ export function createCheckpointEngine({ source, runtimeId, storageAuthority, hi
     return digestPages(encodePages(state));
   }
   return Object.freeze({ admit, extend, recover, openStored, auditPages, read: handle => unpack(packetFor(handle)),
-    readTraining(handle) {
-      const packet=packetFor(handle),pause=paged(handle.header)?foregroundPause():undefined;
-      return pause?decodeForeground(packet.snapshot,pause,true):unpack(packet);
-    },
     exportPacket: handle => structuredClone(packetFor(handle)) });
 }

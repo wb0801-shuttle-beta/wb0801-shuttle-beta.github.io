@@ -41,7 +41,7 @@ jobs:
               intent = json.loads(Path('release-intent.json').read_bytes())
               assert set(intent) == {'target', 'approved_index_sha256'} and intent['target'] == 'shuttle-dynasty-beta'
               expected = intent['approved_index_sha256']
-              assert expected == '328ae2eac20454e6e28fd20e2a1a9456e8cf407405cd76da4520ec163c2ff424'  # REVIVAL 02 exact artifact only
+              assert expected == 'cc1ff8a0a72452b3bf8bd98d051b9544d3308a22e5d52b6989fbfaf5a8294ebb'  # REVIVAL 02 exact artifact only
           else:
               assert os.environ['EVENT'] == 'workflow_dispatch'
               expected = os.environ['EXPECTED']

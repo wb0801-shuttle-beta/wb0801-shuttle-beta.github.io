@@ -218,11 +218,9 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
         if (pending().length) return {status:'pending'};
       }
       const group = latest && !capture && worldLimit>1 && command.type!=='advance-week';
-      const preview=!group&&!capture&&(command.type==='team-training'||command.type==='training-plan')
-        ? await store.trainingPreview(session,command):undefined;
-      const operation = preview ?? (group ? planWeekBatch(state,profile.source.context,command,worldLimit) :
+      const operation = group ? planWeekBatch(state,profile.source.context,command,worldLimit) :
         capture ? makeOperation(state, profile.source.context, command, { capture }) :
-        proposeOperation(state, profile.source.context, command));
+        proposeOperation(state, profile.source.context, command);
       if (operation.status !== (capture ? 'accepted' : 'candidate')) return operation;
       const rows=group ? operation.rows : [operation.row];
       let request=await store.issue(session,rows);

@@ -699,7 +699,7 @@ async function advanceWorldWeek({mode}={}) {
     const command=nextWorldCommand(trial.state,ctx());
     const before = command.type==='advance-week' ? trial.state : null;
     try {
-      const result=await commit(command,false,before?1:maxSteps-i);
+      const result=await commit(command,false,1); // Compatible emergency path: ordered single writes.
       if(result.status==='committed')i+=result.confirmation.refs.length-1;
       if(before && result.status==='committed') closing={before,result};
     }

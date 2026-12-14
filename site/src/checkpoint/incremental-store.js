@@ -8,29 +8,6 @@ import { applicability, check, classifyKnown, createStorageKey, DEFAULT_CADENCE,
 import { connectIncremental, publishBatch, readRecords, registerWriterEpoch, same, storageKey as keyOf,
   WRITER_EPOCH_KEY } from './incremental-db.js';
 
-import {trainingType,validatedBoundary,sameDomain} from './training-boundary.js';
-import {coldWorld} from './cold-page.js';
-import {proposeOperation} from '../athletics-preview/play.js';
-
-// The one-use grant exists only between a completed authenticated local
-// read and one synchronous training validation on this store's private copy.
-// No public boolean, mutable game view, receipt ID or transferable proof.
-const grants=new WeakMap(), applying=new WeakMap();
-export const earlierTrainingWeek=snapshot=>applying.get(snapshot);
-export function withTrainingSeal(key,parent,state,run) {
-  const proof=grants.get(key);
-  if(!proof||proof.parent!==parent)return run();
-  grants.delete(key);
-  const {row,sequence}=proof,h=parent.header,snapshot=state.development;
-  if(!coldWorld(state)||state.world.circuit!==proof.pin||state.revision!==h.revision||
-      state.careerId!==h.careerId||state.worldId!==h.worldId||state.receipts.length!==h.sequence||
-      snapshot.career.careerId!==h.careerId||snapshot.career.settlement.seedContext.worldSnapshotId!==h.worldSnapshotId||
-      !same(row,state.receipts[sequence-1])||!Number.isSafeInteger(row.at.absoluteWeek)||
-      row.at.absoluteWeek>=state.clock.absoluteWeek)return run();
-  applying.set(snapshot,row.at.absoluteWeek);
-  try{return run();}finally{applying.delete(snapshot);}
-}
-
 // A signed, historical-only checkpoint boundary. A missing physical manifest is
 // never a replay instruction. Keep at most the existing ancestry-walk budget
 // per interval, including the physical root and any pre-existing native suffix.
@@ -48,9 +25,6 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
   check(Number.isInteger(cadence.operations) && cadence.operations >= 2 && cadence.operations <= NATIVE_SUFFIX &&
     Number.isInteger(cadence.bytes) && cadence.bytes >= 16 * 1024 && cadence.bytes <= 2 * 1024 * 1024, 'invalid checkpoint cadence');
   const thresholds = { ...cadence };
-  const trainingProfile=archival&&Number.isSafeInteger(writerEpoch)&&source.id==='full-game-preview-v1'&&
-    source.context.recovery==='latest-only'&&coldWorld(source.genesis)?
-    {pin:source.genesis.world.circuit,context:structuredClone(source.context)}:null;
   const storageAuthority = {};
   const engine = createCheckpointEngine({ source, runtimeId, storageAuthority, historyPages: archival && Number.isSafeInteger(writerEpoch) });
   const db = await connectIncremental(name, archival);
@@ -140,56 +114,6 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
       signed.body.ancestry.at(-1) === previous, 'missing or invalid rollback confirmation');
   }
 
-  // Resolve a bounded signed ancestry, not an arbitrary row in a journal.
-  // The first training has no such link: full replay. Induction: training N
-  // must verify every finished load since N-1; only already verified, closed
-  // weeks earlier than N-1 are reusable. Restore branches, changed rules,
-  // imported frames, unsealed candidates and all other operations are strict.
-  async function trainingSeal(...input) {
-    // Ancestors may have been legitimately archived. An unavailable optional
-    // witness never becomes a free pass or prevents the original strict path.
-    try { return await resolveTrainingSeal(...input); } catch { return undefined; }
-  }
-  async function resolveTrainingSeal(slot,key,parent,head,meter) {
-    const h=parent.header;
-    if(!trainingProfile||parent.readOnly||head.anchor.id!==parent.id||!sameDomain(h,h)||head.replay)return;
-    let cursor=head;
-    for(let i=0;i<96;i++){
-      const current=cursor.anchor.header;
-      if(!sameDomain(h,current)||cursor.replay||!current.previous)return;
-      const before=await loadHead(slot,current.previous,key,meter);
-      if(!sameDomain(h,before.anchor.header)||before.replay||before.anchor.header.sequence>=current.sequence)return;
-      if(before.anchor.header.sequence+1===current.sequence){
-        const section=await loadSegment(cursor,key,meter);
-        const row=section.rows[0];
-        if(trainingType(row.command.type)){
-          const confirmation=await loadConfirmation(slot,cursor.requestId,key,meter);
-          if(!await validatedBoundary({current:h,before:before.anchor,head:cursor,section,confirmation}))return;
-          const grant=Object.freeze({});
-          grants.set(grant,{parent,row,sequence:current.sequence,pin:trainingProfile.pin});
-          return grant;
-        }
-      }
-      cursor=before;
-    }
-  }
-
-  async function trainingPreview(session,raw) {
-    const held=sessions.get(session), command=structuredClone(raw);
-    if(!trainingProfile||!held||held.session.readOnly||!trainingType(command?.type))return;
-    const {slot}=session,meter={};
-    const info=await peek(slot,meter);
-    if(info?.pointer.id!==held.handle.id||live.get(slot)!==held)return;
-    const head=await loadHead(slot,info.pointer.id,info.key,meter);
-    validatePointer(head,info.pointer);
-    const proof=await trainingSeal(slot,info.key,held.handle,head,meter);
-    if(!proof)return;
-    const state=await engine.readTraining(held.handle);
-    // Use only the private decoded parent and the profile copied on creation.
-    // The store still verifies the resulting intent and executes CAS as usual.
-    return withTrainingSeal(proof,held.handle,state,()=>proposeOperation(state,trainingProfile.context,command));
-  }
-
   async function materialize(tip, key, meter, historicalRead = false) {
     const suffix = [];
     let base = tip;
@@ -229,10 +153,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     for (const child of suffix.reverse()) {
       const section = await loadSegment(child, key, meter);
       check(section.start === handle.header.sequence + 1 && section.from === handle.id, 'missing or disordered segment range');
-
-      const trainingGrant=!historicalRead&&trainingProfile&&section.rows.length===1&&trainingType(section.rows[0].command.type)
-        ?await trainingSeal(tip.slot,key,handle,await loadHead(tip.slot,handle.id,key,meter),meter):undefined;
-      handle = await engine.extend(handle, section.rows, { sequence: section.end, revision: child.anchor.header.revision, trainingGrant });
+      handle = await engine.extend(handle, section.rows, { sequence: section.end, revision: child.anchor.header.revision });
       check(handle.id === child.anchor.id, 'suffix did not reproduce the anchored checkpoint');
     }
     return { handle, operations: tip.anchor.header.sequence - base.anchor.header.sequence };
@@ -332,13 +253,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
       const { handle } = await materialize(head, key, meter);
       verified = { head, handle };
     }
-    let trainingGrant;
-    if(trainingProfile&&body.rows.length===1&&trainingType(body.rows[0].command.type)){
-      const head=await loadHead(slot,pointer.id,key,meter);
-      validatePointer(head,pointer);
-      trainingGrant=await trainingSeal(slot,key,verified.handle,head,meter);
-    }
-    const step = await extensionPlan(slot, key, verified, request, meter,'native',trainingGrant);
+    const step = await extensionPlan(slot, key, verified, request, meter);
     if (step.status) return step;
     const { head, handle:target, certificate, checkpoint, batch } = step;
     if (special?.kind === 'before-cas') await special.wait();
@@ -350,7 +265,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     return { ...result, session: release(slot, key, head, target), confirmation: certificate, checkpoint, meter };
   }
 
-  async function extensionPlan(slot, key, verified, request, meter, policy = 'native', trainingGrant) {
+  async function extensionPlan(slot, key, verified, request, meter, policy = 'native') {
     const {body}=request;
     check(!verified.handle.readOnly, 'incompatible runtime cannot replay or write');
     const count = body.rows.length, sequence = body.sequence + count, revision = body.rows.at(-1).revision;
@@ -358,7 +273,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     const previous = verified.head;
     if (previous.retired.some(branch => refs.some(ref => branch.transactions.includes(ref.transactionId)))) return { status: 'retired-intent', meter };
     if (previous.retired.some(branch => refs.some(ref => ref.effect && branch.effects.includes(ref.effect)))) return { status: 'retired-effect-needs-review', meter };
-    const target = await engine.extend(verified.handle, body.rows, { sequence, revision, trainingGrant });
+    const target = await engine.extend(verified.handle, body.rows, { sequence, revision });
     const { id, header } = target;
     const section = { version: INCREMENTAL_VERSION, slot, from: body.parent, to: id, start: body.sequence + 1, end: sequence,
       rows: body.rows, requestId: request.id };
@@ -646,7 +561,7 @@ export async function openIncrementalStore({ name, source, runtimeId, cadence = 
     return { ...opened, backupId: marker.body.backupId };
   }
 
-  return Object.freeze({ admit, open, submit, historical, trainingPreview, close: () => db.close(), ...(archive ? {
+  return Object.freeze({ admit, open, submit, historical, close: () => db.close(), ...(archive ? {
     authorizeRollback, authorizeRepairRollback, rollback, backupHistory, publishRestored, openRestored, importLatest,
     matchesSnapshot(session, digest) { return sessions.get(session)?.handle.header.snapshotDigest === digest; },
     prepareArchive: (session, range) => archive.prepareArchive(writableSession(session), range),
