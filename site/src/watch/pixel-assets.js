@@ -1,5 +1,7 @@
 import { mirrorMarkX, palettePairs, recolorPixels, rgb } from './pixel-identity.js';
 
+import { extraSkin, extraHair, patternNames, paintFeatures, paintHair, paintBand, dress, weave, patternRacket } from './pixel-atelier.js';
+
 const root = '/art-k1/';
 const registries = ['asset_index','head_catalog','kit_catalog','legacy_kit_catalog','crest_registry','team_identity'];
 function canvas(width,height) {
@@ -14,12 +16,14 @@ function once(cache,key,load) {
 }
 const cropColors = (palette,source,target) => palettePairs(palette.source[source],target);
 
-function tint(image,pairs) {
+function tint(image,pairs,transform) {
   const output = canvas(image.width,image.height);
   const surface = output.getContext('2d',{ willReadFrequently:true });
   surface.drawImage(image,0,0);
   const raw = surface.getImageData(0,0,output.width,output.height);
-  raw.data.set(recolorPixels(raw.data,pairs));
+  const colors=recolorPixels(raw.data,pairs);
+  transform?.(raw.data,colors);
+  raw.data.set(colors);
   surface.putImageData(raw,0,0);
   return output;
 }
@@ -40,7 +44,9 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
   const archive = new Map(index.assets.map(row => [row.id+'@'+row.version,row]));
   const paths = new Map(index.assets.map(row => [row.path,row]));
   const images = new Map(), portraits = new Map(), sprites = new Map();
-  const palette = kits.palette;
+  const palette={...kits.palette,skin:[...kits.palette.skin,...extraSkin],hair:[...kits.palette.hair,...extraHair]};
+  kits={...kits,palette,patterns:[...kits.patterns,
+    ...patternNames.slice(4).map((name,i)=>({name,id:'kit.pattern.0'+(i+5),version:2}))]};
   const variants = new Map();
   const errors = new Set();
 
@@ -60,10 +66,13 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
   }
 
   function headLayer(dna,view) {
-    return once(portraits,JSON.stringify([dna,view]),async () => {
+    const key=JSON.stringify([dna.face,dna.hair,dna.skin,dna.hairColor,dna.headVersion,
+      dna.atelier?.expression,dna.atelier?.band,view]);
+    if (!portraits.has(key)&&portraits.size>=256) portraits.delete(portraits.keys().next().value);
+    return once(portraits,key,async () => {
       const skin = palette.skin[Number(dna.skin.slice(1))-1];
       const hair = palette.hair[Number(dna.hairColor.slice(1))-1];
-      const [f,h] = await Promise.all([dna.face,dna.hair].map(id => get(archive.get(id+'.'+view+'@'+dna.headVersion)?.path)));
+      const [f,h] = await Promise.all([dna.face,dna.hair].map(id => Number(id.slice(-2))>8?null:get(archive.get(id+'.'+view+'@'+dna.headVersion)?.path)));
       const faceColors = cropColors(palette,'skin',skin);
       if (dna.skin !== 'S02') {
         const [a,b,c] = skin.map(rgb);
@@ -72,8 +81,12 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
           b.map((n,i) => Math.max(0,Math.min(255,Math.round(n*.65+c[i]*.35+[5,-3,-2][i])))),
         ]));
       }
-      const face = tint(f,faceColors);
-      face.getContext('2d').drawImage(tint(h,cropColors(palette,'hair',hair)),0,0);
+      const face=f?tint(f,faceColors):canvas(28,28);
+      const fringe=h?tint(h,cropColors(palette,'hair',hair)):canvas(28,28);
+      if(!f||dna.atelier)paintFeatures(face,dna,view,skin);
+      if(!h)paintHair(fringe,dna,view,hair);
+      face.getContext('2d').drawImage(fringe,0,0);
+      paintBand(face,dna,view);
       return face;
     });
   }
@@ -83,7 +96,8 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
     const asset = kits.frames[key];
     const signature = JSON.stringify([dna,style,view,pose,left]);
     if (variants.has(signature)) return variants.get(signature);
-    const entry = { image:null };
+    const kit=dress(dna.atelier,style);
+    const entry = { image:null,costume:kit };
     variants.set(signature,entry);
     if (variants.size > 320) {
       const first = variants.keys().next().value;
@@ -91,12 +105,17 @@ function createPixelAssets({ index,kits,heads,crests,teams }) {
       sprites.delete(first);
     }
     entry.ready = once(sprites,signature,async () => {
-      const record = archive.get(`${key}.${style.bottom}.${style.pattern}@${style.kitVersion}`);
+      // Each new knit uses the native short-sleeved pose as its mask.
+      const base=kit.pattern>4?'kit.pattern.01':style.pattern;
+      const record = archive.get(`${key}.${kit.skirt?'skirt':'shorts'}.${base}@${style.kitVersion}`);
       const crest = [...crests.crests,...crests.legacy_records].find(row => row.id === style.crest && row.version === style.crestVersion);
       const [sourceBody,sourceRacket,head] = await Promise.all([get(record?.path),get(asset.racket),headLayer(dna,view)]);
-      const body = tint(sourceBody,[...cropColors(palette,'skin',palette.skin[Number(dna.skin.slice(1))-1]),
-        ...['primary','secondary','trim','pants'].flatMap(part => cropColors(palette,part,style.kit[part]))]);
+      const skin=palette.skin[Number(dna.skin.slice(1))-1];
+      const body = tint(sourceBody,[...cropColors(palette,'skin',skin),
+        ...['primary','secondary','trim','pants'].flatMap(part => cropColors(palette,part,style.kit[part]))],
+        (bytes,out)=>weave(bytes,out,asset,style,skin,kit));
       const racket = tint(sourceRacket,cropColors(palette,'racket',palette.racket[Number(style.racket.slice(1))-1]));
+      patternRacket(racket,asset,kit);
       const image = canvas(96,80), ctx = image.getContext('2d');
       function layer(surface,x,y) {
         if (left) {

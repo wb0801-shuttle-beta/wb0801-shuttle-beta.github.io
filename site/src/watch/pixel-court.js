@@ -12,6 +12,9 @@ const { halfLength:l,doublesHalfWidth:w,singlesHalfWidth:s,shortServiceLine:n,
 const color = ['#e3bc61','#90ead8'];
 
 export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdrop, shuttleLayer, assist=true } = {}) {
+  const local=Number(canvas.dataset?.localSide);
+  const names=local===0?['我方','对手']:local===1?['对手','我方']:local===-1?['金方','青方']:['A','B'];
+
   let ctx = canvas.getContext('2d',{ alpha:false }), scenery;
   const fixed = new Map(), requested = new WeakSet();
   const {venue,level,levelName}=canvas.dataset;
@@ -94,9 +97,9 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdr
       const cause=POINT_LABELS[call.reason];
       const text=[call.strokes?call.strokes+' 拍':'',cause,
         call.serviceOver&&!frame.score.interval?'换发球':''].filter(Boolean).join(' · ');
-      ribbon(call.winner,(call.winner?'B':'A')+' 得分',text||'本分结束');
+      ribbon(call.winner,names[call.winner]+' 得分',text||'本分结束');
     }else if(call?.phase==='serve'&&!frame.score.interval){
-      ribbon(call.side,(call.side?'B':'A')+' 发球',call.lane==='left'?'左发球区':'右发球区');
+      ribbon(call.side,names[call.side]+' 发球',call.lane==='left'?'左发球区':'右发球区');
     }
   }
   function ellipse(point,rx,ry,tint) {
@@ -264,15 +267,17 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdr
       if(overlap<=0)continue;
       // Keep an active striker opaque. Ghost only the covering partner,
       // and never move court coordinates to fake separation.
-      if(!front.service&&!front.player.action)front.opacity=1-.54*overlap;
+      const action=front.player.action;
+      const inactive=!action || (action.phase==='swing-recovery' && action.progress>.56);
+      if(!front.service && inactive)front.opacity=1-.48*overlap;
       // Place the rear tag just beyond the front silhouette, with a tether.
       const direction=back.foot.x<front.foot.x?-1:1;
-      back.offset=direction*Math.max(0,size*.22+10-dx);
+      back.offset=direction*Math.max(0,size*.22+15-dx);
     }
   }
   function paintBadge({player,placement:{foot},offset=0}){
-    const badge=(player.side ? 'B' : 'A') + (last.players.length === 4 ? player.slot%2+1 : '');
-    const span=badge.length===1?12:17;
+    const badge=names[player.side] + (last.players.length === 4 ? player.slot%2+1 : '');
+    const span=badge.length===1?12:badge.length===2?23:28;
     const x=Math.max(span/2,Math.min(width-span/2,foot.x+offset));
     if(offset)line(foot,{x,y:foot.y+6},color[player.side],.8);
     const active=last.service?.slot===player.slot||player.action?.phase==='prepare'||
@@ -306,7 +311,7 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdr
     }
     const ink=result==='unreturned'?color[winner]:'#ffba87';
     const zone=Math.abs(position.x)<n?'网前':Math.abs(position.x)>4.5?'后场':'中场';
-    const side=ends[0]===Math.sign(position.x)?'A':'B';
+    const side=names[ends[0]===Math.sign(position.x)?0:1];
     const depth=position.x>0?'远端':'近端';
     const label=net?'下网':result==='unreturned'?side+' '+depth+zone+' · 界内':POINT_LABELS[result];
     const fade=Math.min(1,5*(1-progress));
@@ -365,7 +370,7 @@ export function mountPixelCourt(canvas,{ assets, roster, uniforms, trace, backdr
       }
       return detail;
     }).sort((a,b) => b.player.position.x-a.player.position.x || a.player.slot-b.player.slot);
-    if (guides && people.length===4)separatePartners(people);
+    if (people.length===4)separatePartners(people);
     // A near-side silhouette can overlap a far-side winner at net height.
     // Let the true floor show through while the mark is held, never move it.
     if(guides && frame.landing){

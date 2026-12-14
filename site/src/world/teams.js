@@ -1,3 +1,6 @@
+import { confirmedPlayerReadiness } from '../training/week.js';
+import { availableCash,estimatedTravel } from '../athletics-preview/operations.js';
+import { readTeamEdition } from '../tournament/teams.js';
 import { isPairCategory } from '../core/identity.js';
 import { isContractWeek } from '../core/time.js';
 import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
@@ -13,6 +16,10 @@ export function lockedWorldTeamAthletes(state,week=state.clock.absoluteWeek,{exc
     const record=state.teamCompetitions?.find(item=>item.edition.id===row.editionId);
     if (record?.resolution || record?.finish&&!includeFinished) continue;
     for (const id of row.lineup.flat()) athletes.add(id);
+    if(state.world.circuit&&record)for(const tie of Object.values(record.ties)){
+      const submitted=tie.lineups[tie.teamIds.indexOf(row.id)];
+      for(const id of submitted?.lineup.flat()??[])athletes.add(id);
+    }
   }
   return athletes;
 }
@@ -29,14 +36,15 @@ function availableAthletes(state,edition) {
     medicalRestrictions(tracked.get(row.id),latestAcuteInjury(snapshot,row.id,week),false).match.status!=='blocked');
 }
 
-function fieldLineup(state,edition,members,{clubId,ranking}={}) {
+function fieldLineup(state,edition,members,{clubId,ranking,keep,energy}={}) {
   const {career}=state.development;
   const tracked=new Map(state.development.development.athletes.map(row=>[row.athleteId,row]));
   const prior=ranking??state.rankings.publications.findLast(row=>row.week<=edition.absoluteWeek);
-  const options=edition.team.lineup.map(category=>{
+  const options=edition.team.lineup.map((category,i)=>{
+    if(keep?.[i])return [keep[i]];
     const men=MEN[category],size=isPairCategory(category)?2:1;
     const byPriority=members.filter(row=>size===2&&men===1||(row.sex==='male')===Boolean(men)).toSorted((a,b)=>
-      tracked.get(b.id).condition.energy-tracked.get(a.id).condition.energy||a.id.localeCompare(b.id,'en'));
+      (energy?.get(b.id)??tracked.get(b.id).condition.energy)-(energy?.get(a.id)??tracked.get(a.id).condition.energy)||a.id.localeCompare(b.id,'en'));
     const arrangements=size===1?byPriority.map(row=>[row.id]):byPriority.flatMap((row,i)=>byPriority.slice(i+1)
       .filter(other=>Number(row.sex==='male')+Number(other.sex==='male')===men).map(other=>[row.id,other.id]));
     const assigned=clubId?career.roster.filter(row=>row.clubId===clubId&&row.category===category).flatMap(row=>
@@ -116,7 +124,7 @@ function teamField(state,context,edition) {
       const members=clubMembers(state,club.id,athletes,edition.absoluteWeek);
       const lineup=fieldLineup(state,edition,members);
       if(lineup)candidates.push(entrant(edition,{kind:'club',id:club.id},members,lineup));
-      if(candidates.length===2)break;
+      if(candidates.length===(context.circuit?edition.projects[0].stages[0].capacity:2))break;
     }
   } else {
     const reserved=new Set((clubId?clubMembers(state,clubId,athletes,edition.absoluteWeek):[]).map(row=>row.id));
@@ -129,6 +137,36 @@ function teamField(state,context,edition) {
     }
   }
   return candidates;
+}
+
+// Only the next tie can change. Preserve a healthy approved lineup and never
+// rewrite its original entry, roster, or already played doubles partnership.
+function cupLineup(state,edition,side,fixed) {
+  const home=side.id===fixed?.id;
+  const prior=home?fixed.lineup:null;
+  const members=availableAthletes(state,edition).filter(row=>side.athleteIds.includes(row.id));
+  if(!home){
+    const lineup=fieldLineup(state,edition,members);
+    return lineup?{lineup}:{reason:'medical'};
+  }
+  const available=new Set(members.map(p=>p.id));
+  const keep=prior?.map(ids=>ids.every(id=>available.has(id))?ids:null);
+  if(keep?.every(Boolean))return {lineup:prior};
+  const energy=new Map();
+  const candidates=members.filter(person=>{
+    const row=state.development.development.athletes.find(r=>r.athleteId===person.id);
+    const ready=state.development.activity?confirmedPlayerReadiness(state.development.week,person.id):row.condition;
+    energy.set(person.id,ready.energy);
+    // Bench choices use the same fitness band as a regular AI field; retained
+    // starters still follow the existing match-time medical review.
+    return ready.energy>=46&&ready.fatigue<69;
+  });
+  const lineup=fieldLineup(state,edition,candidates,{keep,energy,clubId:side.representative.id});
+  if(!lineup)return {reason:'medical'};
+  const trip=state.program.operations.trips.find(t=>t.editionId===edition.id&&t.teamId===side.id);
+  const unused=trip?.reserved.filter(id=>!lineup.flat().includes(id)).length??0;
+  if(estimatedTravel(state,edition,lineup.flat())>availableCash(state.program)+unused*(trip?.rate.person??0))return {reason:'travel'};
+  return {lineup};
 }
 
 export function scopeWorldTeams(state,context) {
@@ -144,8 +182,29 @@ export function scopeWorldTeams(state,context) {
       ...common,clubId:state.program.clubId,athleteId:state.development.career.opening.athleteId,
       sourceId:source+':founding:'+state.program.permit.usedBy,
     });
+    // Preserve the sealed two-team authorization path for archived saves.
+    // In a multi-round cup, only authorize real, currently drawn opponents.
+    const slots=record&&context.circuit ? readTeamEdition(state,edition.id).stages
+      .flatMap(s=>s.rounds.flatMap(r=>r.slots)).filter(slot=>slot.status==='lineup') : null;
+    for(const slot of slots??[])if(record.withdrawals.some(w=>slot.participantIds.includes(w.teamId))){
+      teamAuthorizations.push({...common,kind:'rule-tie',tieKey:slot.key,reason:'withdrawal',sourceId:source+':withdrawal'});
+    }
     for(const side of field){
       if(!record)teamAdmissions.push({...common,representative:side.representative,athleteIds:side.athleteIds,sourceId:source+':admission'});
+      if(slots) {
+        for(const slot of slots) {
+          const index=slot.participantIds.indexOf(side.id);
+          if(index<0||slot.tie?.lineups[index])continue;
+          const fixed=entryFor(state,edition);
+          if(record.withdrawals.some(w=>w.teamId===side.id))continue;
+          const {lineup,reason}=edition.kind==='club-team'&&slot.inputs.some(source=>source.kind==='winner') ? cupLineup(state,edition,side,fixed) :
+            {lineup:side.id===fixed?.id?fixed.lineup:fieldLineup(state,edition,
+              availableAthletes(state,edition).filter(row=>side.athleteIds.includes(row.id)))};
+          if(lineup)teamAuthorizations.push({...common,kind:'submit-lineup',tieKey:slot.key,teamId:side.id,lineup,sourceId:source+':lineup'});
+          else if(reason)teamAuthorizations.push({...common,kind:'withdraw-team',tieKey:slot.key,teamId:side.id,sourceId:source+':no-lineup:'+reason});
+        }
+        continue;
+      }
       const stage=record?.ties[TIE];
       const slot=record?.stages[0].rounds[0].slots[0];
       const ids=stage?.teamIds??slot?.inputs.map(input=>input.id);

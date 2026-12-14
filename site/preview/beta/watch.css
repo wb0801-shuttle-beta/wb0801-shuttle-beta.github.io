@@ -117,3 +117,108 @@ html[data-visual] .live-match #court{width:100%;height:clamp(210px,min(98vw,calc
   .content:not([data-playback]) .live-match:has(#tactics) #tactics{grid-row:3}
   .content:not([data-playback]) .live-match:has(#tactics) .watch-controls{grid-row:4}
 }
+
+/* REVIVAL · score-first coaching desk. Decisions replace the playing strip,
+   never the scoreboard or the controls. */
+.live-match .live-team i:not([hidden]){
+  display:grid;place-items:center;width:1.18rem;height:1.18rem;border-radius:4px;
+  background:#ffda8a;color:#152f48;font:700 .78rem/1 system-ui
+}
+.live-match .live-team i::before{content:"发"}
+.live-match .live-team>span,.live-match .live-team .art-person{min-width:0}
+.live-match .live-team .art-person{gap:.35rem}
+.live-match .country-mark,.final-whistle .country-mark{width:22px;height:16.5px;display:inline-grid;place-items:center;flex:none;object-fit:contain}
+.court-representative{display:flex;align-items:center;gap:.35rem;font-size:.78rem;line-height:1.1;color:#b8ecff}
+.court-representative [data-official-crest] canvas{width:20px;height:20px;image-rendering:pixelated}
+.live-match .court-plan,.live-match .court-advice,.live-match .coach-title,.scout-sheet header,.final-whistle>header{
+  display:flex;align-items:center;justify-content:space-between;gap:.4rem
+}
+.live-match .court-plan,.live-match .court-coach{min-width:0;color:#233b54;line-height:1.35;font-size:.85rem}
+.live-match .court-plan button,.live-match .court-coach button{padding:.22rem .42rem;min-height:42px;line-height:1.3;font-size:.83rem}
+.live-match .court-advice{border-top:1px dashed #b7cddd;font-size:.8rem}
+.live-match .court-advice button,.live-match .coach-title button,.live-match .court-plan button{flex-shrink:0;color:#1b5366}
+.live-match .court-advice button{font-weight:700;background:#e3f3f5}
+.live-match .coach-cue{font-size:.82rem;line-height:1.3;color:#355a72;padding:.23rem 0}
+.live-match .coach-title{margin-bottom:.24rem}
+.live-match .coach-title strong{font-size:.92rem}
+.live-match .opening-choices{display:grid;gap:.22rem;grid-template-columns:repeat(5,minmax(0,1fr))}
+.live-match .opening-choices button{white-space:normal;text-wrap:balance;font-size:.81rem;padding:.12rem;min-width:0;min-height:45px}
+.live-match .opening-choices button[aria-pressed="true"],.live-match .coach-pending #tactics button{
+  background:#233b54;color:white;border-color:#233b54;box-shadow:inset 0 -4px #86c9cc
+}
+.live-match .court-plan{padding-left:.4rem;font-weight:650;background:#edf4f8;border-left:4px solid #537c9b}
+.live-match .court-plan button{background:#d9ecee}
+.live-match .court-coach+.court-plan,.content:not([data-playback]) .court-plan button,[data-playback] .live-match .court-coach{display:none}
+[data-playback] .live-match .court-plan{display:flex}
+.live-match .scout-sheet{
+  position:fixed;inset:0;margin:auto;max-width:min(95vw,515px);width:95vw;max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+  border:0;padding:0 .85rem 1rem;border-radius:14px;background:#f8fbfc;color:#233b54;
+}
+.live-match .scout-sheet::backdrop{background:#0e223aab}
+.scout-sheet header{position:sticky;top:0;z-index:2;background:#233b54;color:white;margin:0 -.85rem .5rem;padding:.5rem .85rem}
+.scout-sheet small{display:block;font-size:.78rem}
+.live-match .scout-sheet header button{padding:.45rem .92rem;color:#183e4c;background:#b1e8e7}
+.scout-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.28rem}
+.scout-player{display:flex;align-items:center;gap:.35rem;margin-block:.32rem;overflow-wrap:anywhere}
+.scout-player canvas,.final-team canvas{width:25px;height:25px;image-rendering:pixelated}
+.scout-adjust{padding-block:.45rem;margin-block:.45rem;border-block:1px solid #bfd5dd}
+.scout-adjust label{display:grid;grid-template-columns:4.2rem minmax(0,1fr) 2rem;gap:.24rem;align-items:center;font-size:.88rem}
+.scout-adjust h3{font-size:.97rem;margin-bottom:.36rem}
+.scout-adjust input{accent-color:#326981;padding:0;min-height:42px}
+.scout-adjust select{grid-column:2/-1;min-width:0}
+.scout-adjust button{width:100%;margin-top:.3rem}
+.scout-sheet table{width:100%;table-layout:fixed;font-variant-numeric:tabular-nums;border-spacing:0}
+.scout-sheet table caption{font-weight:700;text-align:left;padding-block:.45rem}
+.scout-sheet table :is(td,th){text-align:center;padding:.34rem .1rem;border-bottom:1px solid #d2e2e7;white-space:normal;overflow-wrap:anywhere}
+.scout-sheet table th:first-child{width:4rem}
+.scout-sheet table b{color:#165867;padding:.14rem .32rem;background:#dbf1f1;border-radius:5px}
+.final-whistle.card{background:#233b54;color:white;padding:.78rem}
+.final-whistle>header{color:#c6ebf1;font-weight:600;font-size:.87rem}
+.final-whistle>div{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.35rem;padding:.55rem 0}
+.final-team{display:grid;place-content:center;gap:.24rem;text-align:center;overflow-wrap:anywhere}
+.final-team .art-person{display:flex;align-items:center;gap:.18rem;font-size:.84rem}
+.final-team strong,.final-whistle>div>b{color:#ffdb8b}
+.final-whistle>div>b{font-size:1.37rem}
+.final-whistle>p{text-align:center;color:white;background:#345674;font:600 .96rem/1.85 ui-monospace,monospace;border-radius:.4rem}
+@media (max-width:719px) and (orientation:portrait){
+  html[data-visual] .content:not([data-playback]) .live-match .court-coach~#court{
+    height:clamp(136px,min(76vw,calc(var(--match-space) - 577px)),350px)
+  }
+  html[data-visual] [data-playback] .live-match #court{height:clamp(200px,min(105vw,calc(var(--match-space) - 461px)),495px)}
+}
+@media (max-width:365px){
+  .live-match .court-coach .opening-choices button{font-size:.77rem}
+  .live-match .court-coach .coach-title strong{font-size:.8rem}
+  .live-match .court-coach .coach-title button,.live-match .court-advice button{font-size:.75rem}
+  .scout-player .art-portrait{display:none}
+}
+@media (orientation:landscape) and (min-width:550px) and (max-height:510px){
+  .live-match .court-plan,.live-match .court-advice,.live-match .coach-title{font-size:.78rem}
+  .live-match .court-plan button,.live-match .court-coach button{font-size:.77rem;min-height:36px}
+  .live-match .court-coach form#tactics{grid-template-columns:minmax(0,1fr) auto;gap:.25rem}
+  .live-match .court-coach #tactics label{grid-template-columns:minmax(0,1fr);font-size:0;gap:0}
+  .live-match .court-coach #tactics select{padding-inline:.2rem}
+}
+.live-match .scout-sheet header button{width:auto;flex:0 0 auto}
+.live-match .scout-sheet header small{color:#d4efff}
+.live-match .scout-sheet header div{line-height:1.5;font-variant-numeric:tabular-nums}
+.live-match .live-team .country-mark{margin-left:.18rem}
+.live-match .live-team>span{padding-block:.08rem}
+@media (max-width:719px) and (orientation:portrait){
+  html[data-visual] .live-match:has(.live-scoreline .art-person+.art-person) #court{
+    height:clamp(175px,min(103vw,calc(var(--match-space) - 520px)),435px)
+  }
+  html[data-visual] .content:not([data-playback]) .live-match:has(.live-scoreline .art-person+.art-person) .court-coach~#court{
+    height:clamp(132px,min(70vw,calc(var(--match-space) - 650px)),330px)
+  }
+}
+@media (max-height:670px) and (orientation:portrait){
+  .content:not([data-playback]) .live-match:has(.court-coach) .watch-controls{grid-row:5}
+}
+@media (orientation:landscape) and (max-height:510px) and (min-width:550px){
+  .content:not([data-playback]) .live-match:has(.court-coach) .watch-controls{grid-row:5;grid-column:1}
+  html[data-visual] .content:not([data-playback]) .live-match:has(.court-coach) #court{grid-row:1/5;height:max(160px,calc(var(--match-space) - 145px))}
+  .content:not([data-playback]) .live-match .court-coach{display:contents}
+  .content:not([data-playback]) .live-match .court-coach>*{grid-column:2}
+  .content:not([data-playback]) .live-match .coach-title{margin:0}
+}

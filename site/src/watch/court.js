@@ -15,6 +15,9 @@ const ink = '#10271f';
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
 export function mountWatchCourt(canvas) {
+  const local=Number(canvas.dataset?.localSide);
+  const names=local===0?['我方','对手']:local===1?['对手','我方']:local===-1?['金方','青方']:['A','B'];
+
   const ctx = canvas.getContext('2d', { alpha: false });
   let width = 0, height = 0, ratio = 1, last = null, disposed = false;
   function resize() {
@@ -85,7 +88,7 @@ export function mountWatchCourt(canvas) {
     groundLine(0,-w-.18,0,w+.18,'#f1dfad',2);
     for (const side of [0, 1]) {
       const marker = corners(frame.score.occupiedEnds[side] * (l + .52), 0);
-      label(side === 0 ? 'A' : 'B', marker.x, marker.y, { color: colors[side] });
+      label(names[side], marker.x, marker.y, { color: colors[side] });
     }
     if (frame.diagnostic?.target) {
       const target = project(frame.diagnostic.target);
@@ -103,7 +106,7 @@ export function mountWatchCourt(canvas) {
       dots(ground, radius + 1, '#101e20');
       line(ground, torso, color, 3);
       dots(torso, radius, color);
-      label((player.side === 0 ? 'A' : 'B') + (doubles ? player.slot % 2 + 1 : ''), torso.x, torso.y,
+      label(names[player.side] + (doubles ? player.slot % 2 + 1 : ''), torso.x, torso.y,
         { size: 9, color: ink });
       const { action } = player;
       const usingLeft = player.hand === 'left';

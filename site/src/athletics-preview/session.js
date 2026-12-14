@@ -7,6 +7,7 @@ import { RECRUITMENT_PROFILE } from './recruitment.js';
 import { OPERATIONS_PROFILE } from './operations.js';
 import { recoverLatest } from './latest-recovery.js';
 import { makeOperation, proposeOperation } from './play.js';
+import { planWeekBatch } from './week-batch.js';
 import { managementEnded } from './management.js';
 
 const ACTIVE = 'sd:m54:active-slot';
@@ -207,7 +208,7 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
     try { return await action(); } finally { inFlight = false; }
   }
 
-  function commit(command, { capture = false, fault } = {}) {
+  function commit(command, { capture = false, fault, worldLimit = 1 } = {}) {
     return exclusive(async () => {
       if (blocked || session.readOnly || !command) return { status: blocked ?? (session.readOnly ? 'read-only' : 'no-action') };
       if (pending().length) return { status: 'pending' };
@@ -216,11 +217,21 @@ export async function openTrial(descriptor, { slot, create = false, backup, stor
         if (stop) return stop;
         if (pending().length) return {status:'pending'};
       }
-      const operation = capture ? makeOperation(state, profile.source.context, command, { capture }) :
+      const group = latest && !capture && worldLimit>1 && command.type!=='advance-week';
+      const operation = group ? planWeekBatch(state,profile.source.context,command,worldLimit) :
+        capture ? makeOperation(state, profile.source.context, command, { capture }) :
         proposeOperation(state, profile.source.context, command);
       if (operation.status !== (capture ? 'accepted' : 'candidate')) return operation;
-      const request = await store.issue(session, [operation.row]);
-      storage.setItem(outboxKey(request), JSON.stringify(request));
+      const rows=group ? operation.rows : [operation.row];
+      let request=await store.issue(session,rows);
+      try { storage.setItem(outboxKey(request),JSON.stringify(request)); }
+      catch(error) {
+        if(rows.length===1 || error?.name!=='QuotaExceededError')throw error;
+        // setItem failure is atomic and no request has been submitted.
+        // Retain the original command's transaction id and retry it alone.
+        request=await store.issue(session,[rows[0]]);
+        storage.setItem(outboxKey(request),JSON.stringify(request));
+      }
       try {
         const result = await reconcile(request, { send: true, fault });
         return { ...result, clip: ['committed','already-confirmed'].includes(result.status) &&

@@ -244,16 +244,20 @@ export function operationsAccount(trial,management,ledger='') {
   const previous=entries.filter(row=>row.at.absoluteWeek===period-1 && row.reason!=='capital')
     .reduce((sum,row)=>sum+row.amountMinor,0);
   const regularIncome=management?.income??(active?sponsor.weekly:0);
-  const forecast=regularIncome-weeklyWages-(management?.maintenance??0)-trainingCost;
+  const regularExpenses=weeklyWages+(management?.maintenance??0)+trainingCost;
+  const forecast=regularIncome-regularExpenses;
 
   const income=items.filter(row=>row.amountMinor>0).reduce((sum,row)=>sum+row.amountMinor,0);
   const expenses=items.filter(row=>row.amountMinor<0).reduce((sum,row)=>sum-row.amountMinor,0);
-  const cell=(name,value,sign=false)=>`<div><dt>${name}</dt><dd${value<0?' class="cash-out"':''}>${value==null?'未知':
-    (sign&&value>0?'+':'')+money(value)+' <small>TST</small>'}</dd></div>`;
+  const cell=(name,value,sign=false,unit=true)=>`<div><dt>${name}</dt><dd${value<0?' class="cash-out"':''}>${value==null?'未知':
+    (sign&&value>0?'+':'')+money(value)+(unit?' <small>TST</small>':'')}</dd></div>`;
   const horizon=management && program.phase==='ready' ? outlookView(trial.state,management,reserved) : '';
-  const lines=active?'<strong>'+html(sponsor.name)+' · +'+money(sponsor.weekly)+' TST/周</strong>'+
-    '<small>周结入账 · '+html(labelWeek(sponsor.until).replace('赛季','季'))+'到期</small>':
-    '<strong>青羽运动 · +'+money(OPERATIONS_RATES.sponsor)+' TST/周</strong><small>签约后周结 · 有效期 52 周</small>';
+  const partner=active?
+    `<details data-office="sponsor"><summary>${html(sponsor.name)}<small>已生效 · 周结 +${money(sponsor.weekly)} TST/周</small></summary>
+      <p>主要赞助 · ${html(labelWeek(sponsor.until).replace('赛季','季'))}到期</p></details>`:
+    `<section class="club-sponsor-line" data-office="sponsor" aria-label="主要赞助">
+      <div><strong>青羽运动 · +${money(OPERATIONS_RATES.sponsor)} TST/周</strong><small>签约后周结 · 有效期 52 周</small></div>
+      ${btn('club-sponsor','接受基础赞助','primary')}</section>`;
   const when=ended?'结算周':'本周';
   const details=period==null?'<p>未找到结算周记录。</p>':
     (items.length?'<dl class="finance-grid">'+cell('经营收入',income,true)+cell('经营支出',-expenses||0)+'</dl>':
@@ -270,18 +274,20 @@ export function operationsAccount(trial,management,ledger='') {
   return `<section class="stack finance-dashboard" aria-label="俱乐部资金">
     ${confirmed?'<b>'+html(labelWeek(period))+'结算</b>':''}
     <dl class="finance-grid club-wallet">${cell('可用资金',availableCash(program))}${cell(when+'已入账净额',subtotal,true)}
-      ${cell('资金余额',program.finance.balanceMinor)}${cell('参赛预留',reserved)}</dl>
+      ${reserved||ended?cell('资金余额',program.finance.balanceMinor):''}${reserved?cell('参赛预留',reserved):''}</dl>
+    ${ended?'':`<section class="finance-block">
+      <h2>本周待结算 <small>${activity?'按已定训练':'按全队训练'}</small></h2>
+      <dl class="finance-grid week-forecast">
+        ${cell('预计收入',regularIncome,true,false)}${cell('预计支出',-regularExpenses||0,false,false)}${cell('预计净额',forecast,true)}
+      </dl>
+      <dl class="finance-grid cost-lines">
+        ${cell('周薪',-weeklyWages||0)}${cell(activity?'已定训练费':'训练费',-trainingCost||0)}
+        ${management?.maintenance?cell('设施维护',-management.maintenance):''}
+      </dl>
+      ${forecast<0&&!activity?'<div class="cash-warning">'+actionTab('training','查看训练安排')+'</div>':''}</section>`}
     <details class="club-ledger"><summary>资金账簿<small>${when}已入账明细${items.length?' · '+items.length+' 笔':''}</small></summary>
       ${details}${ledger}</details>
-    ${ended?'':`<section class="club-sponsor-line" data-office="sponsor" tabindex="-1" aria-label="主要赞助">
-      <div><small>主要赞助 · ${active?'已生效':'待接受'}</small>${lines}</div>
-      ${active?'':btn('club-sponsor','接受基础赞助','primary')}</section>
-    <section class="finance-block"><h2>${activity?'本周结算预计':'常规周预计 · 假设全队训练'}</h2>
-      <dl class="finance-grid">${cell('预计净额',forecast,true)}${cell('周薪',-weeklyWages)}
-        ${cell(activity?'已定训练费':'训练费',-trainingCost||0)}${cell(management?'常规收入':'已生效赞助',regularIncome)}
-        ${management?.maintenance?cell('设施维护',-management.maintenance):''}</dl>
-      ${forecast<0?'<div class="cash-warning"><p>预计亏损 '+money(-forecast)+' TST。</p>'+
-        (activity?'':actionTab('training','查看训练安排'))+'</div>':''}</section>`}
+    ${ended?'':partner}
     ${horizon}
     ${travel?' <details class="club-travel"><summary>参赛费用明细<small>最近 '+Math.min(6,trips.length)+' 站</small></summary><ul class="fact">'+travel+'</ul></details>':''}
     ${program.phase==='training-next' && !operations.tutorial.accounts && !ended?

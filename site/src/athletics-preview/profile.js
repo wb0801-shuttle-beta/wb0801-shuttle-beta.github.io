@@ -1,3 +1,4 @@
+import { worldPin } from '../world/mature-history.js';
 import { ATTRIBUTE_KEYS, starterAllocation } from '../core/attributes.js';
 import { createDraft, STARTER_TEMPLATES } from '../core/creation-draft.js';
 import { CATEGORIES, createEntityId, createPairId, isPairCategory } from '../core/identity.js';
@@ -19,7 +20,7 @@ import { validFounderLook } from '../watch/pixel-identity.js';
 export const PLAY_FORMAT = 'm54-athletics-preview-v1';
 export const FULL_GAME_PROFILE = 'full-game-preview-v1';
 export const DATABASE = 'shuttle-dynasty-pg4-isolated-m54-athletics';
-export const WRITER_EDITION = 74;
+export const WRITER_EDITION = 84;
 export const RUNTIME = 'm54-exact-js-v1';
 const randomToken = () => crypto.randomUUID().replaceAll('-', '');
 const keys = (value, fields) => value && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
@@ -73,7 +74,8 @@ function selectLineup(side, category) {
   return { MS: men.slice(0, 1), WS: women.slice(0, 1), MD: men, WD: women, XD: [men[1], women[1]] }[category];
 }
 
-export function createPlayProfile(descriptor) {
+export function createPlayProfile(descriptor) {return buildProfile(descriptor);}
+function buildProfile(descriptor,circuit) {
   if ([M7_PROFILE,RECRUITMENT_PROFILE,OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(descriptor?.format)) {
     const fields=['format','preset','profile','tokens','mode'];
     if (Object.hasOwn(descriptor,'founderLook')) {
@@ -86,17 +88,21 @@ export function createPlayProfile(descriptor) {
       if (descriptor.format!==FULL_GAME_PROFILE||descriptor.eventOpening!=='five-v1') throw new TypeError('未知开季赛历');
       fields.push('eventOpening');
     }
+    if (Object.hasOwn(descriptor,'circuit')) {
+      if(descriptor.eventOpening!=='five-v1'||descriptor.circuit!==worldPin(descriptor.tokens))throw new TypeError('未知开局羽坛');
+      fields.push('circuit');
+    }
     if (!keys(descriptor,fields) || !M7_MODES.includes(descriptor.mode) || descriptor.preset!==false) {
       throw new TypeError('未知开局方式');
     }
     const {format,mode,profile,tokens}=descriptor;
-    const {source}=createPlayProfile({format:format===FULL_GAME_PROFILE?FULL_WORLD_PLAY_FORMAT:WORLD_PLAY_FORMAT,preset:false,profile,tokens});
+    const {source}=buildProfile({format:format===FULL_GAME_PROFILE?FULL_WORLD_PLAY_FORMAT:WORLD_PLAY_FORMAT,preset:false,profile,tokens},descriptor.circuit);
     const {genesis,context}=source;
     return { source:{ ...source,id:format,
       genesis:{...genesis,program:initialClubProgram(genesis.development.career,mode)},
       context:{...context,openingProfile:M7_PROFILE,recovery:'latest-only',
         ...(format===FULL_GAME_PROFILE ? {fullGame:true} : {}),
-        ...(descriptor.eventOpening==='five-v1'?{eventOpening:'five-v1',templates:worldTemplates(profile.association,profile.sex,context.worldPolicy,'five-v1')} : {}),
+        ...(descriptor.eventOpening==='five-v1'?{eventOpening:'five-v1',templates:worldTemplates(profile.association,profile.sex,context.worldPolicy,'five-v1',descriptor.circuit)} : {}),
         ...(format!==M7_PROFILE ? {recruitmentProfile:RECRUITMENT_PROFILE} : {}),
         ...([OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(format) ? {operationsProfile:OPERATIONS_PROFILE} : {})} } };
   }
@@ -115,13 +121,13 @@ export function createPlayProfile(descriptor) {
   const { career } = createPlayable(draft, tokens).snapshot;
   const founder = career.entities.athletes[0];
   if (worldPolicy) {
-    const populationGroups=seedPopulation(career,founder,worldPolicy);
+    const populationGroups=seedPopulation(career,founder,worldPolicy,circuit);
     const templates=worldTemplates(association.code,sex,worldPolicy);
     const context={ authority:'tournament-official',playProfile:descriptor.format,worldPolicy,
-      templates,populationGroups,managedAthleteIds:[founder.id],teamAdmissions:[],teamAuthorizations:[] };
+      ...(circuit?{circuit}:{}),templates,populationGroups,managedAthleteIds:[founder.id],teamAdmissions:[],teamAuthorizations:[] };
     const ledger=createIndividualLedger(createRegistrationLedger(career,career.settlement.seedContext.worldSnapshotId),
       createDevelopmentSnapshot(career),{ rankings:true });
-    const genesis={ ...ledger,world:{ policy:worldPolicy,fields:[],population:[] } };
+    const genesis={ ...ledger,world:{ policy:worldPolicy,fields:[],population:[],...(circuit?{circuit}:{}) } };
     return { source:{ id:descriptor.format,kind:'sandbox',genesis,context } };
   }
   let sides;

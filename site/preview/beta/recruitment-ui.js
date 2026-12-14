@@ -118,18 +118,34 @@ export function recruitmentView(trial,{sex='',category='',page=0,bulk=false,pool
   const normal=guided||review?'':`<form id="r-draw" class="stack">${chips('pool',pools,pool,'卡池')}
     <div class="buttons"><button type="submit" name="count" value="1" class="soft" ${state.balance<1?'disabled':''}>单抽 · 1 券</button>
     <button type="submit" name="count" value="10" class="primary" ${state.balance<10?'disabled':''}>十连 · 10 券</button></div></form>`;
-  const latestBatch=state.candidates.at(-1)?.batchId;
+  const empty=state.candidates.length===0;
+  const room=`<section class="card stack recruitment-room">
+    <div class="recruit-hero">
+      <div><h1 id="r-intro-title" tabindex="-1">新秀招募</h1>
+        <b>${state.balance} <small>张招募券</small></b>
+        ${empty&&!review?'<small>新秀可保留 4 周</small>':''}
+      </div>
+      ${empty&&!review?'<div class="scout-deck" aria-hidden="true"><img src="./aurora/mark-light.svg" alt=""></div>':''}
+      ${btn('recruit-help','规则','quiet','aria-controls="recruit-help" aria-expanded="false"')}
+    </div>
+    <details id="recruit-help" hidden><summary>招募规则</summary><p>基础概率 R 60%／SR 30%／SSR 9%／UR 1%。三池共享 SR+ 10 抽、SSR+ 30 抽、UR 50 抽保底。实际长期分布受保底影响。专属十连含一名 SSR。</p>
+    <p>候选默认待签，四周到期。摒弃不可撤回，每满十人返一张券（${state.discardRemainder}/10）。</p></details>
+    ${guided?`<div class="dialogue">${portrait(program.friend.id)}<p><b>${html(program.friend.name)}</b>「我也报名了。一起看看！」</p></div>`:''}
+    ${review?'':`<div class="recruit-balance">
+      <label>UR 保底 · 还差 ${50-state.pity[2]} 抽<progress max="50" value="${state.pity[2]}"></progress></label>
+      <small>三池共享 <span>SR+ ≤ ${10-state.pity[0]} 抽</span><span>SSR+ ≤ ${30-state.pity[1]} 抽</span></small>
+    </div>`}
+    ${special}${normal}${review?btn('r-finish-intro','继续教学',empty?'primary':'soft'):''}</section>`;
+  // A filter with no matches is not an empty roster. Only hide the entire
+  // candidate desk once the last actual candidate is signed or released.
+  if(empty) return room;
+  const latestBatch=state.candidates.at(-1).batchId;
   const filtered=state.candidates.filter(row=>(!sex||row.athlete.sex===sex)&&(!category||specialties(row).includes(category)))
     .sort((a,b)=>Number(b.batchId===latestBatch)-Number(a.batchId===latestBatch));
   const pageIndex=Math.min(Math.max(0,page),Math.max(0,Math.ceil(filtered.length/pageSize)-1));
   const cards=filtered.slice(pageIndex*pageSize,(pageIndex+1)*pageSize);
   const gaps=rosterGaps(development.career,program.clubId);
-  return `<section class="card stack recruitment-room"><div class="recruit-hero"><div><h1>新秀招募</h1><b>${state.balance} <small>张招募券</small></b></div>${btn('recruit-help','规则','quiet')}</div>
-    ${guided?`<div class="dialogue">${portrait(program.friend.id)}<p><b>${html(program.friend.name)}</b>「我也报名了。一起看看！」</p></div>`:''}
-    <label>UR 保底 · 还差 ${50-state.pity[2]} 抽<progress max="50" value="${state.pity[2]}"></progress></label>${special}${normal}
-    <details id="recruit-help" hidden><summary>招募规则</summary><p>基础概率 R 60%／SR 30%／SSR 9%／UR 1%。三池共享 SR+ 10 抽、SSR+ 30 抽、UR 50 抽保底。实际长期分布受保底影响。专属十连含一名 SSR。</p>
-    <p>候选默认待签，四周到期。摒弃不可撤回，每满十人返一张券（${state.discardRemainder}/10）。</p></details>
-    ${review?btn('r-finish-intro','继续教学','soft'):''}</section>
+  return `${room}
     <section class="card stack"><div class="between"><h2 id="r-candidates-title" tabindex="-1">待签候选 (${state.candidates.length})</h2>
     ${cards.length?btn('r-bulk',bulk?'退出批量':'批量摒弃','quiet','aria-pressed="'+String(bulk)+'"'):''}</div>
     <details${sex||category?' open':''}><summary>筛选及阵容空位</summary><p>${gaps.map(({category,remaining})=>categories[category]+' '+remaining).join(' · ')}</p>

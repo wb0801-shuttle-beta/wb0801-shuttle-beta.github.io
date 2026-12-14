@@ -72,7 +72,7 @@ export function showWeekSummary(notice,trial,{before,result}={}) {
         highlight.dataset.action='training-review';
         highlight.dataset.id=athlete.id;
       }
-      highlight.textContent=athlete.name+' · '+weekSpotlight(hero.effect,hero.gain)+(active?'  ›':'');
+      highlight.textContent=athlete.name+' · '+weekSpotlight(hero.effect,hero.gain)+(active?' · 全队回顾 ›':'');
       line.append(highlight);
     }
   }

@@ -1,5 +1,6 @@
 // PG4 extension for exact, forward-only career histories. Never used for intake
 // of arbitrary JSON. A valid PG5 base and replayable requests remain authoritative.
+import {parseReplayRow} from '../core/replay-row.js';
 import {check,seal,verifySeal} from './incremental-contract.js';
 import {encodeCheckpoint,reconstructCheckpoint} from './archive-format.js';
 import {JSON_LIMITS,parseStrictJSON,digestJSON,digestSnapshot,utf8Bytes} from './encoding.js';
@@ -73,6 +74,50 @@ function packGroups(hot,groups){
   return {format:PAGE_FORMAT,layout,pages,bytes:total};
 }
 
+// Only the eight existing on-disk paths are special. Walk their common
+// ancestors in JS property order, splicing exact JSON member bytes rather
+// than serializing the entire growing season again. No value-dependent
+// placeholders: even a user string spelling a history path is literal data.
+const tree=new Map();
+for (const [i,path] of paths.entries()) {
+  let branch=tree;
+  for (const key of path.slice(0,-1)) {
+    if(!branch.has(key))branch.set(key,new Map());
+    branch=branch.get(key);
+  }
+  branch.set(path.at(-1),i);
+}
+function assemble(state,groups) {
+  const pieces=[];
+  function visit(item,branch){
+    pieces.push('{');
+    let comma=false;
+    for(const key of Object.keys(item)){
+      const node=branch.get(key);
+      const raw=node===undefined ? text(item[key]) : null;
+      if(raw===undefined)continue;
+      if(comma)pieces.push(',');
+      pieces.push(text(key),':');
+      comma=true;
+      if(node===undefined)pieces.push(raw);
+      else if(node instanceof Map)visit(item[key],node);
+      else {
+        const {map,keys,entries}=groups[node];
+        pieces.push(map?'{':'[');
+        for(let i=0;i<entries.length;i++){
+          if(i)pieces.push(',');
+          if(map)pieces.push(text(keys[i]),':');
+          pieces.push(entries[i].raw);
+        }
+        pieces.push(map?'}':']');
+      }
+    }
+    pieces.push('}');
+  }
+  visit(state,tree);
+  return pieces.join('');
+}
+
 // One private replay window per latest-only engine. A session never supplies
 // cache data. Only a newly verified local handle can be resumed; a sibling,
 // re-open, interrupted write or stale descendant goes through the normal decoder.
@@ -83,19 +128,12 @@ export function createReplayWindow() {
   function drop() { current=timer=undefined; }
   // A canonical JSON round trip matters here: unnormalised objects can retain
   // aliases, negative zero or undefined members across a durable boundary.
-  function immutable(value) {
-    if (value && typeof value==='object') {
-      for (const field of Object.values(value)) immutable(field);
-      Object.freeze(value);
-    }
-    return value;
-  }
   function member(value) {
     const known=rows.get(value);
     if (known) return known;
     const raw=text(value);
     check(typeof raw==='string','invalid history member');
-    const parsed=immutable(JSON.parse(raw));
+    const parsed=parseReplayRow(raw);
     const result={parsed,raw,size:utf8Bytes(raw)};
     if (parsed && typeof parsed==='object') rows.set(parsed,result);
     return result;
@@ -107,6 +145,7 @@ export function createReplayWindow() {
       const name=path.at(-1),stream=current.streams[i];
       parentOf(state,path,false)[name]=name==='loads'?{...stream}:stream.slice();
     }
+    if(current.settled)state.development.career.settlement.receipts=current.settled.slice();
     return state;
   }
   async function prepare(state,paged) {
@@ -121,7 +160,16 @@ export function createReplayWindow() {
       const entries=keys.map(key=>member(source[key]));
       const normalized=map?Object.fromEntries(keys.map((k,i)=>[k,entries[i].parsed])):entries.map(e=>e.parsed);
       streams.push(normalized);
-      if(paged)groups.push({map,keys,entries});
+      groups.push({map,keys,entries});
+    }
+    // M1 receipts remain inside page zero on disk. In memory we can retain
+    // detached, immutable members so a verified ruling does not have to replay
+    // every shuttle of the match on every subsequent week opening.
+    const source=remaining.development.career.settlement;
+    let settled;
+    if(Array.isArray(source?.receipts)){
+      settled=source.receipts.map(row=>member(row).parsed);
+      remaining.development.career.settlement={...source,receipts:[]};
     }
     const hot=text(remaining);
     const publications=streams[paths.findIndex(p=>p.at(-1)==='publications')];
@@ -132,7 +180,8 @@ export function createReplayWindow() {
     if (paged) {
       // Same ordered pages as encodePages, with exact local row bytes. Neither a
       // backup nor a durable read can enter with cached hashes or lengths.
-      snapshot=packGroups(hot,groups);
+      if(settled)remaining.development.career.settlement=source;
+      snapshot=packGroups(settled?text(remaining):hot,groups);
       const {pages,layout,bytes}=snapshot;
       const hashes=[];
       for (const [i,page] of pages.entries()) {
@@ -141,11 +190,11 @@ export function createReplayWindow() {
       digest=await digestJSON(PAGE_FORMAT,{layout,bytes,hashes});
       pageIndex={pages:[...pages],hashes};
     } else {
-      snapshot=text(state);
+      snapshot=assemble(state,groups);
       digest=await digestSnapshot(snapshot);
     }
     const result={snapshot,digest,publicationDigest};
-    pending.set(result,{hot,streams,publications,publicationDigest,pageIndex});
+    pending.set(result,{hot,streams,settled,publications,publicationDigest,pageIndex});
     return result;
   }
   function remember(handle,result) {

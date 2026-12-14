@@ -1,3 +1,5 @@
+import { archiveIndex } from './mature-history.js';
+import { historicPlayers } from './mature-seed.js';
 import { ATTRIBUTE_KEYS } from '../core/attributes.js';
 import { createEntityId, createPairId, isPairCategory } from '../core/identity.js';
 import { createPhysique, readAthleteBody } from '../core/physique.js';
@@ -36,7 +38,7 @@ export function worldEnabled(context) {
   return policy!==null && context.worldPolicy===policy;
 }
 
-export function seedPopulation(career, founder, policy=WORLD_POLICY) {
+export function seedPopulation(career, founder, policy=WORLD_POLICY,circuit) {
   const { entities, nextSerial } = career;
   const europe = { id:createEntityId(career.careerId,'association',nextSerial.association++),code:french.code,name:french.name };
   entities.associations.push(europe);
@@ -46,7 +48,12 @@ export function seedPopulation(career, founder, policy=WORLD_POLICY) {
   const expanded = policy===FULL_WORLD_POLICY;
   entities.athletes = [founder];
   entities.pairs = [];
-  for (const association of groups) for (const sex of ['female','male']) {
+  if(circuit){
+    const people=historicPlayers(archiveIndex(circuit),career.careerId,groups);
+    if(nextSerial.athlete!==3)throw new Error('开局球员序号不一致');
+    entities.athletes.push(...people);
+    nextSerial.athlete+=people.length;
+  }else for (const association of groups) for (const sex of ['female','male']) {
     const ages = !expanded?[20,38]:association===home?[20,22,25,38]:[21,24];
     for (const age of ages) entities.athletes.push(namedAthlete(career,nextSerial.athlete++,association,sex,1,age));
   }
@@ -131,8 +138,8 @@ function pairPopulation(career, athletes, existing, managed, expanded=false) {
   return result;
 }
 
-export function worldTemplates(home, sex, policy=WORLD_POLICY, opening) {
-  if (policy===FULL_WORLD_POLICY) return fullWorldTemplates(home,opening==='five-v1');
+export function worldTemplates(home, sex, policy=WORLD_POLICY, opening,circuit) {
+  if (policy===FULL_WORLD_POLICY) return fullWorldTemplates(home,opening==='five-v1',circuit);
   const foundation = sex==='female' ? 'WS' : 'MS';
   const counterpart = foundation==='WS' ? 'MS' : 'WS';
   const legacy=policy===LEGACY_WORLD_POLICY;
@@ -169,7 +176,7 @@ export function worldTemplates(home, sex, policy=WORLD_POLICY, opening) {
   });
 }
 
-function fullWorldTemplates(home,five) {
+function fullWorldTemplates(home,five,circuit) {
   const singles=['MS','WS'], doubles=['MD','WD','XD'];
   const asia=home==='CHN'?'CHN':'MYS';
   // The first free week is W1 for a direct club and W2 for the tutorial.
@@ -206,7 +213,7 @@ function fullWorldTemplates(home,five) {
     const ranking=domestic||continental?'none':qualificationKind?'qualified':'selection-order';
     const representation=continental?'host-confederation':domestic?'host-association':
       qualificationKind?'special-qualification':'open';
-    const capacity=base.level==='local'&&weekOfSeason===1?4:2;
+    const capacity=circuit?(weekOfSeason===2||['super-1000','world-championships'].includes(base.level)?8:4):base.level==='local'&&weekOfSeason===1?4:2;
     const venue=host==='VCT'?'金斯敦（圣文森特）':venues[host];
     return { ...base,key:'m6-'+key,name:`${venue} · ${name}`,weekOfSeason,sourceId:FULL_WORLD_POLICY,
       scope:'sandbox',categories,cycle:{seasons,firstSeason},
@@ -214,7 +221,7 @@ function fullWorldTemplates(home,five) {
       entryWindow:{openWeeksBefore:0,closeWeeksBefore:0},
       eligibility:{representation,ranking,qualificationKind,bwfRankingEvent:!domestic&&!continental,
         ...(ranking!=='none'?{rankingWeeksBefore:qualificationKind?2:0}:{})},
-      ...(five && key==='home-opening' ? {categoryStages:Object.fromEntries(doubles.map(category=>
+      ...(five && !circuit && key==='home-opening' ? {categoryStages:Object.fromEntries(doubles.map(category=>
         [category,[{key:'main',kind:'knockout',capacity:2}]]))} : {}),
       stages:[{key:'main',kind:'knockout',capacity}],team:null };
   });
@@ -231,7 +238,7 @@ function fullWorldTemplates(home,five) {
       rulesProfileId:'m52b-gcr8-team-sandbox-v1',cycle:{seasons,firstSeason},
       venue:{key:host.toLowerCase()+'-m6',name:venue,associationCode:host,confederation:confederation(host)},
       entryWindow:{openWeeksBefore:0,closeWeeksBefore:0},categories:[...new Set(lineup)],
-      stages:[{key:'finals',kind:'knockout',capacity:2}],
+      stages:[{key:'finals',kind:'knockout',capacity:circuit&&base.kind==='club-team'?4:2}],
       team:{lineup,matchesToWin:2,maxAppearances:lineup.includes('XD')?1:2} };
   });
   return [...individual,...teamStops];
@@ -354,7 +361,7 @@ export function worldCandidates(state, context, edition, project, includePlayer,
       rows.get(id).condition.fatigue<69 && readInjuryRestrictions(rows.get(id).health).match.eligible))
     .map(entry=>({ ...entry,application:candidate(entry), prior:used?entry.athleteIds.filter(id=>used.has(id)).length:0, points:points.get(entry.entrant.id) ?? 0,
       preference:stream(career,`entry:${project.id}:${entry.entrant.id}`).integer(0,300)+entry.athleteIds.reduce((value,id)=>value+rows.get(id).condition.energy,0)/entry.athleteIds.length }))
-    .filter(entry=>eligible(entry.application)).sort((a,b)=>b.points-a.points || a.prior-b.prior || b.preference-a.preference || ordering(a.entrant.id,b.entrant.id));
+    .filter(entry=>eligible(entry.application)).sort((a,b)=>(context.circuit?a.prior-b.prior:0) || b.points-a.points || a.prior-b.prior || b.preference-a.preference || ordering(a.entrant.id,b.entrant.id));
   const occupied=new Set(player ? ours.athleteIds : []);
   const field=player ? [player] : [];
   for (const entry of ai) {
@@ -413,7 +420,7 @@ export function populationAtSeasonBoundary(snapshot, context, hiringFeedback=fal
     const present=athletes.filter(row=>row.status==='active' && !managed.has(row.id) && row.sex===sex && row.associationId===associationId).length;
     const represented=athletes.filter(row=>row.status==='active' && managed.has(row.id) && row.id!==career.opening.athleteId &&
       row.sex===sex && row.associationId===associationId).length;
-    const baseline=expanded&&associationId===context.populationGroups[0]?4:2;
+    const baseline=(expanded&&associationId===context.populationGroups[0]?4:2)*(context.circuit?2:1);
     const target=hiringFeedback ? Math.max(expanded?2:1,baseline-represented) : baseline;
     for (let i=present; i<target; i++) {
       const key=hiringFeedback ? 'supply:'+week+':'+associations.get(associationId).code+':'+sex+':'+i : serial;

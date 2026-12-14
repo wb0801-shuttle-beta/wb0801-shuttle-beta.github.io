@@ -1,3 +1,4 @@
+import { isReplayRow } from '../core/replay-row.js';
 import { PARAMETERS } from '../match/parameters.js';
 import { stepCompetition } from '../match/doubles.js';
 import { DOUBLES_PLANS } from '../match/doubles-court.js';
@@ -96,6 +97,10 @@ export function validateLiveMatchLoad(snapshot, matchId) {
 // immutable rules belong to this module instance; career bindings are always
 // checked again below. Keep a bounded prefix so a sequential season scan
 // cannot evict the next record just before it is needed.
+// Keep an exact identity witness only for immutable terminal loads. Every
+// associated receipt, its order, career, match and current binding must match.
+// There are no strong roots into an old world once its replay window expires.
+const witnessed = new WeakMap();
 const validated = new Map();
 const replayBudget = 4 * 1024 * 1024; // UTF-16 code units; <= 8 MiB of string content
 let replaySize = 0;
@@ -141,8 +146,18 @@ export function validateMatchLoadHistory(snapshot, matchId) {
   const origin = load?.origin ?? (load?.checkpoint.state.seq === 0 ? load.checkpoint : null);
   const invalid = () => { throw new RangeError('invalid match load history'); };
   if (!origin || !boundToCareer(career, origin) || savedReceipts[0]?.command.type !== 'start-match') invalid();
+  const reusable = load.summary && isReplayRow(load) && savedReceipts.every(isReplayRow);
+  if (reusable) {
+    const prior=witnessed.get(load);
+    if (prior && prior.careerId===career.careerId && prior.matchId===matchId &&
+        savedReceipts.length===prior.receipts.length && savedReceipts.every((row,i)=>row===prior.receipts[i])) return true;
+  }
+  const remember=()=>{
+    if (reusable) witnessed.set(load,{careerId:career.careerId,matchId,receipts:savedReceipts});
+    return true;
+  };
   const evidence = replayEvidence(career.careerId, matchId, load, savedReceipts);
-  if (evidence !== null && validated.get(matchId) === evidence) return true;
+  if (evidence !== null && validated.get(matchId) === evidence) return remember();
   const { state: start, collector } = readCheckpoint(origin);
   if (start.seq !== 0 || start.phase !== 'serve' || start.timeMs !== 0 ||
       !same(start.rng, savedReceipts[0].cursor)) invalid();
@@ -193,7 +208,7 @@ export function validateMatchLoadHistory(snapshot, matchId) {
       replaySize = nextSize;
     }
   }
-  return true;
+  return remember();
 }
 
 export function findConfirmedRulingLoad(snapshot, receipt) {

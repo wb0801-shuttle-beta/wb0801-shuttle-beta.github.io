@@ -1,3 +1,4 @@
+import { dressRig } from './pixel-atelier.js';
 // Original ART-K1 extension. The athlete's own crest, shirt, head and racket
 // remain the source of truth. The additional pixel pieces are cached beside
 // that exact tinted sprite; no timeline, random stream or persistent state.
@@ -40,7 +41,7 @@ function prepare({sprite,skin,uniform,view,left}) {
   stamp(0,12,['.XXXXX.....','XapthXX....','XgwwrawXX..','XggarrrwwX.','XwwwwwwwwwX','.XXXXXXXXX.']);
   stamp(12,12,['.XXXX......','XapptXX....','XawwwrrX...','XwwgarawXX.','.XXwwwrrwwX','...XXXXXXX.']);
   // Tee hem, original trim colors, both authentic lower-kit variants.
-  stamp(24,12,uniform?.bottom==='skirt'?
+  stamp(24,12,(sprite.costume?.skirt ?? (uniform?.bottom==='skirt'))?
     ['..XXXXXXXXXXXXXXX..','..XggagggagggaggX..','.XggaaggagaggaggX..','.XgaaggagagagagagX.',
      '.XgagggagagagaggbX.','XagagagagagagagabbX','XtttttttttttttttttX','XbbbbbbbbbbbbbbbbbX','XXXXXXXXXXXXXXXXXXX']:
     ['.XXXXXXXXXXXXXXXXX.','.XaagggggggggggbbX.','.XhggggggaggggggbX.','XghggggggbggggghgbX',
@@ -65,6 +66,7 @@ function prepare({sprite,skin,uniform,view,left}) {
       c.restore();
     }
   }
+  dressRig(c,sprite.costume,skin);
   atlasBySprite.set(sprite,sheet);
   return sheet;
 }
@@ -125,7 +127,7 @@ export function paintService(ctx,detail,pose) {
   }
   const step=stride>0?1:-1;
   leg(step);leg(-step);
-  const skirt=uniform?.bottom==='skirt';
+  const skirt=(sprite.costume?.skirt ?? (uniform?.bottom==='skirt'));
   ctx.drawImage(sheet,24,12,19,skirt?9:7,hip-9.5,waist+.5,19,skirt?9:7);
 
   function arm(dir,handX,handY,handTile) {
@@ -134,8 +136,8 @@ export function paintService(ctx,detail,pose) {
     const elbowX=joint?(joint.x-x)/sx:(ax+handX)*.5+dir*3;
     const elbowY=joint?(joint.y-y)/sy:(shoulderY+handY)*.5+3-energy*1.5;
     part(ctx,sheet,18,0,5,9,ax,shoulderY,elbowX,elbowY,6,1.5);
-    part(ctx,sheet,8,0,9,9,ax,shoulderY,ax+(elbowX-ax)*.65,shoulderY+(elbowY-shoulderY)*.65,8,2);
-    part(ctx,sheet,18,0,5,9,elbowX,elbowY,handX,handY,5.5,1.5);
+    if(!sprite.costume?.sleeveless)part(ctx,sheet,8,0,9,9,ax,shoulderY,ax+(elbowX-ax)*.65,shoulderY+(elbowY-shoulderY)*.65,8,2);
+    part(ctx,sheet,dir===sign&&sprite.costume?.band?66:18,0,5,9,elbowX,elbowY,handX,handY,5.5,1.5);
     ctx.drawImage(sheet,handTile,0,7,7,handX-3.5,handY-3.5,7,7);
   }
   const pinching=pose.shuttle&&Math.abs(freeX-(pose.shuttle.x-x)/sx)<7&&freeY<(pose.shuttle.y-y)/sy;

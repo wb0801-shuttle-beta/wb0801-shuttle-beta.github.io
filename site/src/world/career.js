@@ -129,6 +129,15 @@ export function worldTeamAction(state,editionId,context,options) {
     const noField=scoped.teamAuthorizations.find(row=>row.editionId===editionId&&row.kind==='resolve-edition');
     if(noField)return {type:'team',editionId,action:{kind:'resolve-edition',resolution:noField.resolution,reason:noField.reason}};
   }
+  if(context.circuit&&record.edition.kind==='club-team'){
+    const permissions=scoped.teamAuthorizations.filter(row=>row.editionId===editionId);
+    // Both unfieldable sides must be witnessed before adjudicating. After a
+    // reload the saved withdrawal is already excluded from this authorizer.
+    const absent=permissions.find(row=>row.kind==='withdraw-team');
+    if(absent)return {type:'team',editionId,action:{kind:'withdraw-team',teamId:absent.teamId}};
+    const ruling=permissions.find(row=>row.kind==='rule-tie');
+    if(ruling)return {type:'team',editionId,action:{kind:'rule-tie',tieKey:ruling.tieKey,reason:'withdrawal'}};
+  }
   const command=teamAction(state,editionId,scoped,options);
   const action=command?.action;
   if(action?.kind!=='child'||action.action.kind!=='start')return command;

@@ -256,6 +256,22 @@ export function settleClubAction(state,next,request,at,context) {
     operations={...operations,trips:[...operations.trips,trip]};
     clubFacts.reserve={editionId,teamId,amount:held};
   }
+  if (type==='team' && state.world?.circuit && request.command.action.kind==='submit-lineup') {
+    const {editionId,action:{tieKey,side,lineup}}=request.command;
+    const trip=operations.trips.find(row=>row.editionId===editionId && row.teamId);
+    const tie=next.patch.teamCompetitions?.find(row=>row.edition.id===editionId)?.ties[tieKey];
+    if(trip&&tie?.teamIds[side]===trip.teamId) {
+      // Release any unused seat and charge a travelling reserve once, on
+      // actual entry to court. Do not charge again for semifinal travellers.
+      const reserved=[...new Set(lineup.flat())].filter(id=>!trip.paid.includes(id));
+      if(reserved.length!==trip.reserved.length||reserved.some(id=>!trip.reserved.includes(id))) {
+        const held=tripHold(trip.rate,reserved,trip.paid);
+        if(held-trip.held>availableCash(program))return reject('club-travel-insufficient');
+        operations={...operations,trips:operations.trips.map(row=>row===trip?{...row,reserved,held}:row)};
+        clubFacts.reserve={editionId,teamId:trip.teamId,amount:held-trip.held};
+      }
+    }
+  }
   if (type==='team' && request.command.action.kind==='child' && request.command.action.action.kind==='start') {
     const {editionId,action:{tieKey,index}}=request.command;
     const trip=operations.trips.find(row=>row.editionId===editionId && row.teamId);

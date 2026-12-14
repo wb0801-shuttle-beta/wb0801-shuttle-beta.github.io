@@ -781,15 +781,27 @@ export function proposeIndividual(state, request, context = {}) {
   return result.status === 'candidate' ? { status: result.status, proposal: result.proposal } : result;
 }
 
+// The preview scheduler needs a view of the next legal decision without
+// running a second disposable simulation. It may only use this as a proposal:
+// acceptIndividual still recomputes and verifies each receipt at submission.
+function plannedState(state,result) {
+  const { request: { transactionId, parentRevision, revision, command }, at, proof } = result.proposal;
+  const receipt = { transactionId, parentRevision, revision, command, at, proof };
+  return { ...state, ...result.next.patch, revision, clock: result.clock, receipts: [...state.receipts, receipt] };
+}
+
+export function projectIndividual(state,request,context={}) {
+  if(request?.command?.type==='legacy-retire')return reject('invalid-week-operation');
+  const result=plan(state,request,context,false);
+  return result.status==='candidate'?{status:'candidate',projected:plannedState(state,result)}:result;
+}
+
 export function acceptIndividual(state, proposal, context = {}, { capture = false } = {}) {
   if (!exact(proposal, ['request', 'at', 'proof'])) return reject('invalid-proposal');
   const result = plan(state, proposal.request, context, capture);
   if (result.status !== 'candidate') return result;
   if (!same(result.proposal, proposal)) return reject('proposal-mismatch');
-  const { request: { transactionId, parentRevision, revision, command }, at, proof } = result.proposal;
-  const receipt = { transactionId, parentRevision, revision, command, at, proof };
-  return { status: 'accepted', state: { ...state, ...result.next.patch, revision, clock: result.clock,
-    receipts: [...state.receipts, receipt] }, ...(capture ? { clip: result.next.clip ?? null } : {}) };
+  return { status: 'accepted', state: plannedState(state,result), ...(capture ? { clip: result.next.clip ?? null } : {}) };
 }
 
 export function verifyIndividualLedger(saved, genesis, contextAt = () => ({})) {

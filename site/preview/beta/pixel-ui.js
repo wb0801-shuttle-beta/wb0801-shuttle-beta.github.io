@@ -1,4 +1,4 @@
-import { flagFor, PIXEL_VARIANT, resolveFounderLook, resolveVisualDNA } from '../../src/watch/pixel-identity.js';
+import { ATELIER_VERSION, atelierLookFromSeed, flagFor, PIXEL_VARIANT, resolveFounderLook, resolveVisualDNA } from '../../src/watch/pixel-identity.js';
 import { loadPixelCatalog } from '../../src/watch/pixel-assets.js';
 import { mountPixelCourt } from '../../src/watch/pixel-court.js';
 import { cleanProgramCommand, controlledAthletes } from '../../src/athletics-preview/club-program.js';
@@ -40,12 +40,23 @@ function gearOf(trial) {
 }
 const athletesOf = trial=>[...trial.state.development.career.entities.athletes,...(trial.state.program?.friend?[trial.state.program.friend]:[])];
 const founderIdentity=(trial,founder)=>resolveFounderLook(founder.sex,trial.descriptor.founderLook) ?? resolveVisualDNA(founder);
-const signedDNA = trial => {
-  const identities=new Map(trial.state.program?.signatures?.filter(row=>row.source).map(row=>[row.athleteId,row.source.visualDNA]));
-  const founder=athletesOf(trial).find(row=>row.id===trial.state.development.career.opening.athleteId);
+// Preserve the receipt's pinned face/hair. Only careers started with the new
+// creator get personal accessories; use the same seed before/after signing.
+function recruitDress(trial,dna,athlete) {
+  if (!dna || trial.descriptor.founderLook?.version!==ATELIER_VERSION || !athlete?.appearance?.seed) return dna;
+  const {sex,appearance}=athlete;
+  const look=atelierLookFromSeed(sex,appearance.seed);
+  return {...dna,atelier:resolveFounderLook(sex,look).atelier};
+}
+const signedDNA = (trial,byId) => {
+  const identities=new Map(trial.state.program?.signatures?.filter(row=>row.source).map(row=>
+    [row.athleteId,recruitDress(trial,row.source.visualDNA,byId.get(row.athleteId))]));
+  const friend=trial.state.program?.friend;
+  if (friend) identities.set(friend.id,recruitDress(trial,resolveVisualDNA(friend),friend));
+  const founder=byId.get(trial.state.development.career.opening.athleteId);
   if (founder) identities.set(founder.id,founderIdentity(trial,founder));
   for (const {athleteId,look} of trial.state.program?.legacy?.lineage??[]) {
-    const athlete=athletesOf(trial).find(row=>row.id===athleteId);
+    const athlete=byId.get(athleteId);
     if (athlete) identities.set(athleteId,resolveFounderLook(athlete.sex,look) ?? resolveVisualDNA(athlete));
   }
   return identities;
@@ -57,14 +68,29 @@ const painter = (source,width,height) => {
   return image;
 };
 
-export function previewFounder(mark,{sex,appearanceSeed,founderLook}) {
+const kitWindows={wrist:[31,40,13],bottom:[37,49,22],racket:[20,17,21],shoes:[33,51,30]};
+function swatch(source,x,y,w,h=w) {
+  const tile=document.createElement('canvas');
+  tile.width=w;tile.height=h;
+  tile.getContext('2d').drawImage(source,x,y,w,h,0,0,w,h);
+  return tile;
+}
+export function previewFounder(mark,{sex,appearanceSeed,founderLook,hand}) {
   if (!pixelEnabled || !mark) return;
   const dna=resolveFounderLook(sex,founderLook) ?? resolveVisualDNA({sex,appearance:{seed:appearanceSeed,revision:1}});
   const signature=JSON.stringify(dna);
   mark.dataset.dna=signature;
   const body=mark.hasAttribute('data-creation-portrait');
-  void load().then(assets=>body?assets.frame(dna,matchWardrobes({identity:assets.teams,registry:assets.crests,managedSides:[true,false]})[0],'front','idle',false).ready:assets.portrait(dna)).then(image=>{
-    if (image && mark.isConnected && mark.dataset.dna===signature) mark.replaceChildren(painter(image,body?96:28,body?80:28));
+  const crop=kitWindows[mark.closest('[data-look-option]')?.dataset.trait];
+  const left=body&&hand==='left';
+  mark.dataset.hand=left?'left':'right';
+  void load().then(assets=>{
+    if(!body&&!crop)return assets.portrait(dna);
+    const [style]=matchWardrobes({identity:assets.teams,registry:assets.crests,managedSides:[true,false]});
+    return assets.frame(dna,style,'front','idle',left).ready;
+  }).then(image=>{
+    if (!image || !mark.isConnected || mark.dataset.dna!==signature || (mark.dataset.hand==='left')!==left) return;
+    mark.replaceChildren(crop?swatch(image,...crop):painter(image,body?96:28,body?80:28));
   }).catch(()=>{});
 }
 
@@ -83,6 +109,13 @@ export function previewFounding(form,trial) {
     for (const choice of controls) choice.setAttribute('aria-pressed',String(choice.value===form.elements.crest.value));
   };
   form.addEventListener('click',event=>{
+    const pair=event.target.closest('[data-kit-pair]');
+    if(pair){
+      form.elements.primary.value=pair.dataset.kitPair;
+      form.elements.secondary.value=pair.dataset.accent;
+      form.elements.primary.dispatchEvent(new Event('input',{bubbles:true}));
+      return;
+    }
     const pattern=event.target.closest('[data-pattern-choice]');
     if(pattern){
       form.elements.pattern.value=pattern.value;
@@ -107,6 +140,15 @@ export function previewFounding(form,trial) {
       const version=++sequence;
       const gear=Object.fromEntries(new FormData(form));
       const [style]=matchWardrobes({identity:assets.teams,registry:assets.crests,gear,managedSides:[true,false]});
+      for(const choice of form.querySelectorAll('[data-kit-pair]'))
+        choice.setAttribute('aria-pressed',String(choice.dataset.kitPair===gear.primary&&choice.dataset.accent===gear.secondary));
+      for(const choice of form.querySelectorAll('[data-pattern-choice]')){
+        const tile=choice.querySelector('span');
+        if(!tile)continue;
+        void assets.frame(dna,{...style,pattern:choice.value},'front','idle',false).ready.then(image=>{
+          if(image&&tile.isConnected&&version===sequence)tile.replaceChildren(swatch(image,36,40,24,16));
+        });
+      }
       const [sprite,crest]=await Promise.all([
         assets.frame(dna,style,'front','idle',founder.hand==='left').ready,
         assets.crestIcon(style.crest,style.crestVersion)
@@ -120,7 +162,7 @@ export function previewFounding(form,trial) {
         if (image && choice.isConnected) choice.prepend(painter(image,image.width,image.height));
       }).catch(()=>{});
     }
-    form.addEventListener('input',()=>{void update().catch(()=>{});});
+    form.addEventListener('input',e=>{if(e.target.name!=='name')void update().catch(()=>{});});
     return update();
   }).catch(()=>{});
 }
@@ -153,10 +195,20 @@ export function decoratePixel(root,trial) {
     if (!root.isConnected || root.querySelector('[data-wardrobe] form select[name="pattern"] option')) return;
     const athletes=new Map(athletesOf(trial).map(row=>[row.id,row]));
     const recruitment=trial.state.program?.recruitment;
-    const identities=signedDNA(trial);
+    const identities=signedDNA(trial,athletes);
     for (const candidate of recruitment?.candidates??[]) {
       athletes.set(candidate.id,candidate.athlete);
-      identities.set(candidate.id,candidate.visualDNA);
+      identities.set(candidate.id,recruitDress(trial,candidate.visualDNA,candidate.athlete));
+    }
+    const crestMarkers=root.querySelectorAll('[data-official-crest]');
+    for (const marker of crestMarkers) {
+      const rep=verifiedClub(trial,assets);
+      if (!rep || rep.id!==marker.dataset.officialCrest) continue;
+      void Promise.resolve(assets.crestIcon(trial.state.program.wardrobe.crest,2)).then(image=>{
+        if (!image || !marker.isConnected) return;
+        marker.replaceChildren(painter(image,image.width,image.height));
+        marker.hidden=false;
+      }).catch(()=>{});
     }
     const associations=codesOf(trial);
     for (const mark of root.querySelectorAll('[data-portrait]')) {
@@ -171,7 +223,7 @@ export function decoratePixel(root,trial) {
       }).catch(()=>{});
     }
     for (const mark of root.querySelectorAll('[data-recruit-sprite]')) {
-      const id=mark.dataset.recruitSprite, athlete=athletes.get(id), dna=identities.get(id);
+      const id=mark.dataset.recruitSprite, athlete=athletes.get(id), dna=identities.get(id) ?? (athlete && resolveVisualDNA(athlete));
       if (!athlete||!dna)continue;
       const [style]=matchWardrobes({identity:assets.teams,registry:assets.crests,gear:gearOf(trial),managedSides:[true,false]});
       void assets.frame(dna,style,'front','idle',athlete.hand==='left').ready.then(image=>{
@@ -213,15 +265,20 @@ function showAssociation(marker,code) {
   marker.hidden=!code;
 }
 
-function teamUniforms(trial,projection,nations,assets) {
+function verifiedClub(trial,assets) {
   const {program,development}=trial.state;
   const club=development.career.entities.clubs.find(row=>row.id===program?.clubId);
   const gear=program?.wardrobe;
   const verified=club && gear && cleanProgramCommand({...gear,type:'m7-found',name:club.name}) &&
     assets.crests.crests.some(row=>row.id===gear.crest && row.version===2);
+  return verified?club:null;
+}
+
+function teamUniforms(trial,projection,nations,assets) {
+  const club=verifiedClub(trial,assets),gear=trial.state.program?.wardrobe;
   const managedSides=projection.members.map((_,i)=>{
     const rep=projection.representatives?.[i];
-    return Boolean(verified && rep?.kind==='club' && rep.id===club.id);
+    return Boolean(club && rep?.kind==='club' && rep.id===club.id);
   });
   // Keep the existing contrast choice, but never present a demo club or a
   // browser-local cosmetic as the identity of an actual team.
@@ -246,7 +303,7 @@ export function mountAppearanceCourt(canvas,trial,projection,team,{practice=fals
   void load().then(assets=>{
     if (disposed) return;
     const athletes=athletesOf(trial);
-    const identities=signedDNA(trial);
+    const identities=signedDNA(trial,new Map(athletes.map(row=>[row.id,row])));
     const roster=new Map(athletes.map(row=>[row.id,identities.get(row.id) ?? resolveVisualDNA(row)]));
     let uniforms;
     if (team) uniforms=teamUniforms(trial,projection,nations,assets);
@@ -254,6 +311,8 @@ export function mountAppearanceCourt(canvas,trial,projection,team,{practice=fals
       const owned=controlledAthletes(trial.state,trial.profile.source.context);
       const managedSides=projection.members.map(ids=>ids.some(id=>owned.includes(id)));
       uniforms=matchWardrobes({identity:assets.teams,registry:assets.crests,gear:gearOf(trial),managedSides});
+      // Kit contrast is visual. Demo opponent crests are not athlete identities.
+      if (!practice) uniforms=uniforms.map((style,i)=>managedSides[i] && verifiedClub(trial,assets)?style:{...style,crest:null});
     }
     view.dispose();
     view=mountPixelCourt(canvas,{ assets,roster,uniforms,

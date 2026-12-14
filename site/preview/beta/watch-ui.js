@@ -8,17 +8,17 @@ import { WATCH_FRAME_VERSION } from '../../src/watch/frame.js';
 export function createWatchBookmarks() {
   let parked = new WeakMap();
   return {
-    capture(trial, {id,team,slotKey,child}, matchId, player) {
+    capture(trial, {id,team,slotKey,child,tieKey,livePlan}, matchId, player) {
       const {slot,state:{careerId},session:{id:head}} = trial;
       const item = {
-        id, team, player,
+        id, team, player, livePlan,
         park() {
           player.pause();
           parked = new WeakMap([[trial,item]]);
         },
         matches(next, currentMatch) {
           return Boolean(matchId) && currentMatch === matchId && next.id === id &&
-            next.team === team && next.slotKey === slotKey && next.child === child;
+            next.team === team && next.slotKey === slotKey && next.child === child && next.tieKey === tieKey;
         },
         async current() {
           await trial.reload();
@@ -79,13 +79,13 @@ export function warmupFrame(trial,members) {
     score:{occupiedEnds:[-1,1],points:[0,0]}};
 }
 
-export function watchSignal(score) {
+export function watchSignal(score,sides=['A','B']) {
   if(score.winner!==null)return '完赛';
   if(score.interval)return score.interval==='between-games'?'局间休息':'局中间歇';
   const calls=[];
   for(const side of [0,1]){
     const next=score.points.map((n,index)=>n+Number(side===index));
-    if(gameWinner(next)===side)calls.push((side?'B':'A')+
+    if(gameWinner(next)===side)calls.push(sides[side]+
       (score.gameWins[side]===LAWS.gamesToWin-1?' 赛点':' 局点'));
   }
   return calls.join(' · ') || '第 '+(score.games.length+1)+' 局';
@@ -106,19 +106,20 @@ export function playbackState(root,playing){
 
 // Speak only a newly accepted point. A game-ending batch can already show
 // 0 : 0 for the next game; pointsAfter still belongs to the awarded rally.
-export function watchAnnouncement(previous,score,point) {
+export function watchAnnouncement(previous,score,point,sides) {
   if (!previous || point?.kind!=='point' || point.seq<=previous.sequence ||
       point.seq>score.sequence || !point.pointsAfter || point.winner!==score.server) return '';
   const [a,b]=point.pointsAfter;
-  const side=point.winner?'B':'A';
+  const [left,right]=sides??['A','B'];
+  const side=point.winner?right:left;
   const gameEnd=score.games.length>previous.games.length;
   const action=score.winner!==null?'获胜':gameEnd?'拿下本局':a===b?'追平':'得分';
-  const mark=a===b?a+' 平':'A '+a+' 比 B '+b;
+  const mark=a===b?a+' 平':left+' '+a+' 比 '+right+' '+b;
   const turn=!gameEnd && previous.server!==score.server?'换发':'';
   const detail=[point.strokeCount?point.strokeCount+' 拍':'',POINT_LABELS[point.reason]].filter(Boolean).join('');
-  const state=watchSignal(score);
+  const state=watchSignal(score,sides);
   const moment=score.interval || state.includes('点')?state:'';
-  return [side+' 方'+action,mark,turn,detail,moment].filter(Boolean).join('，');
+  return [side+(sides?'':' 方')+action,mark,turn,detail,moment].filter(Boolean).join('，');
 }
 
 // The score panel is remounted at intervals. Its one polite live region lives
@@ -144,22 +145,23 @@ function watchReport(root){
 
 // The short court call fades before the next rally. Keep just the adjudicated
 // cause in the existing header; do not echo it into a second live region.
-export function watchRallyHeading(previous,score,point) {
+export function watchRallyHeading(previous,score,point,sides=['A','B']) {
   if (!previous || point?.kind!=='point' || !Number.isInteger(point.seq) ||
       point.seq<=previous.sequence || point.seq>score.sequence || point.winner!==score.server ||
       score.winner!==null || previous.games.length!==score.games.length ||
       !point.pointsAfter || !score.points.every((v,i)=>point.pointsAfter[i]===v) ||
       ![0,1].includes(point.winner) || !Object.hasOwn(POINT_LABELS,point.reason) ||
       !['unreturned','net','short-of-net','serve-out','out','service-fault'].includes(point.reason)) return '球员';
-  const [winner,other]=point.winner===1?['B','A']:['A','B'];
+  const [winner,other]=[sides[point.winner],sides[1-point.winner]];
   return point.reason==='unreturned'?'上球 '+winner+' 落地得分':
     '上球 '+other+' '+POINT_LABELS[point.reason]+' · '+winner+' 得分';
 }
 
 export function bindScoreboard(root) {
   const rows=Array.from(root.querySelectorAll('[data-live-side]'),row=>({
-    indicator:row.querySelector('i'),wins:row.querySelector('[data-live-games]'),points:row.querySelector('[data-live-points]')
+    name:row.dataset?.sideName,indicator:row.querySelector('i'),wins:row.querySelector('[data-live-games]'),points:row.querySelector('[data-live-points]')
   }));
+  const sides=rows.every(row=>row.name)?rows.map(row=>row.name):undefined;
   const hidden=root.querySelector('#watch-score'), games=root.querySelector('#watch-games');
   const signal=root.querySelector('[data-watch-state]');
   const hint=root.querySelector('.live-scorehead > span:first-child');
@@ -177,9 +179,9 @@ export function bindScoreboard(root) {
     // Immutable frame projections retain these arrays until the score changes.
     if(last && score.points===last.points && score.games===last.games && score.server===last.server &&
         score.interval===last.interval && score.winner===last.winner)return;
-    if (hint) text(hint,watchRallyHeading(last,score,lastPoint));
+    if (hint) text(hint,watchRallyHeading(last,score,lastPoint,sides));
     if (report) {
-      const note=watchAnnouncement(last,score,lastPoint);
+      const note=watchAnnouncement(last,score,lastPoint,sides);
       if (note) {
         report.finished=score.winner!==null;
         text(report.node,note);
@@ -202,7 +204,7 @@ export function bindScoreboard(root) {
       }
     }
     text(games,score.games.length?'已结束局分 · '+score.games.map(pair=>pair.join(' : ')).join(' / '):'三局两胜 · 15 分制');
-    const status=watchSignal(score);
+    const status=watchSignal(score,sides);
     if(signal.dataset.current!==status)signal.dataset.current=status;
     text(signal,root.dataset.playback==='paused'?'已暂停':status);
   };

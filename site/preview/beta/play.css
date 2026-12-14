@@ -966,3 +966,33 @@ main:focus { outline:0; }
   .world-people li>button { font-size:.84rem;padding-inline:.42rem; }
   .world-pages { grid-column:1/-1; }
 }
+
+/* REVIVAL 01 · horizontal, keyboard-focusable draw. No second vertical scroller. */
+.rv-bracket{display:flex;gap:18px;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 2px 12px;scroll-snap-type:x proximity}
+.rv-bracket>section{display:flex;flex:0 0 min(230px,79vw);flex-direction:column;scroll-snap-align:start}
+.rv-bracket h4{font-size:.85rem;line-height:1.5;margin:0;padding:4px 8px;color:#345b77;border-bottom:2px solid #86c9cc}
+.rv-tie{position:relative;flex:1;display:grid;align-items:center;padding:6px 0}
+.rv-court{font-size:14px;color:#233b54;position:relative;line-height:1.3;background:#fff;border:1px solid #bfd0dc;box-shadow:0 2px #d5e0ea;border-radius:8px;padding:6px 8px;overflow-wrap:anywhere}
+.rv-court small{display:block;font-size:12px;font-variant-numeric:tabular-nums;color:#4b667b}
+.rv-court>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.rv-court>div+div{border-top:1px solid #d9e3eb}
+.rv-court i{font:inherit;font-weight:700;color:#8c601d}
+.rv-court strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rv-court.rv-home{border-inline-start:4px solid #187675;background:#ecfaf9}
+.rv-court .rv-won{font-weight:750;color:#096563}
+.rv-bracket>section:not(:last-child) .rv-tie:after,.rv-bracket>section:not(:first-child) .rv-tie:before{content:"";display:block;position:absolute;width:9px;height:50%;right:-9px;top:50%;border-right:1px solid #86a4b9;border-top:1px solid #86a4b9}
+.rv-bracket>section:not(:last-child) .rv-tie:nth-child(odd):after{top:auto;bottom:50%;border-bottom:1px solid #86a4b9;border-top:0}
+.rv-bracket>section:not(:first-child) .rv-tie:before{right:auto;left:-9px;border-right:0;height:0}
+.rv-route,.rv-years{min-width:0;overflow-wrap:anywhere}
+.rv-route>p,.rv-route small{margin:0;font-size:.85rem;color:#345b77}
+.rv-route summary,.rv-years summary{font-size:.9rem;line-height:1.45;cursor:pointer;min-height:44px;padding-block:11px;color:#254866}
+.rv-years summary strong{display:block;margin-top:4px}
+.rv-years details{border-top:1px solid #ccdce5}
+.rv-route details[open],.rv-years details[open]{padding-bottom:8px}
+.rv-route .fact p,.rv-years .fact p{margin:.25em 0;color:#45617a;font-variant-numeric:tabular-nums}
+
+.event-project .rv-route{grid-column:1/-1}
+.event-project[data-project]{scroll-margin-top:84px}
+.event-project .rv-route summary{font-size:.85rem;font-weight:550}
+.event-project .event-actions [data-action=advance-opponent]{flex-basis:100%}
+.event-project .event-actions [data-action=watch].soft{background:#e6f0f6;color:#233b54}

@@ -3,19 +3,21 @@ import { managementEnded } from '../../src/athletics-preview/management.js';
 import { ATTRIBUTE_KEYS } from '../../src/core/attributes.js';
 import { applyTemplate, changeDraftRating, createDraft, draftRatingBounds, editDraft, resetDraft } from '../../src/core/creation-draft.js';
 import { createWatch } from '../../src/watch/player.js';
+import { bindCoach, openingOrder, matchCard } from './coach.js';
 import { bindScoreboard, confirmWatchExit, createWatchBookmarks, playbackState, warmupFrame } from './watch-ui.js';
 import { createReferee } from '../../src/watch/referee.js';
 import { createAthleticsAudio } from '../../src/watch/athletics-audio.js';
+import { worldPin } from '../../src/world/mature-history.js';
 import { WRITER_EDITION, newStarterDescriptor } from '../../src/athletics-preview/profile.js';
 import { activeTrial, knownTrials, messageFor, openTrial, restoreTrial, slotName, trialReference } from '../../src/athletics-preview/session.js';
 import { entryActions, projectAction, readMedical, weekAction } from '../../src/athletics-preview/play.js';
 import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, rankingView, rosterPeople, rosterView, soundControls, teamView,
   trainingPlanText,trainingView, watchProjection, watchView, worldView,labelWeek } from './views.js';
 import { appearanceOptions, decoratePixel, mountAppearanceCourt, previewFounder, previewFounding, previewLookOptions, setViewerStyle, visualStorage } from './pixel-ui.js';
-import { managedIds, pendingPlayerProjects, playerMatchAction, recoveryPlan, trainingRows } from '../../src/athletics-preview/career-view.js';
+import { projectPresentation,managedIds, pendingPlayerProjects, playerMatchAction, recoveryPlan, trainingRows } from '../../src/athletics-preview/career-view.js';
 import { inspectInjuryTraining } from '../../src/training/injury.js';
 import { TRAINING_INTENSITIES } from '../../src/training/conditioning.js';
-import { clubView,clubWelcome,defaultClubName,openingView,practiceView } from './club-ui.js';
+import { clubView,clubWelcome,defaultClubName,openingView,practiceView,bookingPage } from './club-ui.js';
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { playStory } from './story-ui.js';
 import { recruitmentView, showSigningAward } from './recruitment-ui.js';
@@ -23,7 +25,7 @@ import { mountRecruitReveal } from './reveal-ui.js';
 import { eventEntryPicker,eventEntryOption,entryReviewPicker,guidedOperations,operationsHelp,rosterControls,rosterSeatCommand,rosterSeatView } from './operations-ui.js';
 import { canOpenLegacyRecruitment, RECRUIT_NAME_POLICY } from '../../src/athletics-preview/recruitment.js';
 import { disciplineStop, openDoubles, isWorldTrial, nextWorldCommand, pendingPlayerTeams, worldMatchStart, worldTeamAction, worldTeamEntry } from '../../src/world/career.js';
-import { FOUNDER_LOOK_OPTIONS,founderLookFromSeed } from '../../src/watch/pixel-identity.js';
+import { FOUNDER_LOOK_OPTIONS,atelierLookFromSeed as founderLookFromSeed } from '../../src/watch/pixel-identity.js';
 import { createPairId,isPairCategory } from '../../src/core/identity.js';
 import { readClubRoster } from '../../src/core/roster.js';
 import { labels } from './ui-parts.js';
@@ -32,6 +34,7 @@ import { managementCommandFromDataset,officeFeedback } from './management-ui.js'
 import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { selectAnnualSeason } from './legacy-ui.js';
 import { mountClubScene } from './club-scene-ui.js';
+import { trainingJournal, journalView } from './training-journal.js';
 import { showWeekSummary } from './week-summary-ui.js';
 import { practiceCue } from './training-story.js';
 
@@ -155,7 +158,9 @@ function refreshAllocation() {
   const {ratings,unallocated}=creation.allocation;
   main.querySelector('#budget').value='剩余 '+unallocated+' 点';
   main.querySelector('[data-action="creation-fill"]').disabled=!unallocated;
-  main.querySelector('[data-action="creation-modes"],[data-action="successor-sign"]').disabled=unallocated!==0;
+  for (const button of main.querySelectorAll('[data-action="creation-modes"],[data-action="creation-review-top"]')) {
+    button.disabled=unallocated!==0;
+  }
   for (const row of main.querySelectorAll('[data-rating-row]')) {
     const key=row.dataset.ratingRow;
     const {min,max}=draftRatingBounds(creation,key);
@@ -172,7 +177,6 @@ function readCreationProfile(form) {
   creation=editDraft(creation,{profile:{...creation.profile,...data}});
 }
 
-// F/M have identical trait domains. Keep all four codes when re-skinning in step 2.
 // The draft remains in memory, including partial input and the current allocation.
 function changeCreationStep(next) {
   if (creationStep==='profile') readCreationProfile(main.querySelector('#creation-profile'));
@@ -180,11 +184,15 @@ function changeCreationStep(next) {
   navigate(tab==='successor'?'successor':'home');
 }
 
+function reviewCreation() {
+  if (creationStep==='ratings' && !creation.allocation.unallocated) changeCreationStep('confirm');
+}
+
 function refreshLooks(focus) {
   const controls=main.querySelector('[data-look-controls]');
   previewFounder(main.querySelector('[data-creation-portrait]'),creation.profile);
   if (!controls) return;
-  controls.innerHTML=founderLooks(creation.profile.founderLook,lookTrait);
+  controls.innerHTML=founderLooks(creation.profile.founderLook,lookTrait,creation.profile.sex);
   previewLookOptions(controls,creation.profile);
   if (focus) controls.querySelector(focus)?.focus({preventScroll:true});
 }
@@ -245,7 +253,13 @@ function render(keepVoice = false) {
   nav.innerHTML = trial ? navView(tab==='athlete'?profileFrom:tab,Boolean(program && (!program.clubId || gated || batch)),Boolean(program?.clubId)) : '';
   if ((!trial && tab !== 'files') || tab==='successor') {
     audio.setScene('menu');
-    main.innerHTML=creationView(Boolean(saved),creation,creationStep,trial ? successionOpportunity(trial.state) : null);
+    const successor=trial ? successionOpportunity(trial.state) : null;
+    if (successor) {
+      const {clubs,associations}=trial.state.development.career.entities;
+      const club=clubs.find(row=>row.id===program.clubId);
+      successor.country=associations.find(row=>row.id===club?.associationId);
+    }
+    main.innerHTML=creationView(Boolean(saved),creation,creationStep,successor);
     if (creationStep==='ratings') refreshAllocation();
     else if (creationStep!=='cover') refreshLooks();
     return;
@@ -276,7 +290,7 @@ function render(keepVoice = false) {
     main.innerHTML = trainingView(trial,trainingDrafts);
     // Keep the actionable team draft together. The selected athlete's
     // detailed journal follows the form instead of intercepting Tab.
-    main.querySelector('.training-many')?.addEventListener('toggle',event=>{
+    main.querySelector('.training-members')?.addEventListener('toggle',event=>{
       if (event.target.matches('details[data-member][open]')) showDrillReview(event.target.dataset.member);
     },true);
     refreshWarnings();
@@ -285,12 +299,18 @@ function render(keepVoice = false) {
   else if (tab === 'team') main.innerHTML = chooseTeamView();
   else if (tab === 'watch') {
     const projection = watchProjection(trial,selection);
-    if (projection.terminal) { tab = 'events'; render(keepVoice); return; }
+    if (projection.terminal) {
+      tab = 'events';
+      render(keepVoice);
+      presentMatch(matchCard(trial,projection));
+      return;
+    }
     if (!projection.initial) audio.setScene('pre');
     const resume = selection.resume;
     delete selection.resume;
     // Don't reveal the saved interval, medical controls or score ahead of the replay.
-    main.innerHTML = watchView(trial,selection,resume ? {...projection,initial:null} : projection,sound(),spectatorAssist);
+    main.innerHTML = watchView(trial,selection,resume ? {...projection,initial:null,replaying:true} : projection,sound(),spectatorAssist);
+    bindCoach(main,selection,()=>busy || updated || playingClip);
     if (projection.initial) mountClip(projection.initial,null,resume);
     else {
       const warmup=warmupFrame(trial,projection.members);
@@ -405,12 +425,12 @@ async function operate(run,action) {
   finally { busy = false; main.removeAttribute('aria-busy'); }
 }
 
-async function commit(command, capture = false) {
+async function commit(command, capture = false, worldLimit = 1) {
   requireWritableCareer(trial.state);
   if (command.type!=='reward-enable' && trial.state.program?.clubId && trial.state.program.recruitment?.version &&
       !trial.state.program.rewards && !trial.pending().length && !trial.blocked) await commit({type:'reward-enable'});
   const parent=trial.session;
-  const result = await trial.commit(command,{ capture });
+  const result = await trial.commit(command,{ capture, worldLimit });
   if (!['committed','already-confirmed'].includes(result.status)) {
     // Session reconciliation has already loaded the winning head. Retire this page's
     // stale prices before another tap; never replay the rejected management command.
@@ -475,8 +495,10 @@ async function register(id,entrantId,reviewed) {
     }
     entryProject=entryReview=undefined;
     await prepareProject(id);
+    resultModes.set(id,'draw');
     render();
-    status('报名已确认。可查看对阵、观赛或模拟。');
+    main.querySelector('[data-project="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'start'});
+    status('报名已确认。签表已自动生成。');
     return;
   }
   const apps = trial.profile.applications[id];
@@ -499,6 +521,26 @@ async function prepareProject(id) {
     await commit(action);
     action=playerMatchAction(trial,id);
   }
+}
+
+async function advanceOpponent(id){
+  // Never simulate a point involving a managed entrant. The next action
+  // is re-resolved after every transaction, including structural advances.
+  let saved=0;
+  while (!stopAfterSave&&!updated&&saved<128) {
+    const action=playerMatchAction(trial,id);
+    if(action?.type!=='match')break;
+    const {matches,mine}=projectPresentation(trial,id);
+    const slot=matches.find(m=>m.key===action.slotKey);
+    if(!slot||!mine.some(row=>!row.path.eliminated)||
+        mine.some(row=>slot.participantIds.includes(row.path.participant.id)))break;
+    await commit(worldMatchStart(trial.state,ctx(),action));
+    if(++saved%3===0) await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  resultModes.set(id,'draw');
+  render();
+  main.querySelector('[data-project="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'start'});
+  status('已保存最新对阵，未模拟我方比赛。');
 }
 
 function askAboutMatches(pending,teams=[],offers=[],doubles=[]) {
@@ -603,16 +645,18 @@ async function advanceWorldWeek({mode}={}) {
       await commit({type:'club-withdraw',projectId:row.project.id,participantId:entry.participant.id});
     }
   }
-  for (let i=0; i<120 && trial.state.clock.absoluteWeek===week && !stopAfterSave && !updated; i++) {
+  const maxSteps=512; // Include full fields and team draws; retain the explicit continuation boundary.
+  for (let i=0; i<maxSteps && trial.state.clock.absoluteWeek===week && !stopAfterSave && !updated; i++) {
     const command=nextWorldCommand(trial.state,ctx());
     const before = command.type==='advance-week' ? trial.state : null;
     try {
-      const result=await commit(command);
+      const result=await commit(command,false,before?1:maxSteps-i);
+      if(result.status==='committed')i+=result.confirmation.refs.length-1;
       if(before && result.status==='committed') closing={before,result};
     }
     catch (error) {
       if (error.code==='confirmation-required' && (command.type==='match' || command.type==='team' && command.action.kind==='child')) {
-        selection=command.type==='team' ? {id:command.editionId,team:true,child:command.action.index} :
+        selection=command.type==='team' ? {id:command.editionId,team:true,tieKey:command.action.tieKey,child:command.action.index} :
           {id:command.projectId,team:false,slotKey:command.slotKey};
         tab='watch';render();offerInjuryConfirmation(error);return;
       }
@@ -633,27 +677,41 @@ async function advanceWorldWeek({mode}={}) {
   if (changed) showWeekGrowth(week);
 }
 
+function presentMatch(markup) {
+  if (!markup || tab!=='events') return;
+  main.querySelector('.final-whistle')?.remove();
+  main.insertAdjacentHTML('afterbegin',markup);
+  decoratePixel(main.querySelector('.final-whistle'),trial);
+  window.scrollTo({top:0});
+}
+
 async function simulate(id, team, single) {
   automatic = false;
   clearPlayback();
-  if (single) selection = null;
-  if (!team && isWorldTrial(trial)) await prepareProject(id);
+  // A clip's outcome may have already been committed. A tap on Simulate
+  // must never step into a different tie, child or draw slot.
+  const watching=single && tab==='watch' && selection?.id===id && selection.team===team;
+  if (single && !watching) selection=null;
+  if (watching) selection.simSlot=team?selection.tieKey+'/'+selection.child:selection.slotKey;
+  if (!watching && !team && isWorldTrial(trial)) await prepareProject(id);
   let saved = 0;
   let last;
   status('比赛进行中 · 每段结束后自动保存。');
   for (let counter=0; counter<128 && !stopAfterSave; counter++) {
+    if (watching && watchProjection(trial,selection).terminal) break;
     last = single && !team && !selection?.simSlot ? worldMatchStart(trial.state,ctx(),playerMatchAction(trial,id)) :
       choosePlay(id,team,single && !team && selection?.simSlot ? {slotKey:selection.simSlot} : {});
     if (!last || single && last.type !== 'match' && last.action?.kind !== 'child') break;
+    if (watching) last=openingOrder(last,selection);
     const action = team ? last.action.action : last.action;
     const slot = team ? last.action.tieKey + '/' + last.action.index : last.slotKey;
     const original = selection?.simSlot;
     if (single && original && slot !== original) break;
-    if (single) selection = { id, team, slotKey:last.slotKey, child:last.action?.index, simSlot:slot };
+    if (single && !watching) selection = { id, team, slotKey:last.slotKey, child:last.action?.index, tieKey:last.action?.tieKey, simSlot:slot };
     try { await commit(last); }
     catch (error) {
       if (error.code === 'confirmation-required') {
-        selection = { id,team,slotKey:last.slotKey,child:last.action?.index };
+        if (!watching) selection = { id,team,slotKey:last.slotKey,child:last.action?.index,tieKey:last.action?.tieKey };
         tab = 'watch';
         render();
         offerInjuryConfirmation(error);
@@ -668,13 +726,15 @@ async function simulate(id, team, single) {
     await new Promise(resolve => setTimeout(resolve, 0));
     if (counter === 127) { status('本次已保存进度，可继续模拟。'); return; }
   }
-  if (team && single) await confirmTeamResult(id);
+  const report=single && selection && matchCard(trial,watchProjection(trial,selection));
+  if (team && single) await confirmTeamResult(id,selection?.tieKey);
   await settleEvents();
   selection = null;
   tab = 'events';
   scheduleFilter = {};
   resultModes.set(id,'mine');
   render();
+  presentMatch(report);
   status(stopAfterSave ? '已停在最近一次确认的比赛进度。' :
     team && trial.state.rankings.settlements.some(row=>row.id===id) ? '团体赛已结束，赛果已保存。' :
     single ? '本场已结束。可查看实际比分。' :
@@ -702,6 +762,8 @@ function mountClip(initial, clip = null, resume = null) {
   drawWatch();
   if (message==='进度已保存。') status();
   if (clip || resume) {
+    const side=Number(canvas.dataset.localSide);
+    if (!resume && side>=0) selection.livePlan=initial.plans?.[side]??initial.tactics[side].template;
     currentClip = resume ?? bookmarks.capture(trial,selection,initial.matchId,player);
     resumedClip = Boolean(resume);
     playingClip = true;
@@ -758,7 +820,13 @@ function offerInjuryConfirmation(error) {
 
 async function watchNext(extra = {}) {
   const { id,team,slotKey,acknowledged } = selection;
-  const next = choosePlay(id,team,{ slotKey,acknowledged,...extra });
+  const next = openingOrder(choosePlay(id,team,{ slotKey,acknowledged,...extra }),selection);
+  if (next && team && (next.action?.kind!=='child' || next.action.tieKey!==selection.tieKey ||
+      next.action.index!==selection.child)) {
+    navigate('events');
+    status('当前对阵已变化，请重新选择场次。');
+    return;
+  }
   if (!next) { navigate('events'); return; }
   if (playingClip) return;
   const action = team ? next.action.action : next.action;
@@ -783,10 +851,11 @@ async function selectWatch(id, team) {
   const saved = await bookmarks.take(trial,id,team);
   if (!team && isWorldTrial(trial)) await prepareProject(id);
   const next = team ? choosePlay(id,true) : playerMatchAction(trial,id);
-  if (!next || !team && next.type!=='match') { navigate('events');status('当前没有待开始的比赛。');return; }
-  selection = { id,team,slotKey:next?.slotKey,child:team ? next?.action?.index : undefined };
+  if (!next || (team ? next.action.kind!=='child' : next.type!=='match')) { navigate('events');status('当前没有待开始的比赛。');return; }
+  selection = { id,team,slotKey:next?.slotKey,tieKey:team ? next.action.tieKey : undefined,child:team ? next?.action?.index : undefined };
   if (saved?.matches(selection,watchProjection(trial,selection).initial?.matchId)) {
     selection.resume = saved;
+    selection.livePlan=saved.livePlan;
   } else {
     voice.reset();
     audio.resetMatch();
@@ -796,18 +865,20 @@ async function selectWatch(id, team) {
 
 // A clinched tie can be confirmed without starting another match. Single-match
 // simulation and watching must keep the next playable child untouched.
-async function confirmTeamResult(id) {
+async function confirmTeamResult(id,tieKey) {
   if (!isWorldTrial(trial) || stopAfterSave || updated) return false;
   const next=choosePlay(id,true);
-  if (next?.action.kind!=='confirm-tie') return false;
+  if (next?.action.kind!=='confirm-tie' || tieKey && next.action.tieKey!==tieKey) return false;
   await commit(next);
   return true;
 }
 
 async function finishWatchedTeam(id) {
-  if (!await confirmTeamResult(id)) return;
+  const report=main.querySelector('.final-whistle')?.outerHTML;
+  if (!await confirmTeamResult(id,selection?.tieKey)) return;
   await settleEvents();
   render();
+  presentMatch(report);
   status('团体赛已结束，赛果已保存。');
 }
 
@@ -890,6 +961,14 @@ async function download() {
 }
 
 const shortcuts = {
+  'ledger-page': data => {
+    const books=main.querySelector('.club-ledger[open] [data-books]');
+    if (!books || tab!=='club')return;
+    books.innerHTML=bookingPage(trial.state,Number(data.page));
+    const header=books.querySelector('.book-count');
+    header?.focus({preventScroll:true});
+    header?.scrollIntoView({block:'start'});
+  },
   nav: data => {
     stopAfterSave=true;
     const restore=tab==='athlete' && data.tab===profileReturn?.tab ? profileReturn : null;
@@ -954,13 +1033,29 @@ const shortcuts = {
     main.querySelector('[data-action="rank"][aria-pressed="true"]')?.focus({preventScroll:true});
   },
   'training-review': data => {
+    const journal=trainingJournal(trial,data.week?Number(data.week):undefined);
+    if (!journal) { status('没有找到这一周的完整训练记录。'); return; }
     if (tab!=='training') navigate('training');
-    const member=main.querySelector('[data-member="'+CSS.escape(data.id)+'"]');
-    if (member) member.open=true;
-    const recap=showDrillReview(data.id);
-    if (!recap) return;
-    recap.focus({preventScroll:true});
-    recap.scrollIntoView({block:'center'});
+    const room=main.querySelector('.training-room');
+    if (!room) return;
+    // Keep unsaved plan edits and disclosure state intact while browsing dates.
+    const panel=main.querySelector('.growth-journal')??document.createElement('section');
+    panel.className='growth-journal';
+    panel.tabIndex=-1;
+    panel.setAttribute('aria-label','全队成长回顾');
+    panel.innerHTML=journalView(journal);
+    if (!panel.isConnected) { room.hidden=true; room.after(panel); }
+    decoratePixel(panel,trial);
+    panel.focus({preventScroll:true});
+    window.scrollTo({top:0});
+  },
+  'training-back': () => {
+    const room=main.querySelector('.training-room');
+    if (!room) return;
+    main.querySelector('.growth-journal')?.remove();
+    room.hidden=false;
+    (room.querySelector('.drill-team')??main).focus({preventScroll:true});
+    window.scrollTo({top:0});
   },
   'train-focus': data => {
     navigate('training');
@@ -1042,6 +1137,7 @@ const shortcuts = {
     render();
     main.querySelector('[data-action="events-time"][aria-pressed="true"]')?.focus({preventScroll:true});
   },
+  'advance-opponent': ({id})=>advanceOpponent(id),
   'result-mode': ({id,mode}) => {
     // Preserve this calendar visit, not all projects viewed in previous weeks.
     const open = new Set([...main.querySelectorAll('.fixture[open]')].map(row=>row.dataset.edition));
@@ -1114,9 +1210,8 @@ const shortcuts = {
     }
     refreshAllocation();
   },
-  'creation-modes': () => {
-    if (creationStep==='ratings' && !creation.allocation.unallocated) changeCreationStep('confirm');
-  },
+  'creation-modes': reviewCreation,
+  'creation-review-top': reviewCreation,
   'practice-start': () => startPractice(),
   'practice-result': () => startPractice(false),
   'practice-skip': () => story?.result(),
@@ -1181,7 +1276,8 @@ function returnToCandidates() {
   const remaining=tiles();
   const same=remaining.find(tile=>tile.dataset.id===candidate);
   // Closing restores the same card. A completed decision shifts the next card into its place.
-  const target=same ?? remaining[Math.min(index,remaining.length-1)] ?? main.querySelector('#r-candidates-title');
+  const target=same ?? remaining[Math.min(index,remaining.length-1)] ??
+    main.querySelector('#r-candidates-title') ?? main.querySelector('#r-intro-title');
   target?.focus({preventScroll:true});
   if (!same && target) requestAnimationFrame(()=>{
     if (target.isConnected && document.activeElement===target) target.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -1231,6 +1327,7 @@ const workloads = {
     made.tokens.presentationSeed=appearanceSeed;
     made.founderLook=founderLook;
     made.eventOpening='five-v1';
+    made.circuit=worldPin(made.tokens);
     const opened=await openTrial(made,{...appearanceOptions,create:true,slot:slotName()});
     trial=opened;
     prepareViews();
@@ -1313,7 +1410,9 @@ const workloads = {
     const y=window.scrollY;
     await recruit({type:'r-discard',ids},'所选候选已摒弃。');
     window.scrollTo({top:y});
-    main.querySelector('[data-action="r-bulk"]')?.focus({preventScroll:true});
+    const bulk=main.querySelector('[data-action="r-bulk"]');
+    if (bulk) bulk.focus({preventScroll:true});
+    else (main.querySelector('#r-candidates-title') ?? main.querySelector('#r-intro-title'))?.focus();
   },
   'r-page': data => { recruitFilter={...recruitFilter,page:Number(data.page)}; navigate('recruitment'); },
   resume: () => load(activeTrial(visualStorage)), reload: async () => { await trial.reload(); render(); status('已重读最近确认的进度。'); },
@@ -1344,6 +1443,28 @@ const workloads = {
   'simulate-project': data => simulate(data.id,data.team === 'true',false),
   'team-next': () => setupTeam(selection.id,true),
   'watch-next': () => { automatic = true; return watchNext(); },
+  'skip-clip': async () => {
+    if (tab!=='watch' || !playingClip) return;
+    automatic=false;
+    player.pause();
+    cancelAnimationFrame(animation);
+    if (resumedClip && !await currentClip.current()){
+      playingClip=false;
+      navigate('events');
+      status('比赛进度已变化，请重新选择观赛。');
+      return;
+    }
+    // Reveal only the saved boundary, never skip a decision or a medical check.
+    playingClip=false;
+    render();
+    window.scrollTo({top:0});
+    if (tab==='events' && selection?.team) await finishWatchedTeam(selection.id);
+    else if (tab==='watch') {
+      const {initial}=watchProjection(trial,selection);
+      const review=readMedical(trial.state,initial);
+      if (review?.injuries.length===0 && initial?.interval) await watchNext();
+    }
+  },
   'medical-retire': data => watchNext({ retire:Number(data.side) }),
 };
 
@@ -1501,7 +1622,12 @@ document.addEventListener('change',event => {
     creation=value ? applyTemplate(creation,value) : resetDraft(creation);
     refreshAllocation();
   }
-  if (form?.id==='creation-profile' && name==='sex') {
+  if (name==='sex' && event.target.closest('[data-creation-step="appearance"]')) {
+    // Both sprite sets use the same trait codes. Switch sheets, not the draft.
+    creation=editDraft(creation,{profile:{...creation.profile,sex:value}});
+    refreshLooks();
+  }
+  if (form?.id==='creation-profile' && name==='hand') {
     readCreationProfile(form);
     refreshLooks();
   }
@@ -1537,6 +1663,7 @@ document.addEventListener('submit',event => {
       changeCreationStep('ratings');
     } else if (event.target.id==='m7-found') {
       await commit({type:'m7-found',...data,name:data.name.trim()||defaultClubName(trial)});
+      if(trial.state.world?.circuit&&trial.state.program.phase==='ready'&&weekAction(trial.state).action?.kind==='publish')await commit(weekAction(trial.state));
       foundingDraft=undefined;
       navigate('club-welcome');
       status();

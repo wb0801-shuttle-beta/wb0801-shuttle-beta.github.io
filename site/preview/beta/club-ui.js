@@ -1,3 +1,4 @@
+import { patternNames } from '../../src/watch/pixel-atelier.js';
 import { PATTERNS } from '../../src/watch/pixel-identity.js';
 import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { operationsAccount } from './operations-ui.js';
@@ -27,10 +28,14 @@ export function openingView(trial) {
     '<input type="hidden" name="crest" value="crest.wave">'+
     '<h2 class="field-heading">徽章</h2><div class="crest-picker" role="group" aria-label="徽章图案">'+crests.map(([id,name])=>
       '<button type="button" data-crest-choice aria-pressed="'+(id==='wave')+'" value="crest.'+id+'">'+html(name)+'</button>').join('')+'</div>'+
-    '<h2 class="field-heading">球衣</h2><input type="hidden" name="pattern" value="'+PATTERNS[0]+'"><div class="buttons" aria-label="球衣纹样">'+PATTERNS.map((id,i)=>
-      '<button type="button" class="soft" data-pattern-choice value="'+id+'">'+['经典','撞色','斜纹','拼色'][i]+'</button>').join('')+'</div>'+
-    '<div class="form-row"><label>主色<input type="color" name="primary" value="#286652"></label>'+
-    '<label>副色<input type="color" name="secondary" value="#f1d680"></label></div>'+
+    '<h2 class="field-heading">球衣</h2><input type="hidden" name="pattern" value="'+PATTERNS[0]+'"><div class="atelier-shirts" role="group" aria-label="球衣纹样">'+PATTERNS.map((id,i)=>
+      '<button type="button" class="soft" data-pattern-choice value="'+id+'"><span aria-hidden="true"></span>'+patternNames[i]+'</button>').join('')+'</div>'+
+    '<div class="atelier-pairs" role="group" aria-label="配色灵感">'+
+      [['晨光','#295685','#85dfdf'],['炽日','#c3424b','#ffcf63'],['青松','#286652','#f1d680'],['极夜','#433c79','#db9cfa']].map(([name,main,accent])=>
+        '<button type="button" class="soft" data-kit-pair="'+main+'" data-accent="'+accent+'">'+
+        '<i style="--cloth:'+main+';--accent:'+accent+'" aria-hidden="true"></i>'+name+'</button>').join('')+'</div>'+
+    '<div class="form-row"><label>主色<input type="color" name="primary" value="#295685"></label>'+
+    '<label>副色<input type="color" name="secondary" value="#85dfdf"></label></div>'+
     '<button type="submit" class="primary">确认建队</button></form></section>';
 }
 
@@ -88,16 +93,22 @@ function accountLabel(state,entry) {
   }
 }
 
-function recentBookings(state) {
+export function bookingPage(state,page=0) {
   const {entries,currency}=state.program.finance;
   if (!entries.length) return '<p class="muted">暂无入账记录。</p>';
   const types={capital:'启动资金',training:'训练费',wages:'球员薪资',recruitment:'初签费',sponsor:'俱乐部赞助','event-travel':'赛事出行',
     'coach-wages':'教练薪资','facility-maintenance':'维护费','coach-hire':'教练聘用',facility:'设施升级','contract-renewal':'续约费',
     'contract-compensation':'解约金',endorsement:'代言','licensed-product':'周边授权',merchandise:'周边分成','team-prize':'团体赛奖金','crisis-aid':'天使投资救助'};
-  // Keep the recent 18, extending only when the newest week itself is longer.
-  let start=Math.max(0,entries.length-18);
-  while (start>0 && entries[start-1].at.absoluteWeek===entries.at(-1).at.absoluteWeek) start--;
-  const recent=entries.slice(start).reverse();
+  // Keep the latest settlement together; older windows share its exact cut.
+  // Only resolve the labels and render the rows for the selected window.
+  const size=18;
+  let cut=Math.max(0,entries.length-size);
+  while (cut>0 && entries[cut-1].at.absoluteWeek===entries.at(-1).at.absoluteWeek) cut--;
+  const last=Math.ceil(cut/size);
+  const index=Number.isSafeInteger(page)?Math.min(last,Math.max(0,page)):0;
+  const start=Math.max(0,cut-index*size);
+  const end=index?cut-(index-1)*size:entries.length;
+  const recent=entries.slice(start,end).reverse();
   const rows=recent.map((row,index)=>{
     const context=accountLabel(state,row);
     const week=row.at.absoluteWeek;
@@ -107,8 +118,12 @@ function recentBookings(state) {
       ${context?`<small>${html(context)}</small>`:''}</div>
       <b class="${amount>0?'cash-in':amount<0?'cash-out':''}">${amount>0?'+':''}${safeCurrency(amount)}</b></li>`;
   }).join('');
-  return `<p class="book-count">${start?'最近 '+recent.length+' 笔 · ':''}共 ${entries.length} 笔 · 单位 ${html(currency)}</p>
-    <ul class="booking-list">${rows}</ul>`;
+  const turn=(n,label)=>btn('ledger-page',label,'soft','data-page="'+n+'"');
+  return `<p class="book-count" tabindex="-1">${last?`第 ${index+1} / ${last+1} 页 · `:''}共 ${entries.length} 笔 · 单位 ${html(currency)}</p>
+    <ul class="booking-list">${rows}</ul>
+    ${last?`<div class="booking-turn">
+      ${index>1?turn(0,'最新'):''}${index?turn(index-1,'较新'):''}
+      ${index<last?turn(index+1,'更早'):''}${index+1<last?turn(last,'最早'):''}</div>`:''}`;
 }
 
 export function clubView(trial) {
@@ -123,7 +138,7 @@ export function clubView(trial) {
       'legacy-signing-cash':'俱乐部资金暂不足。'}[succession.reason])+'</p>':
       btn('successor-create','创建传承球员','primary'))+'</section>':'';
   const account=program.finance;
-  const ledger=recentBookings(trial.state);
+  const ledger=`<div data-books>${bookingPage(trial.state)}</div>`;
   const forecast=managementForecast(trial.state);
   const contracts=career.entities.contracts.filter(row=>row.clubId===club.id);
   return `<section class="card club-office">

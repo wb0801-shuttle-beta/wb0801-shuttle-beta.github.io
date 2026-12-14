@@ -561,6 +561,9 @@
     "/preview/beta/club-scene-ui.js",
     "/preview/beta/club-scene.css",
     "/preview/beta/club-ui.js",
+    "/preview/beta/coach.js",
+    "/preview/beta/country-mark.js",
+    "/preview/beta/event-journey.js",
     "/preview/beta/index.html",
     "/preview/beta/legacy-ui.js",
     "/preview/beta/management-ui.js",
@@ -577,6 +580,7 @@
     "/preview/beta/story-ui.js",
     "/preview/beta/training-action.js",
     "/preview/beta/training-art.js",
+    "/preview/beta/training-journal.js",
     "/preview/beta/training-story.js",
     "/preview/beta/ui-parts.js",
     "/preview/beta/views.js",
@@ -606,6 +610,7 @@
     "/src/athletics-preview/recruitment.js",
     "/src/athletics-preview/rewards.js",
     "/src/athletics-preview/session.js",
+    "/src/athletics-preview/week-batch.js",
     "/src/checkpoint/archive-channel.js",
     "/src/checkpoint/archive-format.js",
     "/src/checkpoint/encoding.js",
@@ -625,6 +630,7 @@
     "/src/core/new-career.js",
     "/src/core/physique.js",
     "/src/core/random.js",
+    "/src/core/replay-row.js",
     "/src/core/retirement.js",
     "/src/core/roster.js",
     "/src/core/time.js",
@@ -672,6 +678,7 @@
     "/src/watch/frame.js",
     "/src/watch/friendly-story.js",
     "/src/watch/pixel-assets.js",
+    "/src/watch/pixel-atelier.js",
     "/src/watch/pixel-camera.js",
     "/src/watch/pixel-court.js",
     "/src/watch/pixel-identity.js",
@@ -684,10 +691,13 @@
     "/src/watch/story-shuttle.js",
     "/src/watch/stroke-art.js",
     "/src/world/career.js",
+    "/src/world/mature-history.js",
+    "/src/world/mature-results.js",
+    "/src/world/mature-seed.js",
     "/src/world/policy.js",
     "/src/world/teams.js"
   ],
-  "epoch": 74,
+  "epoch": 84,
   "database": "shuttle-dynasty-pg4-isolated-beta",
   "entry": "/preview/beta/",
   "variant": "beta",
@@ -1253,6 +1263,9 @@
     "/preview/beta/club-scene-ui.js",
     "/preview/beta/club-scene.css",
     "/preview/beta/club-ui.js",
+    "/preview/beta/coach.js",
+    "/preview/beta/country-mark.js",
+    "/preview/beta/event-journey.js",
     "/preview/beta/index.html",
     "/preview/beta/legacy-ui.js",
     "/preview/beta/management-ui.js",
@@ -1269,6 +1282,7 @@
     "/preview/beta/story-ui.js",
     "/preview/beta/training-action.js",
     "/preview/beta/training-art.js",
+    "/preview/beta/training-journal.js",
     "/preview/beta/training-story.js",
     "/preview/beta/ui-parts.js",
     "/preview/beta/views.js",
@@ -1298,6 +1312,7 @@
     "/src/athletics-preview/recruitment.js",
     "/src/athletics-preview/rewards.js",
     "/src/athletics-preview/session.js",
+    "/src/athletics-preview/week-batch.js",
     "/src/checkpoint/archive-channel.js",
     "/src/checkpoint/archive-format.js",
     "/src/checkpoint/encoding.js",
@@ -1317,6 +1332,7 @@
     "/src/core/new-career.js",
     "/src/core/physique.js",
     "/src/core/random.js",
+    "/src/core/replay-row.js",
     "/src/core/retirement.js",
     "/src/core/roster.js",
     "/src/core/time.js",
@@ -1364,6 +1380,7 @@
     "/src/watch/frame.js",
     "/src/watch/friendly-story.js",
     "/src/watch/pixel-assets.js",
+    "/src/watch/pixel-atelier.js",
     "/src/watch/pixel-camera.js",
     "/src/watch/pixel-court.js",
     "/src/watch/pixel-identity.js",
@@ -1376,12 +1393,15 @@
     "/src/watch/story-shuttle.js",
     "/src/watch/stroke-art.js",
     "/src/world/career.js",
+    "/src/world/mature-history.js",
+    "/src/world/mature-results.js",
+    "/src/world/mature-seed.js",
     "/src/world/policy.js",
     "/src/world/teams.js"
   ],
-  "hash": "fe1adff99a7d4b114189",
-  "sourceCommit": "520a0e8fb8b93e3830d6a95e20452e0ee34854da",
-  "sourceBuild": "940733c6ea42551743ce",
+  "hash": "3602fb1b7dfabe5b9287",
+  "sourceCommit": "a5ac20b2bb3b4be39ca85e618ca4e77d73fcb4d2",
+  "sourceBuild": "fe1adff99a7d4b114189",
   "files": [
     {
       "path": "/art-k1/assets/body/v01/F_front_hit_1_shorts_pattern01_body.png",
@@ -3561,7 +3581,7 @@
     },
     {
       "path": "/preview/beta/aurora.css",
-      "sha256": "8bde991ad0d2eb22c19d47c767538db771beb044d75bf3f25ad3f40d537ab32c"
+      "sha256": "1a3709c0c27d8bdb8b7b789166c07a4f0fce4433045628ce738731bc9db1cac7"
     },
     {
       "path": "/preview/beta/aurora/cover.png",
@@ -3625,7 +3645,19 @@
     },
     {
       "path": "/preview/beta/club-ui.js",
-      "sha256": "eb39fca732b204aa219a9334f0fac29d4b24592806c412fa841a3bf4ab2f7eed"
+      "sha256": "e59e410aead7527c6ffa23f814f1d09a59d5e3c1c13e3f02072680ccf245536b"
+    },
+    {
+      "path": "/preview/beta/coach.js",
+      "sha256": "12418a21d7dbbfa5bf5aa6de30b709a4a0a250d99b1ca217fd81935819941e1d"
+    },
+    {
+      "path": "/preview/beta/country-mark.js",
+      "sha256": "c64de1ef4313c3be0266307082c4c94cde730623b47e800d1af6fca1c1f1e27c"
+    },
+    {
+      "path": "/preview/beta/event-journey.js",
+      "sha256": "be770d832bb8789f7df6ea9751ec3b4e128e7f5609373fdb4d1272af6e4ca868"
     },
     {
       "path": "/preview/beta/index.html",
@@ -3645,19 +3677,19 @@
     },
     {
       "path": "/preview/beta/operations-ui.js",
-      "sha256": "3c7d5eb340aac639f79fa98f4262211a5ca52b3c5c682f88d438b64ae6baf96e"
+      "sha256": "df2de6e9de9435646508f985c910a5954c13202945c60a616e9fdddc2a4f872a"
     },
     {
       "path": "/preview/beta/pixel-ui.js",
-      "sha256": "97d9f8b2c9bec471d92ded929375a7d0d8b888c608615347de4f54513f2a9808"
+      "sha256": "59a9a935c06683d7cac06c06f6a5a93e2f875be32316fb276b9ff1c3704a6e05"
     },
     {
       "path": "/preview/beta/play.css",
-      "sha256": "dd90b16d4e64f0f31784f9a458f4988e856df66f02cca5455da660bd3bb784c7"
+      "sha256": "db855736ce0bed4ae6dda739ed6264d76fea459c8b2f79ec37358636d7b40e5a"
     },
     {
       "path": "/preview/beta/play.js",
-      "sha256": "3e3717a9e5f01bef7e775ae48475f394b76c66fefd6b42b45dbe3a2745ece5b8"
+      "sha256": "7d19903edede0eef4a44417234de24d059bb01a7f7c161c814dd9c8275d38579"
     },
     {
       "path": "/preview/beta/player-ui.js",
@@ -3665,7 +3697,7 @@
     },
     {
       "path": "/preview/beta/recruitment-ui.js",
-      "sha256": "8d3a86709c214259b540edd3b30caff8cfb3c80111283f541a493f733fd65914"
+      "sha256": "b5e8cd5dc5ad34f744cd7cd198eb8474ceb92cf42b2063136c8bf577e1612985"
     },
     {
       "path": "/preview/beta/reveal-ui.js",
@@ -3692,6 +3724,10 @@
       "sha256": "77a2e2b7892cde421ec484b791fc7fe78b255860c2e6eb6191d8bbc6500d444c"
     },
     {
+      "path": "/preview/beta/training-journal.js",
+      "sha256": "9a4feae8f08ff45c721c60a601e6c364c3940ba0151c641a5336bb424c441863"
+    },
+    {
       "path": "/preview/beta/training-story.js",
       "sha256": "df10b0958c855d1c4f85604acf93be16dfcf51c034767bf4356e01976834ed26"
     },
@@ -3701,23 +3737,23 @@
     },
     {
       "path": "/preview/beta/views.js",
-      "sha256": "604dd224a4ff3bf409c62b033d98cd0ab2d18e9ce7520617163ab7f519d58190"
+      "sha256": "ba0af1d83d9da8ddfccecd2659e5da9b22a34a59aa7f4e61a8a2907b5849d942"
     },
     {
       "path": "/preview/beta/watch-ui.js",
-      "sha256": "ce37f9dbe03e069687e93438b3b0f6672b4dc26ef1b3a40ba984ab2c10f4a65b"
+      "sha256": "4d59bc95b9b33b99698414370f86b6949d4e49ed41a9f4a19936c2d14099de1e"
     },
     {
       "path": "/preview/beta/watch.css",
-      "sha256": "9f6069b816baaa41da6be0819b0840a0b80192315be8cafefa9d26c610fbab6d"
+      "sha256": "c569fc8fb8f12c6ae483a562adafa21abf1e1ce41c2ae76b317cd6fc77492458"
     },
     {
       "path": "/preview/beta/week-summary-ui.js",
-      "sha256": "583d00d5e2454824f3f41ff80cd4eeb3a273ca95e37dbb25a5e010d4ae2eb3b4"
+      "sha256": "24f85a1a749c9db2c9c4c24d736cc18a38ae0560c0c34ca115a6b480bfd9f930"
     },
     {
       "path": "/preview/beta/week-summary.css",
-      "sha256": "aaa85e7011b433a681d3ee519618942da906da0d3877e2489167f47b426d99f8"
+      "sha256": "f61c183e572596148a2700913b6b8f7324668bbb272780e900fcc51fef492c43"
     },
     {
       "path": "/preview/creation/worlds.js",
@@ -3777,7 +3813,7 @@
     },
     {
       "path": "/src/athletics-preview/operations.js",
-      "sha256": "5ddd4e4aea4b4b27ee1e52391c3e345aa8986c68c526aaaece7f7d4166416c5d"
+      "sha256": "14be9955c981a219192256921125c2f7d4c85ce087a1b61c0a1246874aae1532"
     },
     {
       "path": "/src/athletics-preview/play.js",
@@ -3785,7 +3821,7 @@
     },
     {
       "path": "/src/athletics-preview/profile.js",
-      "sha256": "dc36b0b6d7038278e1c008ab581fcadd3434c75e3278795a92078a6bbf07a2e6"
+      "sha256": "cd73b0c13404606acac218c5bac526be0b29bc6e3b5a96aa4f599b1b7185397a"
     },
     {
       "path": "/src/athletics-preview/prologue.js",
@@ -3805,7 +3841,11 @@
     },
     {
       "path": "/src/athletics-preview/session.js",
-      "sha256": "b8e9592b941f69f64f1e75b6109f5bb3fb8ddb165318b3a893e850f20aa97202"
+      "sha256": "69260c7204d9baf5d8b53f5bab63a87efd48e22a7a234e8b7ae7e45485cfb77b"
+    },
+    {
+      "path": "/src/athletics-preview/week-batch.js",
+      "sha256": "cf6203cbe7df6da1a60d3333365c705bb2f275615878c5d4f8709d883b880d06"
     },
     {
       "path": "/src/checkpoint/archive-channel.js",
@@ -3825,7 +3865,7 @@
     },
     {
       "path": "/src/checkpoint/hot-pages.js",
-      "sha256": "c742d1f7b52fb651e5a9a220ac8b2b4f1e2aed1dbae49da011f9d30e4b6c8542"
+      "sha256": "0788b43aed4e9d166fb5946e81aa2263f46c3943e00122b7c7f15254d8561aea"
     },
     {
       "path": "/src/checkpoint/incremental-contract.js",
@@ -3882,6 +3922,10 @@
     {
       "path": "/src/core/random.js",
       "sha256": "567e286b02e69386f4d8917500d26983cef6f94c0db87838993f6a1b9c15fca4"
+    },
+    {
+      "path": "/src/core/replay-row.js",
+      "sha256": "1f82aecc2b018c61b18b6d562e642fa26e17232679775681cb1f18c865d1b769"
     },
     {
       "path": "/src/core/retirement.js",
@@ -3985,7 +4029,7 @@
     },
     {
       "path": "/src/tournament/individual.js",
-      "sha256": "ac3efac830ddf1d3b04257b860f68929b7c61153476aa82ed9cd2c04f33872d0"
+      "sha256": "1c06e011c45dd68f7170560f4456e1288cc3ac2678b346f851b57f43b09691bb"
     },
     {
       "path": "/src/tournament/match-execution.js",
@@ -4005,7 +4049,7 @@
     },
     {
       "path": "/src/tournament/ranking.js",
-      "sha256": "c3bd497ce28f0c42b0685888700c26d58f5b270a4ae6d80d096d999a22d0d673"
+      "sha256": "054c4ddbcff00a6a9c3ea84ec847a96b5c386ee82cc2011e3bef7a20203a1d9b"
     },
     {
       "path": "/src/tournament/registration.js",
@@ -4037,7 +4081,7 @@
     },
     {
       "path": "/src/training/settlement.js",
-      "sha256": "bdfef803832f8480acac201bbf5674e7eb2caceb4d54d7b780ebff08bab56842"
+      "sha256": "77c1c1f642927fc062a55f95a4ae84c2dd3364942b1aff1b0fb722a586c8ee62"
     },
     {
       "path": "/src/training/week.js",
@@ -4053,7 +4097,7 @@
     },
     {
       "path": "/src/watch/court.js",
-      "sha256": "fa07ef54d35c53ebcd05aa96b4f008f139f9d2335cfd353a5024aede948a7cc6"
+      "sha256": "73a6cf0343e7c4186a5d1990026e14b6428cd1d493dc5ca4a20704168100f082"
     },
     {
       "path": "/src/watch/formation.js",
@@ -4069,7 +4113,11 @@
     },
     {
       "path": "/src/watch/pixel-assets.js",
-      "sha256": "3d3e95e3ee5ac5a0b76d554b2f34ca598910614ce8e46e41cb76ac5887b5c17d"
+      "sha256": "d25eded6b01ce96145ad992004754286bac4bbd5dddc08a3cb9678f68218ccea"
+    },
+    {
+      "path": "/src/watch/pixel-atelier.js",
+      "sha256": "270a21b54218c9179fe188980aef22402eadba549c4d5311d53f9a65d41e4854"
     },
     {
       "path": "/src/watch/pixel-camera.js",
@@ -4077,11 +4125,11 @@
     },
     {
       "path": "/src/watch/pixel-court.js",
-      "sha256": "d4bb62aea9ce83b74a0b82c5bb80353c47a6c0de9554a2de17c3ca244b6328d4"
+      "sha256": "b326a9f4e342c7f824606b5cebcf60a334f1525e2398254ce4b15ea290bb0577"
     },
     {
       "path": "/src/watch/pixel-identity.js",
-      "sha256": "1d387573a97d7360380ea5bd1704e66623b6bf6ab30eb949b546844706558248"
+      "sha256": "7e91ac4ac1d1d5fedbd7d4a2f3569438a9f7d1e271653f5c8f63690ba86557bc"
     },
     {
       "path": "/src/watch/pixel-wardrobe.js",
@@ -4113,24 +4161,40 @@
     },
     {
       "path": "/src/watch/stroke-art.js",
-      "sha256": "13edbe9e968cca643c0dbc52ec241054f134755c23c98a83ecfecde02c6b94f8"
+      "sha256": "c38adbf09a5d02f863a363fec226e033950cb47880602357662cb05630b9983b"
     },
     {
       "path": "/src/world/career.js",
-      "sha256": "65c1287f54f538173ad11f48377e35c30b5a80f6f12c3f56d31a327990f0479f"
+      "sha256": "3af6ecf5ece2b6d973a0b66fde3df96ab6ce2a24bb048a1081a89cb9cf096072"
+    },
+    {
+      "path": "/src/world/mature-history.js",
+      "sha256": "defe029a61798103105d6ce5b74c663e7380936a7ae03ec4628e72f8bb0ff5b6"
+    },
+    {
+      "path": "/src/world/mature-results.js",
+      "sha256": "fed6094417fc632a9c580208f96f79c8b2db8b7c07acc4996ca4e8db55e7f9ee"
+    },
+    {
+      "path": "/src/world/mature-seed.js",
+      "sha256": "0151b7744a0ce9acf85a272593778fc1ec4b880e423784000f306fd03f7876a2"
     },
     {
       "path": "/src/world/policy.js",
-      "sha256": "6bfe794a562649836f0d28425f44dcc0222448c01a52ce86a48708f2c1a090c5"
+      "sha256": "58ae1cbd592e60a4cebb6f1242b487a9e15276bd8c4ec4e932c83f5a674aa2e2"
     },
     {
       "path": "/src/world/teams.js",
-      "sha256": "3d3a9de59204ef2d1fc90ab375ccf46c8a19aa6efe498aedc7513da6d76a84eb"
+      "sha256": "5befccc5632d91a71fc2197d3e82596bba134aa6a8c465d93a2585af38f60798"
     }
   ],
   "refereeAudio": "Kokoro-82M-v1.0-pinned",
-  "previousBuild": "747402018046b21db754",
-  "release": "ASCENSION-AURORA-PRECISION",
+  "previousBuild": "fe1adff99a7d4b114189",
+  "release": "ASCENSION-REVIVAL-01",
+  "sourceBaseCommit": "e6774a1c13efd4cc000bf7070bdd49fddfcdccba",
+  "sourceProvenance": "verified-runtime-reconstruction",
+  "originallyTestedSourceCommit": "21272710a1b236e24e72917c8c1442ec3dc7fc72",
+  "originallyTestedIndexSha256": "20db60785a73119f1549e494d46df1a08682f12a74de0e1a461a993fbe4fff87",
   "integrity": {
     "/art-k1/assets/body/v01/F_front_hit_1_shorts_pattern01_body.png": "61c7d0107a56c214fe60b7013a4f3817e741b6496eed35ad4faa0ae68ea49c65",
     "/art-k1/assets/body/v01/F_front_hit_1_shorts_pattern02_body.png": "95dbe7af69f60e5ee328eb70c5f4990a84df62b847b878822ea3b05003533d27",
@@ -4676,7 +4740,7 @@
     "/art-k1/registry/team_identity.json": "66f38a9c5a2a20800b33ed707e35b0e3394f66087039856c182ff508ecbc5329",
     "/icon-192.png": "bfd725a0b965856e8cf149051af27f3950864d60832fa082c835b0f072f0e3c0",
     "/icon-512.png": "dba889fb74069806015f1c777b336f5ec277a66fa1d21fa91a4c32cd228b658f",
-    "/preview/beta/aurora.css": "8bde991ad0d2eb22c19d47c767538db771beb044d75bf3f25ad3f40d537ab32c",
+    "/preview/beta/aurora.css": "1a3709c0c27d8bdb8b7b789166c07a4f0fce4433045628ce738731bc9db1cac7",
     "/preview/beta/aurora/cover.png": "9d95ee954579f0ec23beed09cf768af305540d529d159de3702e12181e350446",
     "/preview/beta/aurora/favicon.svg": "0707cf8be1b0f74d77c5cf51ac2aee4704b3dcf48152e19adb5e463e337f6d27",
     "/preview/beta/aurora/hall.png": "f5e44521b9dad96bb0070b31878e641ed3b21ba4b7780c241c5616e555d0cadc",
@@ -4692,30 +4756,34 @@
     "/preview/beta/career-guard.js": "baa35ab92de08a20a933c1c2e826e847921cf8960338b8b49944aaa4788a6d51",
     "/preview/beta/club-scene-ui.js": "824cd45292913714e1efcc1861ed03e011d85e337af6cdcf2144afcc51534382",
     "/preview/beta/club-scene.css": "7064d8b8af761abd2760d255af66e80f390d1ee28190d9e75574379a86664d6c",
-    "/preview/beta/club-ui.js": "eb39fca732b204aa219a9334f0fac29d4b24592806c412fa841a3bf4ab2f7eed",
+    "/preview/beta/club-ui.js": "e59e410aead7527c6ffa23f814f1d09a59d5e3c1c13e3f02072680ccf245536b",
+    "/preview/beta/coach.js": "12418a21d7dbbfa5bf5aa6de30b709a4a0a250d99b1ca217fd81935819941e1d",
+    "/preview/beta/country-mark.js": "c64de1ef4313c3be0266307082c4c94cde730623b47e800d1af6fca1c1f1e27c",
+    "/preview/beta/event-journey.js": "be770d832bb8789f7df6ea9751ec3b4e128e7f5609373fdb4d1272af6e4ca868",
     "/preview/beta/index.html": "3744300407d9b8488ed40d9d7731373783baf5446377396f3860bebb193d9588",
     "/preview/beta/legacy-ui.js": "7f643a8a2b8641acfc42373f810bbaa8cacefc3cad3c61fa720e0f7d57cc1582",
     "/preview/beta/management-ui.js": "780672a59212849cacbd15e3b1fab16e56b6b96a6ff21341eb6f95bdb5abc5bb",
     "/preview/beta/manifest.webmanifest": "0d1d4d50c9592060af41e02af0c461c05624fa3c43d0c65601903a8aa0447200",
-    "/preview/beta/operations-ui.js": "3c7d5eb340aac639f79fa98f4262211a5ca52b3c5c682f88d438b64ae6baf96e",
-    "/preview/beta/pixel-ui.js": "97d9f8b2c9bec471d92ded929375a7d0d8b888c608615347de4f54513f2a9808",
-    "/preview/beta/play.css": "dd90b16d4e64f0f31784f9a458f4988e856df66f02cca5455da660bd3bb784c7",
-    "/preview/beta/play.js": "3e3717a9e5f01bef7e775ae48475f394b76c66fefd6b42b45dbe3a2745ece5b8",
+    "/preview/beta/operations-ui.js": "df2de6e9de9435646508f985c910a5954c13202945c60a616e9fdddc2a4f872a",
+    "/preview/beta/pixel-ui.js": "59a9a935c06683d7cac06c06f6a5a93e2f875be32316fb276b9ff1c3704a6e05",
+    "/preview/beta/play.css": "db855736ce0bed4ae6dda739ed6264d76fea459c8b2f79ec37358636d7b40e5a",
+    "/preview/beta/play.js": "7d19903edede0eef4a44417234de24d059bb01a7f7c161c814dd9c8275d38579",
     "/preview/beta/player-ui.js": "8d288f72333f4b3d13d38893ef896224cc655682a3c3d64c212ec04d31ef4543",
-    "/preview/beta/recruitment-ui.js": "8d3a86709c214259b540edd3b30caff8cfb3c80111283f541a493f733fd65914",
+    "/preview/beta/recruitment-ui.js": "b5e8cd5dc5ad34f744cd7cd198eb8474ceb92cf42b2063136c8bf577e1612985",
     "/preview/beta/reveal-ui.js": "2e5ee7f1a84a34a3fb1cd8970adec0648d3c26f96be6aaad1db623a6e2846ca5",
     "/preview/beta/rewards-ui.js": "740ccab43a5155664090d8a8618a31215c5db01d6516c0c33cbffe25da37d815",
     "/preview/beta/rewards.css": "d70005b27918705a3bdb4472fead3e5d4493ad7a816d64ca8a70774ce45713a1",
     "/preview/beta/story-ui.js": "d0dd92f221737d5e7ec88e691f8d506cf1de7594b0d9cd4f6a3a50dce0be59e4",
     "/preview/beta/training-action.js": "68415724821d17e8b89b72f6cd07e575453adcfae8c3b61c5dba1b5a41967421",
     "/preview/beta/training-art.js": "77a2e2b7892cde421ec484b791fc7fe78b255860c2e6eb6191d8bbc6500d444c",
+    "/preview/beta/training-journal.js": "9a4feae8f08ff45c721c60a601e6c364c3940ba0151c641a5336bb424c441863",
     "/preview/beta/training-story.js": "df10b0958c855d1c4f85604acf93be16dfcf51c034767bf4356e01976834ed26",
     "/preview/beta/ui-parts.js": "e6df34a44754bc76e9f00ae9c3378e4bf46e219c262ce68140f87559ca4ece17",
-    "/preview/beta/views.js": "604dd224a4ff3bf409c62b033d98cd0ab2d18e9ce7520617163ab7f519d58190",
-    "/preview/beta/watch-ui.js": "ce37f9dbe03e069687e93438b3b0f6672b4dc26ef1b3a40ba984ab2c10f4a65b",
-    "/preview/beta/watch.css": "9f6069b816baaa41da6be0819b0840a0b80192315be8cafefa9d26c610fbab6d",
-    "/preview/beta/week-summary-ui.js": "583d00d5e2454824f3f41ff80cd4eeb3a273ca95e37dbb25a5e010d4ae2eb3b4",
-    "/preview/beta/week-summary.css": "aaa85e7011b433a681d3ee519618942da906da0d3877e2489167f47b426d99f8",
+    "/preview/beta/views.js": "ba0af1d83d9da8ddfccecd2659e5da9b22a34a59aa7f4e61a8a2907b5849d942",
+    "/preview/beta/watch-ui.js": "4d59bc95b9b33b99698414370f86b6949d4e49ed41a9f4a19936c2d14099de1e",
+    "/preview/beta/watch.css": "c569fc8fb8f12c6ae483a562adafa21abf1e1ce41c2ae76b317cd6fc77492458",
+    "/preview/beta/week-summary-ui.js": "24f85a1a749c9db2c9c4c24d736cc18a38ae0560c0c34ca115a6b480bfd9f930",
+    "/preview/beta/week-summary.css": "f61c183e572596148a2700913b6b8f7324668bbb272780e900fcc51fef492c43",
     "/preview/creation/worlds.js": "d18fef3a5b52bbbd8d035b80634ddf69d94146bc1e04018083e92a54a82e8d98",
     "/referee/neural-v1/ATTRIBUTION.txt": "d0fc88b29297bad1e3f5daf9a44b8eb41350e55bdda7055771dd48b123449ea0",
     "/referee/neural-v1/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
@@ -4730,19 +4798,20 @@
     "/src/athletics-preview/latest-recovery.js": "921ee0bf1d9b95f5ae31f7938d966bea86d46204fd199ba47da5c0b837af7744",
     "/src/athletics-preview/legacy.js": "d91aa6bd730a9f50522245537800be434d1c06e91a3ea4875010fe1abe1e8bbf",
     "/src/athletics-preview/management.js": "4ab37095d12e0d74cfb5a1b8bd42a672f967e7a152bf92dd09ec6c12d4f1dd33",
-    "/src/athletics-preview/operations.js": "5ddd4e4aea4b4b27ee1e52391c3e345aa8986c68c526aaaece7f7d4166416c5d",
+    "/src/athletics-preview/operations.js": "14be9955c981a219192256921125c2f7d4c85ce087a1b61c0a1246874aae1532",
     "/src/athletics-preview/play.js": "02dedecc76f7383f5dafcaae5d1670b64af62a08ad306fefeb8961ad79ea4bd7",
-    "/src/athletics-preview/profile.js": "dc36b0b6d7038278e1c008ab581fcadd3434c75e3278795a92078a6bbf07a2e6",
+    "/src/athletics-preview/profile.js": "cd73b0c13404606acac218c5bac526be0b29bc6e3b5a96aa4f599b1b7185397a",
     "/src/athletics-preview/prologue.js": "4907bc2e0ac0b9139880ad3fb52eedc6cab9e003e6e364d89cdc0335e21e5565",
     "/src/athletics-preview/recruit-names.js": "e89cfa6c7956b70169f01b2afd96ee898fcabafb3862dccf1ef2fd740e007504",
     "/src/athletics-preview/recruitment.js": "d9909e35dcd5a1706f0cf9497bd214e2617ec91db3adf574c6ccd8c0d8654414",
     "/src/athletics-preview/rewards.js": "05d0d6788afced92d26bbc387308c592d3f0a27dd5b1baab48520d654c1b4c2a",
-    "/src/athletics-preview/session.js": "b8e9592b941f69f64f1e75b6109f5bb3fb8ddb165318b3a893e850f20aa97202",
+    "/src/athletics-preview/session.js": "69260c7204d9baf5d8b53f5bab63a87efd48e22a7a234e8b7ae7e45485cfb77b",
+    "/src/athletics-preview/week-batch.js": "cf6203cbe7df6da1a60d3333365c705bb2f275615878c5d4f8709d883b880d06",
     "/src/checkpoint/archive-channel.js": "9051090469057c90e0dfef0bccd495719a19f6f1066916ffd51cb315422e42fd",
     "/src/checkpoint/archive-format.js": "3073068d2149b8dd2aabf3b1468cf61171ad7427eb1db4d917bf7828ffd89cc5",
     "/src/checkpoint/encoding.js": "0c108c0828e99d086ed9debba39c1b0bd7df58c42c1987a08a09f9d8d90edac7",
     "/src/checkpoint/engine.js": "eee06d6160cb7111e9b7b00ed14b313c050fd86ee59bb7cc04e9d1a7a87b3ed1",
-    "/src/checkpoint/hot-pages.js": "c742d1f7b52fb651e5a9a220ac8b2b4f1e2aed1dbae49da011f9d30e4b6c8542",
+    "/src/checkpoint/hot-pages.js": "0788b43aed4e9d166fb5946e81aa2263f46c3943e00122b7c7f15254d8561aea",
     "/src/checkpoint/incremental-contract.js": "189d6b2c5d9544703942c60c2ae14ed509666283a767dd781aa546b6affd8eed",
     "/src/checkpoint/incremental-db.js": "5483b86af13cdc2b2299f5e666411bf6a21dfd4c3298fc90418268a1dc45b7ce",
     "/src/checkpoint/incremental-store.js": "6a109b6643f62d5cd3bcc058b2d262a32d654b1124356de2ae750971f0cd3677",
@@ -4757,6 +4826,7 @@
     "/src/core/new-career.js": "0b90020cb57f0b689099a5ae0daf6052b67a104cf79406370c7436594351e0d1",
     "/src/core/physique.js": "7648e1953539b643e37d7b78aadec6b43fe34fa2c62e9f9c41586c4da57588e1",
     "/src/core/random.js": "567e286b02e69386f4d8917500d26983cef6f94c0db87838993f6a1b9c15fca4",
+    "/src/core/replay-row.js": "1f82aecc2b018c61b18b6d562e642fa26e17232679775681cb1f18c865d1b769",
     "/src/core/retirement.js": "4f0a92263aaa366d417d9959e34464a82fc073e6fbb42b4aed48e66399e8fa55",
     "/src/core/roster.js": "4747c68615e261f375be9b8fcb1e3b1bdbb900b1a5f3d50560700180dd87de5e",
     "/src/core/time.js": "677aeef0aecb1b8117d83aad7bc468d15a0d5dbb23b853532ba5bdb68a27b585",
@@ -4782,12 +4852,12 @@
     "/src/tournament/draw.js": "61b06ffcd02d8c0ae7b5b46d0df42e9b6682081a29e87d1c5ff2b3420e7cc79c",
     "/src/tournament/groups.js": "54b1d1f69795e4e33764165fe83c7bebf08425900ecbd1bfd4d5b167d8f92132",
     "/src/tournament/individual-results.js": "e1a923e34664e5d31d7470bde55141ef44b9f06419d0af78d872b720f4e79ba2",
-    "/src/tournament/individual.js": "ac3efac830ddf1d3b04257b860f68929b7c61153476aa82ed9cd2c04f33872d0",
+    "/src/tournament/individual.js": "1c06e011c45dd68f7170560f4456e1288cc3ac2678b346f851b57f43b09691bb",
     "/src/tournament/match-execution.js": "3356aa884d65383e41cd957ba9468f1f61e426325b8b6da886ec7fb6fc4d3d07",
     "/src/tournament/ranking-math.js": "40c9ae15721cd5ad7d7b1c6ebce39c2ed36d58570c4b69ef4b35d640d32f2cae",
     "/src/tournament/ranking-results.js": "d5989d98614d88d8e3b55502988ab013669c8303966c28741a612f18cd1fb5f2",
     "/src/tournament/ranking-rules.js": "7769efc33142412c7500320fb22d338b38798cbd36c5a80436d9235dcbb7b0b1",
-    "/src/tournament/ranking.js": "c3bd497ce28f0c42b0685888700c26d58f5b270a4ae6d80d096d999a22d0d673",
+    "/src/tournament/ranking.js": "054c4ddbcff00a6a9c3ea84ec847a96b5c386ee82cc2011e3bef7a20203a1d9b",
     "/src/tournament/registration.js": "7cf9db278875ea2d5ab954d155293906ff36f7a275b358b9b600ffbb797fcc18",
     "/src/tournament/teams.js": "01a555cfff87f9f644ad8adfb080ac2978d1d7e313544f32f88f7a85a0d19edc",
     "/src/training/conditioning.js": "842805620f9b19ce8bd689c49c22fff69ea7362a7fa4a49404c7381704fa6356",
@@ -4795,18 +4865,19 @@
     "/src/training/injury.js": "0c2c7faa7f2aff20a99ed801358a5122a1fbc7e5ab58714f126cc60391312063",
     "/src/training/match-load.js": "e4837133bd46a093844aaedb060f8966fc58736f52754d790eada85ec7a6e12c",
     "/src/training/medical-match.js": "7cd1e23556ae496eab3c49a48800aedabc364d3c2918402f3a9f748e41fbdf6b",
-    "/src/training/settlement.js": "bdfef803832f8480acac201bbf5674e7eb2caceb4d54d7b780ebff08bab56842",
+    "/src/training/settlement.js": "77c1c1f642927fc062a55f95a4ae84c2dd3364942b1aff1b0fb722a586c8ee62",
     "/src/training/week.js": "ce83f41ee8ca4d90cc4a6884678140370fd8e290daf3b3e6c9250911ba3629ac",
     "/src/watch/athletics-audio.js": "a4fd4dac54d49e44df005ab6ffc2db43552e77e0eb72802d75faa4486d7f8c52",
     "/src/watch/audio-recipes.js": "7014327eb62c833983835d5af003cb39e2d99f3cb3e8df6dc877aa1288109e59",
-    "/src/watch/court.js": "fa07ef54d35c53ebcd05aa96b4f008f139f9d2335cfd353a5024aede948a7cc6",
+    "/src/watch/court.js": "73a6cf0343e7c4186a5d1990026e14b6428cd1d493dc5ca4a20704168100f082",
     "/src/watch/formation.js": "b30c8d463319c38f57dc6cd1a4427a3a704058596509eb494d791054aead57ee",
     "/src/watch/frame.js": "58941cd447c9a7c28972c910c00fd2d63b119a1a99bf6f04decf39bdea791a7c",
     "/src/watch/friendly-story.js": "09aea9e24cc4cafe90fe3fe37f4f83293fc5dbfca8faa4fa7d9f93c787aa9dd1",
-    "/src/watch/pixel-assets.js": "3d3e95e3ee5ac5a0b76d554b2f34ca598910614ce8e46e41cb76ac5887b5c17d",
+    "/src/watch/pixel-assets.js": "d25eded6b01ce96145ad992004754286bac4bbd5dddc08a3cb9678f68218ccea",
+    "/src/watch/pixel-atelier.js": "270a21b54218c9179fe188980aef22402eadba549c4d5311d53f9a65d41e4854",
     "/src/watch/pixel-camera.js": "0f0e3187b3c391f021743b6ad2ce051d0bf65e479dae91427d9a99109774e5ac",
-    "/src/watch/pixel-court.js": "d4bb62aea9ce83b74a0b82c5bb80353c47a6c0de9554a2de17c3ca244b6328d4",
-    "/src/watch/pixel-identity.js": "1d387573a97d7360380ea5bd1704e66623b6bf6ab30eb949b546844706558248",
+    "/src/watch/pixel-court.js": "b326a9f4e342c7f824606b5cebcf60a334f1525e2398254ce4b15ea290bb0577",
+    "/src/watch/pixel-identity.js": "7e91ac4ac1d1d5fedbd7d4a2f3569438a9f7d1e271653f5c8f63690ba86557bc",
     "/src/watch/pixel-wardrobe.js": "04dbb1e3b5f52b2d337d3db8a584db2c703ee02d591cb89cb7abf2dc90f02746",
     "/src/watch/player.js": "3fa6b72276f32b01c7300c328e2d8f3b31dae1c57a48ca5b5b469667a33f5d0e",
     "/src/watch/practice-visuals.js": "372aaf0dbe971326179992793f9974dc7a2200fdddb098539fbc41c574564dff",
@@ -4814,14 +4885,13 @@
     "/src/watch/referee.js": "d222d2a01d2eb7a5bf670d95c4075ae6c98abecea85db6020bcf5f317326ca04",
     "/src/watch/serve-art.js": "b8ff002026d8f7070400e18fc9021c7e48c3c45b9e7844bed6ce1f743e1b1f99",
     "/src/watch/story-shuttle.js": "e0e0cc365d9e93af460c6ff8ad412c9d51286bb4310e6725926d6ba1af532f78",
-    "/src/watch/stroke-art.js": "13edbe9e968cca643c0dbc52ec241054f134755c23c98a83ecfecde02c6b94f8",
-    "/src/world/career.js": "65c1287f54f538173ad11f48377e35c30b5a80f6f12c3f56d31a327990f0479f",
-    "/src/world/policy.js": "6bfe794a562649836f0d28425f44dcc0222448c01a52ce86a48708f2c1a090c5",
-    "/src/world/teams.js": "3d3a9de59204ef2d1fc90ab375ccf46c8a19aa6efe498aedc7513da6d76a84eb"
+    "/src/watch/stroke-art.js": "c38adbf09a5d02f863a363fec226e033950cb47880602357662cb05630b9983b",
+    "/src/world/career.js": "3af6ecf5ece2b6d973a0b66fde3df96ab6ce2a24bb048a1081a89cb9cf096072",
+    "/src/world/mature-history.js": "defe029a61798103105d6ce5b74c663e7380936a7ae03ec4628e72f8bb0ff5b6",
+    "/src/world/mature-results.js": "fed6094417fc632a9c580208f96f79c8b2db8b7c07acc4996ca4e8db55e7f9ee",
+    "/src/world/mature-seed.js": "0151b7744a0ce9acf85a272593778fc1ec4b880e423784000f306fd03f7876a2",
+    "/src/world/policy.js": "58ae1cbd592e60a4cebb6f1242b487a9e15276bd8c4ec4e932c83f5a674aa2e2",
+    "/src/world/teams.js": "5befccc5632d91a71fc2197d3e82596bba134aa6a8c465d93a2585af38f60798"
   },
-  "appearance": "aurora-v1",
-  "sourceBaseCommit": "e6774a1c13efd4cc000bf7070bdd49fddfcdccba",
-  "sourceProvenance": "verified-runtime-reconstruction",
-  "originallyTestedSourceCommit": "21272710a1b236e24e72917c8c1442ec3dc7fc72",
-  "originallyTestedIndexSha256": "20db60785a73119f1549e494d46df1a08682f12a74de0e1a461a993fbe4fff87"
+  "appearance": "aurora-v1"
 }

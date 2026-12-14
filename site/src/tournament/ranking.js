@@ -1,3 +1,4 @@
+import { openingCredits } from '../world/mature-history.js';
 import { CATEGORIES, createPairId, isPairCategory } from '../core/identity.js';
 import { compareStamps, describeWeek, isAbsoluteWeek } from '../core/time.js';
 import { exact } from '../core/transaction-data.js';
@@ -230,7 +231,7 @@ function publish(state, request, at) {
   if (fromWeek(rank, week)) return defer('ranking-already-published');
   if (at.absoluteWeek !== week || rank.publications.length && rank.publications.at(-1).week !== week - 1) return defer('invalid-ranking-publication-week');
   const asOfWeek = week - 1;
-  const credits = creditsOf(rank);
+  const credits = creditsOf(rank).concat(openingCredits(state,asOfWeek));
   const season = describeWeek(week).season;
   const career = state.development.career;
   const blocked = new Set(career.entities.athletes.filter(row => row.status === 'retired').map(row => row.id));
@@ -386,7 +387,7 @@ export function readRankingCareer(state, category, entrantId, week) {
   const previous = actualAt(fromWeek(rank, ranking.week - 1), category, entrantId);
   const excluded = new Map(publication.inactive.map(row => [row.id, row]));
   const counted = new Set(current?.counted);
-  const creditRows = creditsOf(rank).filter(row => row.category === category && row.entrantId === entrantId && row.week <= ranking.asOfWeek)
+  const creditRows = creditsOf(rank).concat(openingCredits(state,ranking.asOfWeek)).filter(row => row.category === category && row.entrantId === entrantId && row.week <= ranking.asOfWeek)
     .map(row => {
       const adjustments = rank.adjustments.filter(edit => edit.creditId === row.id && compareStamps(edit.at, publication.publishedAt) <= 0);
       return { ...row, effectivePoints: adjustments.length ? adjustments.at(-1).points : row.points,
