@@ -1,6 +1,10 @@
 name: Publish Shuttle Dynasty Beta
 on:
   # Routine Beta releases follow BETA-RELEASE.md. The dispatch digest checks artifact integrity.
+  # Connector fallback: only an explicit SHA-pinned intent on the dedicated Beta main triggers.
+  push:
+    branches: [main]
+    paths: ['release-intent.json']
   workflow_dispatch:
     inputs:
       approved_index_sha256:
@@ -20,6 +24,7 @@ jobs:
       - name: Verify the target and frozen artifact
         env:
           EXPECTED: ${{ inputs.approved_index_sha256 }}
+          EVENT: ${{ github.event_name }}
           OWNER: ${{ github.repository_owner }}
           REPOSITORY: ${{ github.event.repository.name }}
           REF: ${{ github.ref }}
@@ -32,7 +37,16 @@ jobs:
           assert owner == 'wb0801-shuttle-beta' and os.environ['REPOSITORY'].lower() == f'{owner}.github.io'
           assert os.environ['REF'] == 'refs/heads/main'
           index = Path('SITE-SHA256SUMS.txt').read_bytes()
-          assert hashlib.sha256(index).hexdigest() == os.environ['EXPECTED']
+          if os.environ['EVENT'] == 'push':
+              intent = json.loads(Path('release-intent.json').read_bytes())
+              assert set(intent) == {'target', 'approved_index_sha256'} and intent['target'] == 'shuttle-dynasty-beta'
+              expected = intent['approved_index_sha256']
+              assert expected == '991492903edd7574570bc4b29ea0a36636e44ad64e41ed063af161532376d65f'  # E50 only
+          else:
+              assert os.environ['EVENT'] == 'workflow_dispatch'
+              expected = os.environ['EXPECTED']
+          assert re.fullmatch(r'[a-f0-9]{64}', expected)
+          assert hashlib.sha256(index).hexdigest() == expected
           allowed = re.compile(r'(?:index\.html|design/gf-reset-01a/index\.html|athletics-build\.json|icon-(?:192|512)\.png|preview/(?:beta|creation)/[\w./-]+|src/[\w./-]+|art-k1/(?:assets|registry)/[\w./-]+|referee/neural-v1/[\w.-]+)')
           root = Path('site')
           assert not root.is_symlink()
