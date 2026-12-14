@@ -3,6 +3,7 @@ import { FACILITIES } from '../../src/athletics-preview/management.js';
 import { describeWeek } from '../../src/core/time.js';
 import { TRAINING_DIRECTIONS,TRAINING_INTENSITIES } from '../../src/training/conditioning.js';
 import { btn,html,labels } from './ui-parts.js';
+import { facilityArt,honourArt } from './career-art.js';
 
 const cache=new WeakMap(), mounted=new WeakMap(), folded=new WeakSet();
 const titles={champion:'冠军','runner-up':'亚军','world-first':'世界排名登顶'};
@@ -76,13 +77,13 @@ function openHall(root,opener,art) {
       ${art.plans?'<span>'+html(plan||'未安排')+'</span>':''}</li>`;
   }).join('');
   const facilities=art.facilities?Object.entries(art.facilities).map(([key,count])=>
-    `<li>${pennant(key,count)}<b>${html(FACILITIES[key].label)}</b><span>Lv.${count+1}</span></li>`).join(''):'';
+    `<li>${facilityArt(key,count)}<b>${html(FACILITIES[key].label)}</b><span>Lv.${count+1}</span></li>`).join(''):'';
   const {season,weekOfSeason}=describeWeek(art.week);
   sheet.innerHTML=`<header><div><p>俱乐部球馆 · 第 ${season} 季 · 第 ${weekOfSeason} 周</p>
       <h2 id="hall-heading">${html(art.name)}</h2></div>
       <form method="dialog"><button type="submit" autofocus>关闭</button></form></header>
     <div class="hall-facts" tabindex="0" role="region" aria-label="本周球队与设施">
-      ${art.latest?'<p class="hall-honour">'+pennant(art.honour)+'<span>最近荣誉 · '+html(honourLine(art.latest))+'</span></p>':'<p class="hall-empty">暂无荣誉记录</p>'}
+      ${art.latest?'<p class="hall-honour">'+honourArt(art.latest)+'<span>最近荣誉 · '+html(honourLine(art.latest))+'</span></p>':'<p class="hall-empty">暂无荣誉记录</p>'}
       <h3>球队 · ${art.players.length} 人${players?'<small>'+status+'</small>':''}</h3>
       ${players?'<ul>'+players+'</ul>':'<p>暂无现役球员。</p>'}
       ${facilities?'<h3>训练设施</h3><ul class="hall-facilities">'+facilities+'</ul>':''}

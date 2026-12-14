@@ -1,3 +1,4 @@
+import { seasonTwo } from '../world/competition-policy.js';
 import { createPairId,isPairCategory } from '../core/identity.js';
 import { athleteFitsCategory,MAX_ROSTER_PER_CATEGORY,pairFitsCategory,readClubRoster } from '../core/roster.js';
 import { exact } from '../core/transaction-data.js';
@@ -70,14 +71,27 @@ export function travelRate(career,clubId,edition) {
   return asian.includes(home)&&asian.includes(host) ? {base:400,person:100} : {base:680,person:160};
 }
 
+// Each two-week championship is one visit. Credit only players with
+// settled travel, never a released reservation or a previous season.
+function firstWeekend(state,edition){
+  if(!seasonTwo(state.world?.circuit))return [];
+  const stop=['m6-national','m6-continental-am','m6-continental-eu'].find(key=>
+    edition.templateId==='event-template:'+key+'-doubles');
+  if(!stop)return [];
+  const first=state.program.operations.trips.find(t=>t.editionId==='event-edition:'+stop+':'+edition.season&&
+    t.week===edition.absoluteWeek-1);
+  return first?.paid??[];
+}
+
 export function estimatedTravel(state,edition,athleteIds) {
   const {program,development}=state;
   if (!program?.operations) return 0;
   const trip=program.operations.trips.find(row=>row.editionId===edition.id);
   const rate=trip?.rate??travelRate(development.career,program.clubId,edition);
-  const already=new Set([...(trip?.reserved??[]),...(trip?.paid??[])]);
+  const covered=firstWeekend(state,edition);
+  const already=new Set([...covered,...(trip?.reserved??[]),...(trip?.paid??[])]);
   const newPeople=new Set(athleteIds.filter(id=>!already.has(id)));
-  return (trip && (trip.reserved.length || trip.paid.length) ? 0 : rate.base)+newPeople.size*rate.person;
+  return (already.size ? 0 : rate.base)+newPeople.size*rate.person;
 }
 
 function changeRoster(state, request, members, at) {
@@ -231,10 +245,12 @@ export function settleClubAction(state,next,request,at,context) {
     const entries=next.patch.registration.entries.filter(row=>next.proof.entries.includes(row.id) && roster.has(row.application.entrant.id));
     if (!entries.length) return reject('world-player-ineligible');
     const activeTrip=operations.trips.find(row=>row.editionId===edition.id);
-    const trip=activeTrip??{editionId:edition.id,week:edition.absoluteWeek,rate:travelRate(state.development.career,program.clubId,edition),
+    const covered=firstWeekend(state,edition);
+    const rate=travelRate(state.development.career,program.clubId,edition);
+    const trip=activeTrip??{editionId:edition.id,week:edition.absoluteWeek,rate:covered.length?{...rate,base:0}:rate,
       entryIds:[],paid:[],reserved:[],held:0,spent:0};
     const entryIds=[...trip.entryIds,...entries.map(row=>row.id)];
-    const reserved=[...new Set([...trip.reserved,...entries.flatMap(row=>row.athleteIds)])].filter(id=>!trip.paid.includes(id));
+    const reserved=[...new Set([...trip.reserved,...entries.flatMap(row=>row.athleteIds)])].filter(id=>!trip.paid.includes(id)&&!covered.includes(id));
     const held=tripHold(trip.rate,reserved,trip.paid);
     if (held-trip.held>availableCash(program)) return reject('club-travel-insufficient');
     const revised={...trip,entryIds,reserved,held};

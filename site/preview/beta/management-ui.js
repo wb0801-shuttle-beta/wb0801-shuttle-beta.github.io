@@ -3,6 +3,7 @@ import { COACH_ROLES, FACILITIES, clubContracts, managementForecast, managementO
 import { OPERATIONS_RATES } from '../../src/athletics-preview/operations.js';
 import { describeWeek, WEEKS_PER_SEASON } from '../../src/core/time.js';
 import { btn, html } from './ui-parts.js';
+import { facilityArt } from './career-art.js';
 
 const money=value=>`${value.toLocaleString('zh-CN')} TST`;
 const seasonWeek=week=>{
@@ -70,7 +71,28 @@ function endorsementLimit(contracts,week) {
   };
 }
 
-function termView(state,contract,contracts) {
+// Only current commitments are at stake. A shared deal belongs to one pair;
+// do not multiply income by the number of players or promise renewal proceeds.
+export function releaseExposure(state,id,forecast,retiring=false) {
+  const {career}=state.development;
+  const mine=new Set(career.roster.filter(row=>row.clubId===state.program.clubId &&
+    row.member.kind==='pair').map(row=>row.member.id));
+  const labels={MD:'男双',WD:'女双',XD:'混双'};
+  const pairs=career.entities.pairs.filter(row=>mine.has(row.id)&&row.athleteIds.includes(id))
+    .map(row=>labels[row.category]+'搭档 '+career.entities.athletes.find(a=>
+      a.id===row.athleteIds.find(member=>member!==id))?.name);
+  const endorsements=forecast.commercial.filter(deal=>deal.members.includes(id)).reduce((sum,row)=>sum+row.weekly,0);
+  const licensed=forecast.products.filter(product=>product.subjectId===id).reduce((sum,row)=>sum+row.weekly,0);
+  // Already licensed products keep paying through retirement, unlike release.
+  if(retiring){
+    if(endorsements) pairs.push('代言减少 '+money(endorsements)+'/周');
+    if(licensed) pairs.push('周边分成 '+money(licensed)+'/周保留至授权到期');
+  } else if(endorsements+licensed) pairs.push('关联代言及周边现有 '+money(endorsements+licensed)+'/周');
+  if(!pairs.length) return '';
+  return '<small>离队影响 · '+html(pairs.join('、'))+'。</small>';
+}
+
+function termView(state,contract,contracts,forecast) {
   const week=state.clock.absoluteWeek;
   const athlete=state.development.career.entities.athletes.find(row=>row.id===contract.athleteId);
   const follow=contracts.find(row=>row.athleteId===contract.athleteId && row.startsAtWeek===contract.endsAtWeek);
@@ -83,6 +105,7 @@ function termView(state,contract,contracts) {
   const successor=state.program.legacy?.lineage?.some(row=>row.athleteId===athlete.id);
   return `<article class="card stack"><div class="between"><h3>${html(athlete.name)}</h3><span>${money(contract.salaryMinor)}/周</span></div>
     <p class="muted">${urgency}${html(seasonWeek(contract.endsAtWeek))}到期${follow?' · 已续到'+html(seasonWeek(follow.endsAtWeek)):''}</p>
+    ${releaseExposure(state,athlete.id,forecast)}
     ${renew?`<details><summary>续约 · ${money(quote.fee)}</summary><p>续约生效后每周 ${money(quote.salary)}</p>
       ${termButtons('renew',contract.id,[1,2,3,4,5])}</details>`:''}
     ${successor?'<small>传承球员只接受退役或合同到期。</small>':
@@ -123,16 +146,26 @@ export function managementView(trial,currentForecast) {
     const level=management.facilities[key], next=facility.costs[level];
     const effect=percent(facility.effect[level]);
     const change=next?' → '+percent(facility.effect[level+1]):'';
-    return `<div class="between resource-row"><div><b>${facility.label} · Lv.${level+1}</b><p class="muted">${facility.purpose} ${effect}${change}</p>
+    return `<div class="between resource-row"><div>${facilityArt(key,level)}<b>${facility.label} · Lv.${level+1}</b><p class="muted">${facility.purpose} ${effect}${change}</p>
       ${next?`<small>升级后每周多付 ${money(facility.weekly)}</small>`:''}</div>
       ${next?dispatch('upgrade',`升级 · ${money(next)}`,{key,disabled:Boolean(management.crisis.deadline)}):'<small>已满级</small>'}</div>`;
   }).join('');
   const limit=endorsementLimit(contracts,week);
   const years=[1,2,3];
-  const offers=subjects.flatMap(subject=>subject.brands.map(brand=>
-    `<details><summary>${html(subject.name)} · ${brand.label}</summary><p>${brand.category} · 每周 ${money(brand.quote)}</p>
-      ${limit(subject.members,week+years.at(-1)*WEEKS_PER_SEASON)}
-      ${termButtons('endorse',subject.id,years,brand.id)}</details>`));
+  const offerCount=subjects.reduce((total,row)=>total+row.brands.length,0);
+  const opportunities=subjects.filter(subject=>subject.brands.length).sort((a,b)=>b.value-a.value);
+  const offers=opportunities.map(subject=>
+    `<div class="stack"><b>${html(subject.name)} · 商业价值 ${subject.value}</b>
+     ${subject.brands.toSorted((a,b)=>b.quote-a.quote).map(brand=>
+      `<details><summary>${brand.label} · +${money(brand.quote)}/周</summary>
+        <p>${brand.category} · ${subject.members.length>1?'组合共同代言，拆对即结束':'个人代言，离队即结束'}。</p>
+        ${limit(subject.members,week+years.at(-1)*WEEKS_PER_SEASON)}
+        ${termButtons('endorse',subject.id,years,brand.id)}</details>`).join('')}</div>`);
+  const premium=offer.canApply&&offer.weekly>OPERATIONS_RATES.sponsor;
+  const extra=offer.weekly-forecast.sponsorship;
+  const totalValue=subjects.reduce((sum,subject)=>sum+subject.value,0);
+  const commercialLine='近 104 周 · 个人及组合商业价值合计 '+totalValue;
+  const source=totalValue<8?'，还差 '+(8-totalValue)+' 开启进阶赞助。':'。';
   const {commercial:liveDeals,products:liveProducts}=forecast;
   const subjectName=id=>subjects.find(row=>row.id===id)?.name??
     state.development.career.entities.athletes.find(row=>row.id===id)?.name??'';
@@ -142,12 +175,14 @@ export function managementView(trial,currentForecast) {
   <details data-office="contracts" data-contracts="active"${expiring.length?' open':''}><summary>球员合同${expiring.length?' · '+expiring.length+' 份即将到期':''}</summary><div class="stack">
     ${contracts.filter(row=>row.startsAtWeek<=week && row.endsAtWeek>week)
       .sort((a,b)=>Number(expiring.includes(b))-Number(expiring.includes(a))||a.endsAtWeek-b.endsAtWeek)
-      .map(row=>termView(state,row,contracts)).join('')||'<p>创始球员由俱乐部培养，新秀签约后可在这里续约和解约。</p>'}
+      .map(row=>termView(state,row,contracts,forecast)).join('')||'<p>创始球员由俱乐部培养，新秀签约后可在这里续约和解约。</p>'}
   </div></details>
   <details data-office="coaches"><summary>教练团队 · ${Object.keys(management.coaches).length}/4<small>周薪 ${money(forecast.coachWages)}</small></summary><div class="stack">${coaches}<small>教练与设施的训练刺激合计最高 +19%。</small></div></details>
   <details data-office="facilities"><summary>训练设施<small>维护 ${money(forecast.maintenance)}/周</small></summary><div class="stack">${facilities}<small>每周维护 ${money(forecast.maintenance)}</small></div></details>
-  <details data-office="partnerships"><summary>商业合作<small>${offers.length} 份邀请${liveDeals.length?' · 生效 '+liveDeals.length+' 份':''}</small></summary><div class="stack">
-    ${offer.canApply&&offer.weekly>OPERATIONS_RATES.sponsor?dispatch('sponsor','接受新赞助 · '+money(offer.weekly)+'/周',{style:'primary'}):''}
+  <details data-office="partnerships"><summary>商业合作<small>${premium?'新赞助 · ':''}${offerCount} 份邀请${liveDeals.length?' · 生效 '+liveDeals.length+' 份':''}</small></summary><div class="stack">
+    <small>${commercialLine+source}正式个人赛成绩越好，报价越高；个人奖金不进俱乐部账。</small>
+    ${premium?`<div><p>${forecast.sponsorship?'替换现有主赞助，每周多收 '+money(extra):'主赞助报价高于基础赞助'} · 本周起 52 周</p>
+      ${dispatch('sponsor','接受新赞助 · '+money(offer.weekly)+'/周',{style:'primary'})}</div>`:''}
     ${offers.join('')||(bestValue<firstRequired?
       '<p>最高商业价值 '+bestValue+' / '+firstRequired+' · 完成正式个人赛可解锁代言。</p>':'<p>暂时没有新邀请。</p>')}
     ${liveDeals.map(row=>`<details><summary>${html(subjectName(row.subjectId))} · ${brands[row.brand].label} · ${money(row.weekly)}/周</summary><p>${html(seasonWeek(row.until))}到期</p>
@@ -156,9 +191,9 @@ export function managementView(trial,currentForecast) {
   </div></details>
   <details data-office="products"><summary>授权周边</summary><div class="stack">
     ${!management.crisis.deadline&&subjects.some(row=>row.value>=3)&&!liveProducts.some(row=>row.subjectId===program.clubId)
-      ?dispatch('product','推出俱乐部球衣 · 300 TST',{key:program.clubId}):''}
+      ?dispatch('product','推出俱乐部球衣 · 300 TST',{key:program.clubId})+'<small>周边分成 36 TST/周 · 52 周</small>':''}
     ${subjects.filter(row=>!management.crisis.deadline && row.value>=9 && row.members.length===1 && !liveProducts.some(product=>product.subjectId===row.id))
-      .map(row=>dispatch('product',row.name+'签名纪念品 · 550 TST',{key:row.id})).join('')}
+      .map(row=>dispatch('product',row.name+'签名纪念品 · 550 TST',{key:row.id})+'<small>周边分成 70 TST/周 · 授权 52 周，退役后仍分成</small>').join('')}
     ${liveProducts.map(row=>`<p>${html(subjectName(row.subjectId))}${html(row.name)} · ${money(row.weekly)}/周 · ${html(seasonWeek(row.until))}到期</p>`).join('')}
     <small>商业价值达 3 解锁球衣，个人达 9 解锁纪念品。分成按周到账。</small>
   </div></details></section>`;

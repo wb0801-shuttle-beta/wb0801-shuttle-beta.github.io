@@ -1,3 +1,5 @@
+import { seasonTwo } from './competition-policy.js';
+import { summarizeRatings } from '../core/attributes.js';
 import { confirmedPlayerReadiness } from '../training/week.js';
 import { availableCash,estimatedTravel } from '../athletics-preview/operations.js';
 import { readTeamEdition } from '../tournament/teams.js';
@@ -36,7 +38,25 @@ function availableAthletes(state,edition) {
     medicalRestrictions(tracked.get(row.id),latestAcuteInjury(snapshot,row.id,week),false).match.status!=='blocked');
 }
 
-function fieldLineup(state,edition,members,{clubId,ranking,keep,energy}={}) {
+// National teams choose eligible citizens, never the first club or a
+// global top-ten cut. Fitness, form and established partnerships enter
+// selection only. No extra rating points are added in the actual match.
+function nationalOrder(members,tracked,prior,category,arrangements){
+  const strength=new Map(members.map(row=>{
+    const {energy,fatigue,form}=tracked.get(row.id).condition;
+    const technical=summarizeRatings(row.ratings)??0;
+    return [row.id,technical+0.10*(energy-fatigue)+0.08*form];
+  }));
+  const key=ids=>[...ids].sort().join('|');
+  const places=new Map((prior?.lists[category]??[]).map(row=>[key(row.athleteIds),row.position]));
+  return arrangements.map(ids=>{
+    const rank=places.get(key(ids));
+    const quality=ids.reduce((sum,id)=>sum+strength.get(id),0)/ids.length;
+    return {ids,score:quality+(rank?14/(1+rank/10):0)};
+  }).sort((a,b)=>b.score-a.score).map(row=>row.ids);
+}
+
+function fieldLineup(state,edition,members,{clubId,ranking,keep,energy,national=false}={}) {
   const {career}=state.development;
   const tracked=new Map(state.development.development.athletes.map(row=>[row.athleteId,row]));
   const prior=ranking??state.rankings.publications.findLast(row=>row.week<=edition.absoluteWeek);
@@ -47,6 +67,7 @@ function fieldLineup(state,edition,members,{clubId,ranking,keep,energy}={}) {
       (energy?.get(b.id)??tracked.get(b.id).condition.energy)-(energy?.get(a.id)??tracked.get(a.id).condition.energy)||a.id.localeCompare(b.id,'en'));
     const arrangements=size===1?byPriority.map(row=>[row.id]):byPriority.flatMap((row,i)=>byPriority.slice(i+1)
       .filter(other=>Number(row.sex==='male')+Number(other.sex==='male')===men).map(other=>[row.id,other.id]));
+    if(national)return nationalOrder(members,tracked,prior,category,arrangements);
     const assigned=clubId?career.roster.filter(row=>row.clubId===clubId&&row.category===category).flatMap(row=>
       row.member.kind==='athlete'?[[row.member.id]]:[career.entities.pairs.find(pair=>pair.id===row.member.id)?.athleteIds]):[];
     const bySet=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id));
@@ -57,7 +78,9 @@ function fieldLineup(state,edition,members,{clubId,ranking,keep,energy}={}) {
   function choose(index,selected,used){
     if(index===options.length)return selected;
     const category=edition.team.lineup[index];
-    for(const members of options[index]){
+    const candidates=national?options[index].toSorted((a,b)=>
+      a.filter(id=>used[id]).length-b.filter(id=>used[id]).length):options[index];
+    for(const members of candidates){
       if(members.some(id=>used[id]?.length>=edition.team.maxAppearances||used[id]?.includes(category)))continue;
       const next={...used};
       for(const id of members)next[id]=[...(used[id]??[]),category];
@@ -95,13 +118,25 @@ export function playerTeamEligibility(state,context,edition) {
   const club=career.entities.clubs.find(row=>row.id===clubId);
   if(edition.kind==='club-team'){
     const lineup=fieldLineup(state,edition,owned,{clubId});
-    if(!lineup)return {entered:false,canEnter:false,kind:edition.kind,lineup:[],reason:'安排男单、女单和混双，四人各打一项'};
+    if(!lineup)return {entered:false,canEnter:false,kind:edition.kind,lineup:[],reason:seasonTwo(context.circuit)?
+      '请排好男单、女单、混双、男双和女双。至少两男两女，每人最多两项。':'安排男单、女单和混双，四人各打一项'};
     return {entered:false,canEnter:true,kind:edition.kind,
       ...entrant(edition,{kind:'club',id:clubId},owned,lineup)};
   }
   // A nomination is earned from the ranking that existed before this weekend.
   const ranking=state.rankings.publications.findLast(row=>row.week<edition.absoluteWeek);
   const ownedIds=new Set(owned.map(row=>row.id));
+  if(seasonTwo(context.circuit)){
+    const members=athletes.filter(row=>row.associationId===club.associationId);
+    const lineup=fieldLineup(state,edition,members,{ranking,national:true});
+    const selected=new Set(lineup?.flat()??[]);
+    if(!ranking||!lineup||!owned.some(p=>selected.has(p.id)))return {
+      entered:false,canEnter:false,kind:edition.kind,lineup:[],reason:'本届未获征召。选拔参考同协会竞争、组合排名、能力与近期状态。'};
+    // Never promote another managed player to a reserve without an offer.
+    const available=members.filter(row=>!ownedIds.has(row.id)||selected.has(row.id));
+    return {entered:false,canEnter:true,kind:edition.kind,nomination:ranking.id,
+      ...entrant(edition,{kind:'association',id:club.associationId},available,lineup)};
+  }
   const ranked=new Set(edition.team.lineup.flatMap(category=>(ranking?.lists[category]??[])
     .filter(row=>row.position<=10).flatMap(row=>row.athleteIds)));
   const nominee=owned.filter(row=>ranked.has(row.id));
@@ -128,12 +163,19 @@ function teamField(state,context,edition) {
     }
   } else {
     const reserved=new Set((clubId?clubMembers(state,clubId,athletes,edition.absoluteWeek):[]).map(row=>row.id));
-    for(const associationId of context.populationGroups) {
+    const r2=seasonTwo(context.circuit);
+    const ranking=state.rankings.publications.findLast(row=>row.week<edition.absoluteWeek);
+    // Home plus rotating challengers. Declining an offer removes just the
+    // manager's athletes, leaving the same nation free to call substitutes.
+    const [home,...away]=context.populationGroups;
+    const offset=away.length?(edition.season-1)%away.length:0;
+    const pool=r2?[home,...away.slice(offset),...away.slice(0,offset)]:context.populationGroups;
+    for(const associationId of pool) {
       if(own?.representative.id===associationId)continue;
       const members=athletes.filter(row=>row.associationId===associationId&&!reserved.has(row.id));
-      const lineup=fieldLineup(state,edition,members);
+      const lineup=fieldLineup(state,edition,members,r2?{ranking,national:true}:undefined);
       if(lineup)candidates.push(entrant(edition,{kind:'association',id:associationId},members,lineup));
-      if(candidates.length===2)break;
+      if(candidates.length===(r2?edition.projects[0].stages[0].capacity:2))break;
     }
   }
   return candidates;
@@ -169,6 +211,18 @@ function cupLineup(state,edition,side,fixed) {
   return {lineup};
 }
 
+function nationalSheet(state,edition,side,fixed) {
+  const members=availableAthletes(state,edition).filter(p=>side.athleteIds.includes(p.id));
+  const present=new Set(members.map(p=>p.id));
+  const keep=fixed?.id===side.id?fixed.lineup.map(ids=>ids.every(id=>present.has(id))?ids:null):null;
+  const ranking=state.rankings.publications.findLast(row=>row.week<edition.absoluteWeek);
+  // First preserve the accepted selections. If a substitution would violate
+  // appearance limits, retry a legal AI lineup within the approved roster.
+  const lineup=fieldLineup(state,edition,members,{keep,ranking,national:true})??
+    (keep?fieldLineup(state,edition,members,{ranking,national:true}):null);
+  return lineup?{lineup}:{reason:'medical'};
+}
+
 export function scopeWorldTeams(state,context) {
   const teamAdmissions=[],teamAuthorizations=[],teamFounding=[];
   for(const edition of (state.teamEditions??[])){
@@ -197,7 +251,8 @@ export function scopeWorldTeams(state,context) {
           if(index<0||slot.tie?.lineups[index])continue;
           const fixed=entryFor(state,edition);
           if(record.withdrawals.some(w=>w.teamId===side.id))continue;
-          const {lineup,reason}=edition.kind==='club-team'&&slot.inputs.some(source=>source.kind==='winner') ? cupLineup(state,edition,side,fixed) :
+          const {lineup,reason}=seasonTwo(context.circuit)&&edition.kind==='national-team'?nationalSheet(state,edition,side,fixed):
+            edition.kind==='club-team'&&slot.inputs.some(source=>source.kind==='winner') ? cupLineup(state,edition,side,fixed) :
             {lineup:side.id===fixed?.id?fixed.lineup:fieldLineup(state,edition,
               availableAthletes(state,edition).filter(row=>side.athleteIds.includes(row.id)))};
           if(lineup)teamAuthorizations.push({...common,kind:'submit-lineup',tieKey:slot.key,teamId:side.id,lineup,sourceId:source+':lineup'});

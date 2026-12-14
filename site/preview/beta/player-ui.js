@@ -99,7 +99,9 @@ export function choiceList({choices,excluded=[],action,label='按姓名筛选',e
         ${item.note?`<span class="choice-note">${html(item.note)}</span>`:''}</button>`:
       `<div class="player-choice ineligible">${item.rows.map(row=>`<span class="player-row">${playerInformation(row,{full:true,showEnergy})}</span>`).join('')}
         <span class="choice-note">${html(item.reason)}</span></div>`}</li>`).join('');
-  return `<section class="stack" data-player-choices><label>${html(label)}<input type="search" data-choice-query></label>
+  const filter=choices.length+excluded.length>1?
+    `<label>${html(label)}<input type="search" data-choice-query></label>`:'';
+  return `<section class="stack" data-player-choices>${filter}
     ${choices.length?`<ul class="player-choices">${cards(choices,true)}</ul><p data-choice-empty hidden>没有符合筛选的人选。</p>`:`<p>${html(empty)}</p>`}
     ${excluded.length?`<details><summary>查看不可选人选（${excluded.length}）</summary><ul class="player-choices">${cards(excluded,false)}</ul></details>`:''}</section>`;
 }

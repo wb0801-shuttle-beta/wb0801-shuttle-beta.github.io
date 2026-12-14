@@ -1,3 +1,5 @@
+import { openingConditions,validLivingPin } from '../world/living-history.js';
+import { livingScope } from '../world/living-roster.js';
 import { worldPin } from '../world/mature-history.js';
 import { ATTRIBUTE_KEYS, starterAllocation } from '../core/attributes.js';
 import { createDraft, STARTER_TEMPLATES } from '../core/creation-draft.js';
@@ -20,7 +22,7 @@ import { validFounderLook } from '../watch/pixel-identity.js';
 export const PLAY_FORMAT = 'm54-athletics-preview-v1';
 export const FULL_GAME_PROFILE = 'full-game-preview-v1';
 export const DATABASE = 'shuttle-dynasty-pg4-isolated-m54-athletics';
-export const WRITER_EDITION = 84;
+export const WRITER_EDITION = 102;
 export const RUNTIME = 'm54-exact-js-v1';
 const randomToken = () => crypto.randomUUID().replaceAll('-', '');
 const keys = (value, fields) => value && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
@@ -89,7 +91,7 @@ function buildProfile(descriptor,circuit) {
       fields.push('eventOpening');
     }
     if (Object.hasOwn(descriptor,'circuit')) {
-      if(descriptor.eventOpening!=='five-v1'||descriptor.circuit!==worldPin(descriptor.tokens))throw new TypeError('未知开局羽坛');
+      if(descriptor.eventOpening!=='five-v1'||(descriptor.circuit!==worldPin(descriptor.tokens)&&!validLivingPin(descriptor.circuit)))throw new TypeError('未知开局羽坛');
       fields.push('circuit');
     }
     if (!keys(descriptor,fields) || !M7_MODES.includes(descriptor.mode) || descriptor.preset!==false) {
@@ -126,7 +128,7 @@ function buildProfile(descriptor,circuit) {
     const context={ authority:'tournament-official',playProfile:descriptor.format,worldPolicy,
       ...(circuit?{circuit}:{}),templates,populationGroups,managedAthleteIds:[founder.id],teamAdmissions:[],teamAuthorizations:[] };
     const ledger=createIndividualLedger(createRegistrationLedger(career,career.settlement.seedContext.worldSnapshotId),
-      createDevelopmentSnapshot(career),{ rankings:true });
+      createDevelopmentSnapshot(career,livingScope(circuit)?openingConditions(career,circuit):undefined),{ rankings:true });
     const genesis={ ...ledger,world:{ policy:worldPolicy,fields:[],population:[],...(circuit?{circuit}:{}) } };
     return { source:{ id:descriptor.format,kind:'sandbox',genesis,context } };
   }

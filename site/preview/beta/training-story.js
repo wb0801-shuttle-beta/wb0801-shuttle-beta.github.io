@@ -23,6 +23,17 @@ export function practiceTitle(plan) {
   return attribute(plan.focus)+'专项';
 }
 
+// Same per-athlete calculation as the settlement. This modifies stimulus,
+// not the resulting rating or the chance of a breakthrough.
+export function trainingSupportText(factor,id,plan) {
+  if(!factor || !plan) return '';
+  const support=factor(id,plan);
+  const percent=n=>Number((100*n).toFixed(2))+'%';
+  return [plan.direction!=='recovery' && support?.stimulusBonus>0?
+    '训练刺激 +'+percent(support.stimulusBonus):'',
+    support?.recoveryBonus>0?'周末恢复支持 '+percent(support.recoveryBonus):''].filter(Boolean).join(' · ');
+}
+
 export function practiceCue(plan) {
   const title=practiceTitle(plan);
   const note=plan.direction==='recovery' ? '留出恢复时间，不练专项。' : plan.intensity==='rest' ?

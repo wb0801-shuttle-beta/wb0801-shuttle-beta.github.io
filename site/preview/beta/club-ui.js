@@ -1,5 +1,6 @@
 import { patternNames } from '../../src/watch/pixel-atelier.js';
 import { PATTERNS } from '../../src/watch/pixel-identity.js';
+import { successorDate } from './legacy-ui.js';
 import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { operationsAccount } from './operations-ui.js';
 import { managementForecast,FACILITIES,COACH_ROLES } from '../../src/athletics-preview/management.js';
@@ -133,9 +134,10 @@ export function clubView(trial) {
   const ended=program.operations?.management?.crisis.ended;
   const succession=ended?null:successionOpportunity(trial.state);
   const lineage=succession?.predecessor.status==='retired'?'<section class="card stack"><h2>俱乐部传承</h2>'+
-    (succession.reason?'<p>'+html({'legacy-under-age':'下一代年满 16 岁后可入队。',
+    (succession.reason?'<p>'+html({'legacy-under-age':'下一代在'+successorDate(succession)+'满 16 岁。可先招募新秀。',
       'legacy-court-or-week-locked':'下周训练开始前可安排签约。',
-      'legacy-signing-cash':'俱乐部资金暂不足。'}[succession.reason])+'</p>':
+      'legacy-signing-cash':'签约及首周薪资共需 '+safeCurrency(succession.fee+succession.salary)+' TST。'}[succession.reason])+'</p>':
+      '<p>初签费 '+safeCurrency(succession.fee)+' TST · 周薪 '+safeCurrency(succession.salary)+' TST</p>'+
       btn('successor-create','创建传承球员','primary'))+'</section>':'';
   const account=program.finance;
   const ledger=`<div data-books>${bookingPage(trial.state)}</div>`;

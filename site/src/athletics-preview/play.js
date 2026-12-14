@@ -1,6 +1,7 @@
 import { acceptIndividual, inspectRankedRegistration, proposeIndividual, readIndividualProject,
   readIndividualResults, readTeamEdition } from '../tournament/individual.js';
 import { rankingPublicationAction } from '../tournament/ranking.js';
+import { fieldMinimum } from '../world/competition-policy.js';
 import { loadReview } from '../tournament/adjudication.js';
 import { readConfirmedMatchBoundary } from '../training/settlement.js';
 import { matchTaskId } from '../core/transaction-data.js';
@@ -108,7 +109,8 @@ export function projectAction(state, projectId, options = {}) {
   }
   const project = readIndividualProject(state, projectId);
   if (project?.phase !== 'unpublished') return null;
-  if (project.lockedEntries >= 2) return { type: 'publish-draw', projectId };
+  const pinned=state.registration.editions.find(row=>row.id===project.editionId)?.projects.find(p=>p.id===projectId);
+  if (project.lockedEntries >= fieldMinimum(pinned)) return { type: 'publish-draw', projectId };
   return options.resolve ? { type: 'resolve-project', projectId, resolution: 'skipped',
     reason: project.lockedEntries ? 'insufficient-entrants' : 'no-entrants' } : null;
 }

@@ -17,7 +17,7 @@ function rosterData(trial) {
   const {state}=trial;
   const {career}=state.development;
   const locked=lockedClubAthletes(state);
-  const players=new Map(trainingRows(trial).map(row=>[row.athlete.id,{...row,locked:locked.has(row.athlete.id)}]));
+  const players=new Map(trainingRows(trial,{currentWeekOnly:true}).map(row=>[row.athlete.id,{...row,locked:locked.has(row.athlete.id)}]));
   const pairs=new Map(career.entities.pairs.map(row=>[row.id,row]));
   const roster=readClubRoster(career,state.program.clubId);
   const people=member=>member.kind==='athlete' ? [member.id] : pairs.get(member.id).athleteIds;
@@ -153,19 +153,19 @@ export function entryReviewPicker(trial,{edition,project,choice}) {
 }
 
 export function eventEntryPicker(trial,projectId) {
-  const {project,options}=eventEntryOptions(trial,projectId);
+  const {edition,project,options}=eventEntryOptions(trial,projectId);
   if (!project) return '';
   const {players,pairs,roster,people}=rosterData(trial);
   const choices=options.map(choice=>({
     id:choice.id,rows:(pairs.get(choice.id)?.athleteIds??[choice.id]).map(id=>players.get(id)).filter(Boolean),
-    note:(choice.injuryReview?'核对伤情':'报名')+' · 预计预留 '+money(choice.cost)+' TST',
+    note:(choice.injuryReview?'核对伤情':'确认报名')+' · 预计预留 '+money(choice.cost)+' TST',
   }));
   const eligible=new Set(choices.map(choice=>choice.id));
   const excluded=roster.categories.find(row=>row.category===project.category).slots.filter(member=>!eligible.has(member.id)).map(member=>{
     const rows=people(member).map(id=>players.get(id)).filter(Boolean);
     return {id:member.id,rows,reason:rows.some(row=>row.locked)?'本周已锁定参赛':'当前不符合本站资格或已报名'};
   });
-  return pickerPanel(labels[project.category]+' · 参赛阵容',choiceList({choices,excluded,action:'entry-choice',
+  return pickerPanel(labels[project.category]+' · 参赛阵容','<p>'+html(fixtureName(edition))+'</p>'+choiceList({choices,excluded,action:'entry-choice',
     empty:'本周没有可报名的已安排球员或组合。请核对资格及其他赛事锁定。'}));
 }
 
@@ -303,9 +303,12 @@ export function guidedOperations(trial) {
   const voice=link?'你的好友已加入俱乐部。':'由系统继续引导，你也可以只培养创始球员。';
   if (program.phase==='training-next') {
     const flags=[['阵容',tutorial.roster,'roster'],['训练',tutorial.training,'training'],['合同与资金',tutorial.accounts,'club']];
+    const next=flags.findIndex(([,done])=>!done);
+    const notes=['确认上场人选','安排全队计划','看本周收支'];
     return '<section class="card stack"><h1>经营教学 · 阵容与训练</h1><p>'+voice+'</p>'+
-      '<ul class="fact">'+flags.map(([title,done,tab])=>'<li>'+title+' · '+(done?'已确认':actionTab(tab,'前往'+title))+'</li>').join('')+'</ul>'+
-      btn('club-tutorial-events','继续到参赛教学','primary',flags.every(([,done])=>done)?'':'disabled')+'</section>';
+      '<ol class="intro-tasks">'+flags.map(([title,done,tab],i)=>'<li><span>'+(done?title+' · 已确认':notes[i])+'</span>'+
+        (done?'<b aria-hidden="true">✓</b>':btn('nav','前往'+title,i===next?'primary':'soft','data-tab="'+tab+'"'))+'</li>').join('')+'</ol>'+
+      btn('club-tutorial-events','继续到参赛教学',next<0?'primary':'soft',next<0?'':'disabled')+'</section>';
   }
   // Registration and its completion belong to the current home call, not a second
   // instruction block above the actual booking. Training-next remains standalone.

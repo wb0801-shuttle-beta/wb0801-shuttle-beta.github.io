@@ -117,3 +117,28 @@ export async function digestSnapshot(snapshot) {
 }
 export const digestJSON = (domain, value) => digestText(domain, canonicalJSON(value));
 export const utf8Bytes = byteLength;
+
+// WebCrypto needs a contiguous BufferSource. Reuse a private, bounded slab for
+// a replay burst rather than rebuilding a UTF-16 season and encoding it at
+// every command. digest() copies the input synchronously (WebCrypto step 2);
+// consumers of an earlier handle never retain a view into this slab.
+export function snapshotHashBuffer() {
+  const prefix = encoder.encode(domainPrefix('snapshot'));
+  let scratch;
+  return parts => {
+    let size = prefix.length;
+    for (const part of parts) size += part === ',' ? 1 : part.length;
+    if (size - prefix.length > JSON_LIMITS.maxBytes) throw new RangeError('snapshot exceeds checkpoint bytes limit');
+    if (!scratch || size > scratch.length) {
+      const block = 256 * 1024;
+      scratch = new Uint8Array(Math.min(JSON_LIMITS.maxBytes + prefix.length, Math.ceil(size / block) * block));
+      scratch.set(prefix);
+    }
+    let at = prefix.length;
+    for (const part of parts) {
+      if (part === ',') scratch[at++] = 44;
+      else { scratch.set(part, at); at += part.length; }
+    }
+    return sha256Bytes(scratch.subarray(0, size));
+  };
+}

@@ -63,16 +63,25 @@ function activeSubject(career,clubId,subjectId,week) {
   return null;
 }
 
-function endorsableRows(state,subjectId,week) {
-  return state.rankings.settlements.filter(row=>row.kind==='individual' && row.at.absoluteWeek>=week-103)
-    .flatMap(row=>row.results.filter(result=>result.entrantId===subjectId && result.validSportingResult &&
-      !state.rankings.resultRulings.some(ruling=>ruling.projectId===row.id && ruling.participantId===result.participantId))
-      .map(result=>({ ...result,ranked:row.admitted })));
+// One bounded lookback for the whole club. Identical to the v1 quote: one
+// contribution per eligible result; no points from templates or team games.
+function clubValues(state,ids,week) {
+  const values=new Map();
+  for(const row of state.rankings.settlements) {
+    if(row.kind!=='individual'||row.at.absoluteWeek<week-103) continue;
+    for(const result of row.results) {
+      const id=result.entrantId;
+      if(!ids.has(id)||!result.validSportingResult||state.rankings.resultRulings.some(
+        ruling=>ruling.projectId===row.id && ruling.participantId===result.participantId)) continue;
+      const points=(row.admitted?2:1)+(result.title==='champion'?3:result.title==='runner-up'?2:0);
+      values.set(id,(values.get(id)??0)+points);
+    }
+  }
+  return values;
 }
 
 export function commercialValue(state,subjectId,week=state.clock.absoluteWeek) {
-  const visible=endorsableRows(state,subjectId,week);
-  return visible.reduce((total,row)=>total + (row.ranked ? 2 : 1) + (row.title==='champion' ? 3 : row.title==='runner-up' ? 2 : 0),0);
+  return clubValues(state,new Set([subjectId]),week).get(subjectId)??0;
 }
 
 export function quoteRenewal(state,contract) {
@@ -147,10 +156,12 @@ export function managementQuotes(state) {
   const {career}=state.development;
   const ids=[...owned(career,state.program.clubId,state.clock.absoluteWeek),...career.roster.filter(row=>
     row.clubId===state.program.clubId && row.member.kind==='pair').map(row=>row.member.id)];
-  return {subjects:[...new Set(ids)].flatMap(id=>{
+  const candidates=new Set(ids);
+  const values=clubValues(state,candidates,state.clock.absoluteWeek);
+  return {subjects:[...candidates].flatMap(id=>{
     const members=activeSubject(career,state.program.clubId,id,state.clock.absoluteWeek);
     if (!members) return [];
-    const value=commercialValue(state,id);
+    const value=values.get(id)??0;
     const name=members.map(member=>career.entities.athletes.find(row=>row.id===member).name).join(' / ');
     const subjectDeals=management.deals.filter(row=>row.status==='active' && row.subjectId===id);
     const brands=Object.entries(BRANDS).filter(([key,brand])=>value>=brand.required &&

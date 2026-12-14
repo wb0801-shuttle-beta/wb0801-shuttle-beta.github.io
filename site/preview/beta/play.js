@@ -7,12 +7,13 @@ import { bindCoach, openingOrder, matchCard } from './coach.js';
 import { bindScoreboard, confirmWatchExit, createWatchBookmarks, playbackState, warmupFrame } from './watch-ui.js';
 import { createReferee } from '../../src/watch/referee.js';
 import { createAthleticsAudio } from '../../src/watch/athletics-audio.js';
-import { worldPin } from '../../src/world/mature-history.js';
+import { seasonDetail } from './event-journey.js';
+import { livingPin } from '../../src/world/mature-history.js';
 import { WRITER_EDITION, newStarterDescriptor } from '../../src/athletics-preview/profile.js';
 import { activeTrial, knownTrials, messageFor, openTrial, restoreTrial, slotName, trialReference } from '../../src/athletics-preview/session.js';
 import { entryActions, projectAction, readMedical, weekAction } from '../../src/athletics-preview/play.js';
 import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, rankingView, rosterPeople, rosterView, soundControls, teamView,
-  trainingPlanText,trainingView, watchProjection, watchView, worldView,labelWeek } from './views.js';
+  tutorialTrail,trainingContinuation,trainingPlanText,trainingView, watchProjection, watchView, worldView,labelWeek } from './views.js';
 import { appearanceOptions, decoratePixel, mountAppearanceCourt, previewFounder, previewFounding, previewLookOptions, setViewerStyle, visualStorage } from './pixel-ui.js';
 import { projectPresentation,managedIds, pendingPlayerProjects, playerMatchAction, recoveryPlan, trainingRows } from '../../src/athletics-preview/career-view.js';
 import { inspectInjuryTraining } from '../../src/training/injury.js';
@@ -24,11 +25,11 @@ import { recruitmentView, showSigningAward } from './recruitment-ui.js';
 import { mountRecruitReveal } from './reveal-ui.js';
 import { eventEntryPicker,eventEntryOption,entryReviewPicker,guidedOperations,operationsHelp,rosterControls,rosterSeatCommand,rosterSeatView } from './operations-ui.js';
 import { canOpenLegacyRecruitment, RECRUIT_NAME_POLICY } from '../../src/athletics-preview/recruitment.js';
-import { disciplineStop, openDoubles, isWorldTrial, nextWorldCommand, pendingPlayerTeams, worldMatchStart, worldTeamAction, worldTeamEntry } from '../../src/world/career.js';
+import { boundaryMedicalReview, disciplineStop, openDoubles, isWorldTrial, nextWorldCommand, pendingPlayerTeams, worldMatchStart, worldTeamAction, worldTeamEntry } from '../../src/world/career.js';
 import { FOUNDER_LOOK_OPTIONS,atelierLookFromSeed as founderLookFromSeed } from '../../src/watch/pixel-identity.js';
 import { createPairId,isPairCategory } from '../../src/core/identity.js';
 import { readClubRoster } from '../../src/core/roster.js';
-import { labels } from './ui-parts.js';
+import { labels,btn as continueButton } from './ui-parts.js';
 import { careerPulse, rewardsView, rewardNotice } from './rewards-ui.js';
 import { managementCommandFromDataset,officeFeedback } from './management-ui.js';
 import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
@@ -36,7 +37,8 @@ import { selectAnnualSeason } from './legacy-ui.js';
 import { mountClubScene } from './club-scene-ui.js';
 import { trainingJournal, journalView } from './training-journal.js';
 import { showWeekSummary } from './week-summary-ui.js';
-import { practiceCue } from './training-story.js';
+import { practiceCue,trainingSupportText } from './training-story.js';
+import { managementTraining } from '../../src/athletics-preview/management.js';
 
 if (location.origin === 'https://wb0801.github.io') throw new Error('Beta requires its own origin');
 const main = document.querySelector('#main');
@@ -56,6 +58,7 @@ const bookmarks = createWatchBookmarks();
 let currentClip, resumedClip = false;
 let selectedAthlete, profileFrom = 'roster', rosterFilter = {}, scheduleFilter = {}, worldFilter = {};
 let draftWeek, readNotices = new Set();
+let rankingFilter={},eventOrigin;
 let recruitFilter={}, selectedCandidate, recruitScroll=0, revealPlayer;
 const visualSeed=()=>crypto.randomUUID().replaceAll('-','');
 const initialCreation=()=>{
@@ -93,6 +96,8 @@ async function enableAudio(force = false) {
 }
 
 function prepareViews() {
+  rankingFilter={};
+  eventOrigin=undefined;
   selectedAthlete = undefined;
   rosterFilter = {};
   rosterSeat=entryProject=entryReview=undefined;
@@ -294,8 +299,16 @@ function render(keepVoice = false) {
       if (event.target.matches('details[data-member][open]')) showDrillReview(event.target.dataset.member);
     },true);
     refreshWarnings();
+    const confirmation=main.querySelector('.training-statement');
+    if(confirmation) {
+      const continuation=trainingContinuation(trial);
+      if(continuation) {
+        confirmation.insertAdjacentHTML('afterend',continuation);
+        main.querySelector('.training-room > button[data-tab="home"]')?.classList.replace('primary','quiet');
+      }
+    }
   }
-  else if (tab === 'ranking') main.innerHTML = rankingView(trial,rating);
+  else if (tab === 'ranking') main.innerHTML = rankingView(trial,rating,rankingFilter);
   else if (tab === 'team') main.innerHTML = chooseTeamView();
   else if (tab === 'watch') {
     const projection = watchProjection(trial,selection);
@@ -334,7 +347,7 @@ function render(keepVoice = false) {
     if (program?.clubId && !archived) {
       const expiry=program.recruitment?.candidates?.filter(card=>card.expiresAtWeek===trial.state.clock.absoluteWeek+1).length;
       const shortcutTarget=main.querySelector('.hero') ?? main;
-      shortcutTarget.insertAdjacentHTML(shortcutTarget===main ? 'afterbegin' : 'afterend','<section class="club-shortcuts">'+
+      shortcutTarget.insertAdjacentHTML(shortcutTarget===main ? (inManagementTeaching?'beforeend':'afterbegin') : 'afterend','<section class="club-shortcuts">'+
         (shortcutTarget.matches('.home-base')?'<h2 class="home-utilities">俱乐部事务</h2>':'')+
         (!program.operations && program.phase==='training-next' ? '<p>候选教学已完成。可在俱乐部账簿启用多人经营。</p>' : '')+
         (expiry ? '<p>有 '+expiry+' 位候选会在进入下一周时到期。</p>' : '')+
@@ -347,6 +360,11 @@ function render(keepVoice = false) {
   }
   main.querySelector('[data-career-pulse]')?.insertAdjacentHTML('beforeend',careerPulse(trial));
   if(tab==='home') mountClubScene(main,trial);
+  if (!trial?.blocked && !trial?.pending?.().length) {
+    const trail=tutorialTrail(program,tab);
+    if(trail)(main.querySelector('.home-base .home-actions')??main).insertAdjacentHTML('afterbegin',trail);
+    routeBackToEvent(program,gated,batch);
+  }
   decoratePixel(main,trial);
   const foundation=main.querySelector('#m7-found');
   if (foundation) {
@@ -364,6 +382,31 @@ function render(keepVoice = false) {
   if (updated && trial) status(messageFor({ status:'writer-updated' }));
   else if (trial?.blocked) status(messageFor({ status:trial.blocked }));
   else if (trial?.pending().length && !message) status(messageFor({ status:'pending' }));
+}
+
+// One ephemeral detour, not a navigation history or a copy of gameplay.
+// A new career, different week, or unrelated destination invalidates it.
+function rememberEvent(button) {
+  if(tab!=='events')return;
+  const card=button?.closest('.event-now');
+  const heading=card?.querySelector('.event-heading h2');
+  eventOrigin=heading ? {id:button.closest('[data-project]')?.dataset.project??card.dataset.edition,
+    title:heading.textContent.trim(),week:trial.state.clock.absoluteWeek,filter:{...scheduleFilter}} : undefined;
+}
+
+function routeBackToEvent(program,gated,batch) {
+  if(!eventOrigin || !trial)return;
+  if (eventOrigin.week!==trial.state.clock.absoluteWeek || !['recruitment','roster','club','athlete'].includes(tab)) {
+    eventOrigin=undefined;
+    return;
+  }
+  if (gated || batch || tab==='athlete' || program?.operations?.management?.crisis.ended) return;
+  const link=document.createElement('button');
+  link.type='button';
+  link.className='quiet fixture-back';
+  link.dataset.action='back-to-fixture';
+  link.textContent='‹ 返回赛事 · '+eventOrigin.title;
+  main.prepend(link);
 }
 
 function navigate(next) {
@@ -496,6 +539,10 @@ async function register(id,entrantId,reviewed) {
     entryProject=entryReview=undefined;
     await prepareProject(id);
     resultModes.set(id,'draw');
+    if (tab==='home' || tab==='training') {
+      scheduleFilter={};
+      tab='events';
+    }
     render();
     main.querySelector('[data-project="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'start'});
     status('报名已确认。签表已自动生成。');
@@ -529,6 +576,7 @@ async function advanceOpponent(id){
   let saved=0;
   while (!stopAfterSave&&!updated&&saved<128) {
     const action=playerMatchAction(trial,id);
+    if(action?.type==='confirm-groups'){await commit(action);saved++;continue;}
     if(action?.type!=='match')break;
     const {matches,mine}=projectPresentation(trial,id);
     const slot=matches.find(m=>m.key===action.slotKey);
@@ -645,6 +693,7 @@ async function advanceWorldWeek({mode}={}) {
       await commit({type:'club-withdraw',projectId:row.project.id,participantId:entry.participant.id});
     }
   }
+  let batchBoundary=false;
   const maxSteps=512; // Include full fields and team draws; retain the explicit continuation boundary.
   for (let i=0; i<maxSteps && trial.state.clock.absoluteWeek===week && !stopAfterSave && !updated; i++) {
     const command=nextWorldCommand(trial.state,ctx());
@@ -662,6 +711,7 @@ async function advanceWorldWeek({mode}={}) {
       }
       render(); throw error;
     }
+    batchBoundary=i+1>=maxSteps;
     status(`已确认本周 ${i+1} 步 · 窗口关闭后可继续。`);
     await new Promise(resolve=>setTimeout(resolve,0));
   }
@@ -669,6 +719,21 @@ async function advanceWorldWeek({mode}={}) {
   if (changed) { scheduleFilter={}; tab='home'; }
   render();
   if (changed) window.scrollTo({ top:0 });
+  // A second tap always re-reads the confirmed head, remaining obligations,
+  // and medical decisions. Never loop over interrupted requests or reissue
+  // a world-field, payment, reward or a previous advance-week command.
+  if(!changed&&batchBoundary&&!stopAfterSave&&!updated&&!managementEnded(trial.state)){
+    const review=boundaryMedicalReview(trial.state,nextWorldCommand(trial.state,ctx()));
+    if(review){
+      selection=review.selection;
+      tab='watch';render();offerInjuryConfirmation(review);return;
+    }
+    status('本周尚未结算，已保存当前进度。');
+    notice.insertAdjacentHTML('beforeend',continueButton('world-week','继续完成本周','primary'));
+    notice.querySelector('button').focus({preventScroll:true});
+    window.scrollTo({top:0});
+    return;
+  }
   const summary=changed && !updated && !firstTraining && showWeekSummary(notice,trial,closing);
   if(summary) message=summary;
   else status(managementEnded(trial.state) ? '俱乐部生涯已结束，记录已封存。' :
@@ -960,6 +1025,15 @@ async function download() {
   status('完整备份已生成。请将文件保存到独立位置。');
 }
 
+function showRankList(filter) {
+  if(tab!=='ranking')return;
+  rankingFilter=filter;
+  render();
+  const title=main.querySelector('#top-ten');
+  title?.focus({preventScroll:true});
+  title?.scrollIntoView({block:'start'});
+}
+
 const shortcuts = {
   'ledger-page': data => {
     const books=main.querySelector('.club-ledger[open] [data-books]');
@@ -969,12 +1043,22 @@ const shortcuts = {
     header?.focus({preventScroll:true});
     header?.scrollIntoView({block:'start'});
   },
-  nav: data => {
+  nav: (data,button) => {
     stopAfterSave=true;
+    if(['recruitment','roster','club'].includes(data.tab))rememberEvent(button);
     const restore=tab==='athlete' && data.tab===profileReturn?.tab ? profileReturn : null;
-    if (data.tab==='events' && tab==='home') scheduleFilter={time:data.time??'current'};
+    if (data.tab==='events' && (tab==='home' || tab==='training')) {
+      scheduleFilter={time:data.time??'current'};
+      if(tab==='home' && data.id) return shortcuts['find-fixture'](data);
+    }
     const fromRecovery=tab==='home' && data.tab==='club' && data.recoverySource==='home';
+    if(data.arrival==='candidates')recruitFilter={};
     navigate(data.tab);
+    if(data.arrival) {
+      const target=main.querySelector(data.arrival==='lineage'?'[data-action="successor-create"]':'#r-candidates-title');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'center'});
+    }
     if (fromRecovery) {
       const terms=main.querySelector('[data-recovery-terms]');
       if (terms && main.querySelector('[data-office="sponsor"] [data-action="club-sponsor"]:enabled')) {
@@ -1028,7 +1112,11 @@ const shortcuts = {
     count?.focus({preventScroll:true});
     count?.scrollIntoView({block:'start'});
   },
+  'rank-list': () => showRankList(rankingFilter.open?{}:{open:true}),
+  'rank-page': data => showRankList({open:true,page:Number(data.page)||0,
+    query:data.clear?'':rankingFilter.query}),
   rank: data => {
+    rankingFilter={};
     rating=data.category; render();
     main.querySelector('[data-action="rank"][aria-pressed="true"]')?.focus({preventScroll:true});
   },
@@ -1105,11 +1193,13 @@ const shortcuts = {
     const summary = [...main.querySelectorAll('summary')].find(row => row.textContent.startsWith('待办与通知'));
     if (summary) summary.parentElement.open = true;
   },
+  'suggest-member': ({id}) => fillTraining(row=>row.athlete.id===id?row.recommended:null),
   'suggest-training': () => fillTraining(row => row.recommended),
   'rest-training': () => fillTraining(() => recoveryPlan),
   'previous-training': () => fillTraining(row => row.previousAllowed ? row.previous : null),
-  'build-lineup': ({category})=>{
+  'build-lineup': ({category},button)=>{
     if (!Object.hasOwn(labels,category)) return;
+    rememberEvent(button);
     navigate('roster');
     const selector='[data-action="roster-seat"][data-category="'+category+'"]';
     const target=main.querySelector(selector+':not(.filled)')??main.querySelector(selector);
@@ -1131,6 +1221,27 @@ const shortcuts = {
     selected?.focus({preventScroll:true});
     if(!clear && target && target.getBoundingClientRect().bottom>nav.getBoundingClientRect().top)
       (fixture??target).scrollIntoView({block:'center'});
+  },
+  'reset-events': () => {
+    scheduleFilter={time:scheduleFilter.time??'current'};
+    navigate('events');
+    main.querySelector('#schedule-filter')?.closest('details')?.querySelector('summary')?.focus({preventScroll:true});
+  },
+  'back-to-fixture': ()=>{
+    if(eventOrigin && eventOrigin.week===trial.state.clock.absoluteWeek) shortcuts['find-fixture'](eventOrigin);
+  },
+  'find-fixture': ({id,time='current',season,filter})=>{
+    scheduleFilter=filter??{time,...(season?{season}:{})};
+    navigate('events');
+    const escaped=CSS.escape(id);
+    const item=main.querySelector(`[data-project="${escaped}"], [data-edition="${escaped}"]`);
+    if(!item)return;
+    const fold=item.closest('details.fixture');
+    if(fold)fold.open=true;
+    const title=item.querySelector('h3,h2')??item;
+    title.tabIndex=-1;
+    title.focus({preventScroll:true});
+    item.scrollIntoView({block:'start'});
   },
   'events-time': ({time}) => {
     scheduleFilter=scheduleFilter.jump?{time}:{...scheduleFilter,time,...(time==='current'?{season:''}:{})};
@@ -1327,7 +1438,8 @@ const workloads = {
     made.tokens.presentationSeed=appearanceSeed;
     made.founderLook=founderLook;
     made.eventOpening='five-v1';
-    made.circuit=worldPin(made.tokens);
+    const choice=main.querySelector('#initial-league')?.value;
+    made.circuit=livingPin(made.tokens,choice?Number(choice):undefined);
     const opened=await openTrial(made,{...appearanceOptions,create:true,slot:slotName()});
     trial=opened;
     prepareViews();
@@ -1335,6 +1447,15 @@ const workloads = {
     navigate('home');
   },
   'club-enable': () => recruit({type:'club-enable'},'经营功能已确认。'),
+  'club-invitations': () => {
+    stopAfterSave=true;
+    navigate('club');
+    const panel=main.querySelector('[data-office="partnerships"]');
+    if(panel) {
+      panel.open=true;
+      focusOfficeReceipt('partnerships');
+    }
+  },
   'club-management': async data => {
     const command=managementCommandFromDataset(data);
     if (!command) return;
@@ -1476,7 +1597,7 @@ function draftOf(element) {
 
 function fillTraining(planFor) {
   const cards = new Map([...main.querySelectorAll('[data-plan]')].map(row => [row.dataset.plan,row]));
-  for (const row of trainingRows(trial)) {
+  for (const row of trainingRows(trial,{currentWeekOnly:true})) {
     const card = cards.get(row.athlete.id), plan = planFor(row);
     if (!card || !plan) continue;
     const focus = card.querySelector('[name="focus"]');
@@ -1499,6 +1620,7 @@ function refreshWarnings() {
   const cards = main.querySelectorAll('[data-plan]');
   if (!cards.length) return;
   const health = new Map(trial.state.development.development.athletes.map(row => [row.athleteId,row.health]));
+  const factor=managementTraining(trial.state);
   let blocked = false,cost=0,practice=0;
   for (const card of cards) {
     const plan=draftOf(card);
@@ -1509,6 +1631,14 @@ function refreshWarnings() {
     member?.querySelector('[data-training-plan]')?.replaceChildren(trainingPlanText(plan));
     const cue=member?.querySelector('[data-training-cue]');
     const cueKey=plan.direction+':'+plan.focus+':'+plan.intensity;
+    const pick=member?.querySelector('[data-advice-key]');
+    if(pick) {
+      const applied=pick.dataset.adviceKey===cueKey;
+      pick.disabled=applied;
+      if(!pick.dataset.label) pick.dataset.label=pick.textContent;
+      pick.textContent=applied?'已选建议':pick.dataset.label;
+    }
+    member?.querySelector('[data-training-support]')?.replaceChildren(trainingSupportText(factor,card.dataset.plan,plan));
     if (cue && cue.dataset.trainingCue!==cueKey) {
       cue.dataset.trainingCue=cueKey;
       cue.innerHTML=practiceCue(plan);
@@ -1561,6 +1691,12 @@ menu.addEventListener('click',() => {
   menuDialog.querySelector('[data-menu-sound]').innerHTML=soundControls(sound(),'menu-voice');
   menuDialog.showModal();
 });
+
+main.addEventListener('toggle',({target})=>{
+  if(!trial||!target.matches('details[data-past-season]'))return;
+  const {pastSeason,pastCategory}=target.dataset;
+  target.querySelector(':scope > div').innerHTML=target.open?seasonDetail(trial.state,pastCategory,Number(pastSeason)):'';
+},true);
 
 document.addEventListener('change',event => {
   if (event.target.id==='legacy-season' && tab==='world') {
@@ -1653,6 +1789,10 @@ document.addEventListener('submit',event => {
   if (event.target.id === 'wardrobe' || event.target.method==='dialog') return;
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.target));
+  if (event.target.id === 'rank-search') {
+    if(!busy)showRankList({open:true,query:data.query});
+    return;
+  }
   if (event.target.id === 'roster-filter') { updateRosterPeople(event.target); return; }
   if (event.target.id === 'world-filter' && !busy) { worldFilter = data; render(); return; }
   if (event.target.id === 'r-filter' && !busy) { recruitFilter = {...recruitFilter,...data,page:0}; render(); return; }
@@ -1692,7 +1832,7 @@ document.addEventListener('submit',event => {
       render();
       status('本周训练已确认。');
       window.scrollTo({top:0});
-      main.querySelector('.training-statement [data-tab="club"]')?.focus({preventScroll:true});
+      (main.querySelector('.training-route button')??main.querySelector('.training-statement [data-tab="club"]'))?.focus({preventScroll:true});
     } else if (event.target.id === 'tactics') {
       if (playingClip) return;
       automatic = false;

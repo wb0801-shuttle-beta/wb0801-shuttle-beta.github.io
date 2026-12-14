@@ -1,24 +1,24 @@
 .reward-hero { display:flex;justify-content:space-between;align-items:end;gap:.65rem;
-  padding:1rem;border-radius:.85rem;background:linear-gradient(135deg,#16392c,#315f48);color:#fff5d7; }
-.reward-hero small { color:#dfe9d8; }
-.reward-hero .eyebrow { color:#eac889; }
-.reward-ticket { background:#112e24;border:1px solid #87a085;border-radius:.55rem;padding:.3rem .7rem;
+  padding:1rem;border-radius:.85rem;background:var(--au-space,#233b54);color:white; }
+.reward-hero small { color:#d1ecef; }
+.reward-hero .eyebrow { color:#fed37e; }
+.reward-ticket { background:#172d42;border:1px solid #537c9b;border-radius:.55rem;padding:.3rem .7rem;
   white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums; }
 .reward-ticket b { color:#f1cc7d;font-size:1.35rem; }
 .reward-ticket small { display:block; }
 .reward-challenges { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem; }
 .reward-challenge { min-width:0;display:grid;align-content:start;gap:.22rem;padding:.52rem;
   background:var(--card);border:1px solid var(--border);border-radius:.6rem; }
-.reward-challenge.achieved { border-color:#87aa8e;background:#e9f1e5; }
+.reward-challenge.achieved { border-color:#61a3a7;background:#e7f7f5; }
 .reward-challenge b { font-size:.88rem;overflow-wrap:anywhere; }
 .reward-gain { color:#79591c;font-size:.82rem;white-space:nowrap; }
-.reward-challenge > progress { width:100%;height:.52rem;accent-color:#3e805b; }
+.reward-challenge > progress { width:100%;height:.52rem;accent-color:#197078; }
 .reward-rows { list-style:none;display:grid;margin:0;padding:0; }
 .reward-rows li { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.45rem;
   padding:.48rem 0;border-top:1px solid var(--border); }
 .reward-rows li:first-child { border-top:0; }
 .reward-rows small { display:block; }
-.reward-mark { display:grid;place-items:center;width:1.65rem;height:1.65rem;background:#e8efe3;color:#386a4f;border-radius:.45rem; }
+.reward-mark { display:grid;place-items:center;width:1.65rem;height:1.65rem;background:transparent;color:#386a4f;border-radius:.45rem; }
 @media(min-width:690px) { .reward-challenges { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 
 /* Career and season goals: one short home action; the detail stays in season view. */
@@ -31,8 +31,8 @@
 .reward-room .season-sweep { margin-top:-.55rem; color:#79591c; }
 .reward-room .reward-challenge { grid-template-rows:auto 1fr auto auto; gap:.18rem; text-align:left;
   font-weight:400; font-size:.95rem; color:var(--ink); align-items:start; }
-.reward-room button.reward-challenge:active { border-color:var(--action); background:#e5efe6; }
-.reward-room .reward-challenge .challenge-link { font-weight:700; color:#23604b; }
+.reward-room button.reward-challenge:active { border-color:var(--action); background:#e4f4f7; }
+.reward-room .reward-challenge .challenge-link { font-weight:700; color:#12646c; }
 .club-wallet { background:linear-gradient(120deg,#163b30,#286247); border-radius:.8rem; color:white; gap:0; }
 .club-wallet > div { background:transparent; padding:.4rem .75rem; }
 .club-wallet > div:nth-child(-n+2) { border-bottom:1px solid #ffffff25; }
@@ -48,8 +48,8 @@
 .season-next { display:grid; gap:.45rem; }
 .season-ladders { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; }
 .season-ladders > div { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.1rem;
-  padding:.45rem .55rem; color:#e7f4e4; background:#204835; border-radius:.5rem; }
-.season-ladders span { font-size:.8rem; grid-column:1/-1; color:#ccdfcd; }
+  padding:.45rem .55rem; color:#f5f6f8; background:#294862; border-radius:.5rem; }
+.season-ladders span { font-size:.8rem; grid-column:1/-1; color:#c5e9ed; }
 .season-ladders small,.season-ladders .reward-gain { color:#ffda8d; font-size:.75rem; justify-self:end; text-align:right; }
 .season-ladders b { font-variant-numeric:tabular-nums; font-size:.9rem; }
 @media(min-width:690px) { .season-ladders { grid-template-columns:repeat(4,minmax(0,1fr)); } }
@@ -67,3 +67,39 @@
 .budget-body li > small:only-of-type { grid-column:1/-1; text-align:left; color:#815111; }
 .budget-body small { font-size:.79rem; line-height:1.42; }
 @media(max-width:355px) { .budget-body { font-size:.79rem; } }
+
+/* Feather League: one small, transparent atlas, clipped to whole tiles.
+   Accompany every image with its original readable label. No frame loops. */
+.career-glyph {
+  --tile:20px; display:inline-block; flex:none; pointer-events:none; vertical-align:middle;
+  width:var(--tile); height:var(--tile); image-rendering:pixelated;
+  background-image:url("../../art-k1/assets/aurora-focus/r2-career.png");
+  background-repeat:no-repeat; background-size:calc(8 * var(--tile)) calc(7 * var(--tile));
+  background-position:calc(-1 * var(--tile-x) * var(--tile)) calc(-1 * var(--tile-y) * var(--tile));
+}
+.event-now .event-heading:has(>.career-glyph) { grid-template-columns:minmax(0,1fr) auto; column-gap:.5rem; }
+.event-now .event-heading>.career-glyph { grid-area:1 / 2 / 3 / 3; align-self:center; --tile:32px; }
+.fixture-name .career-glyph,.reward-challenge .career-glyph,.reward-rows .pill .career-glyph {
+  --tile:16px; vertical-align:-.16em; margin-right:.32em;
+}
+.reward-ticket .career-glyph { vertical-align:-.17em; margin-right:.2em; }
+.reward-mark .career-glyph { --tile:24px; }
+.reward-room .reward-challenge .between:first-child small { color:#43657e; }
+.career-room { --tile:32px; width:calc(2 * var(--tile)); }
+#club-hall li>.career-room { margin-left:0; }
+.club-office [data-office=facilities] .career-room {
+  float:left; margin:.17rem .45rem .2rem 0; --tile:24px;
+}
+@media(max-width:369px) {
+  .club-office [data-office=facilities] .career-room { --tile:16px; margin:.12rem .25rem 0 0; }
+}
+@media(min-width:440px) {
+  .club-office [data-office=facilities] .career-room { --tile:32px; }
+}
+
+.reward-room .reward-challenge>progress { appearance:none; border:0; border-radius:.22rem;
+  height:.4rem; background:#dce8ee; overflow:hidden; }
+.reward-room .reward-challenge>progress::-webkit-progress-bar { background:#dce8ee; }
+.reward-room .reward-challenge>progress::-webkit-progress-value { background:#197078; }
+.reward-room .reward-challenge>progress::-moz-progress-bar { background:#197078; }
+.fixture-name small { text-wrap:pretty; }

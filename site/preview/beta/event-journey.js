@@ -1,28 +1,43 @@
 import { summarizeRatings } from '../../src/core/attributes.js';
+import { livingScope } from '../../src/world/living-roster.js';
+import { historicNames,openingSeason } from '../../src/world/living-history.js';
 import { openingCircuit } from '../../src/world/mature-history.js';
 import { roundLabel,teamName } from '../../src/athletics-preview/career-view.js';
 import { personalPrizeHistory } from '../../src/athletics-preview/management.js';
+import { poolBoard,poolLetter } from './circuit-stage.js';
 import { html,labels } from './ui-parts.js';
 
 const games=rows=>rows?.map(g=>g.join(':')).join('  ·  ')||'';
-const title=e=>((e.season===10?'上一季':(11-e.season)+' 季前')+' · '+['未来系列赛','国际挑战赛','超级 300 邀请赛'][e.stop]);
+const title=e=>e.title?(e.season===10?'上一季':(11-e.season)+' 季前')+' · 第'+e.localWeek+'周 · '+e.title:((e.season===10?'上一季':(11-e.season)+' 季前')+' · '+['未来系列赛','国际挑战赛','超级 300 邀请赛'][e.stop]);
 const names=state=>{
   const byId=new Map(state.development.career.entities.athletes.map(a=>[a.id,a.name]));
+  if(livingScope(state.world?.circuit))for(const p of historicNames(state))if(!byId.has(p.id))byId.set(p.id,p.name+'（退役）');
   return p=>html(p.athleteIds.map(id=>byId.get(id)||'已退役球员').join(' / '));
 };
-export function circuitHistory(state,category) {
-  const archive=openingCircuit(state);
-  if(!archive)return '';
+function seasonRows(state,events,category){
   const name=names(state);
-  const stops=archive.events.filter(e=>e.category===category).toReversed();
-  return '<details class="card rv-years"><summary>'+labels[category]+' · 开局前十季邀请赛</summary>'+
-    '<p class="muted">每季举办一站，最近一季增至三站。仅最近 52 周的有效成绩参与世界排名。</p>'+
-    stops.map(e=>'<details><summary><small>'+title(e)+'</small><strong>冠军 · '+name(e.champion)+'</strong></summary>'+
-      '<ol class="fact">'+e.matches.map(m=>'<li><small>'+({8:'八强',4:'半决赛',2:'决赛'}[m.size])+'</small> '+
+  return events.filter(e=>e.category===category).toReversed().map(e=>'<details><summary><small>'+title(e)+'</small><strong>冠军 · '+name(e.champion)+'</strong></summary>'+
+      '<ol class="fact">'+e.matches.map(m=>'<li><small>'+({16:'十六强',8:'八强',4:'半决赛',2:'决赛'}[m.size])+'</small> '+
         [m.a,m.b].map(side=>side===m.winner?'<b>'+name(side)+'</b>':name(side)).join(' 对 ')+
-        '<p>'+games(m.games)+'</p></li>').join('')+'</ol></details>').join('')+'</details>';
+        '<p>'+games(m.games)+'</p></li>').join('')+'</ol></details>').join('');
+}
+// No hidden DOM for hundreds of past matches. Expand only the selected
+// season, release its markup on collapse, and keep the list keyboard-native.
+export function seasonDetail(state,category,season){
+  return seasonRows(state,openingSeason(state,season),category);
+}
+export function circuitHistory(state,category) {
+  const key=state.world?.circuit;
+  if(!key)return '';
+  const head='<details class="card rv-years"><summary>'+labels[category]+' · 开局前十季';
+  if(livingScope(key))return head+' · 70 站</summary><p class="muted">每季 7 站，仅最近 52 周的有效成绩参与世界排名。</p>'+
+    Array.from({length:10},(_,i)=>'<details data-past-season="'+(10-i)+'" data-past-category="'+category+'"><summary>'+
+      (i===0?'上一季':(i+1)+' 季前')+' · 查冠军、签表与比分</summary><div></div></details>').join('')+'</details>';
+  return head+'邀请赛</summary><p class="muted">每季举办一站，最近一季增至三站。仅最近 52 周的有效成绩参与世界排名。</p>'+
+    seasonRows(state,openingCircuit(state).events,category)+'</details>';
 }
 export function archiveAthlete(state,id){
+  if(livingScope(state.world?.circuit)&&!historicNames(state).some(p=>p.id===id))return '';
   const archive=openingCircuit(state);
   if(!archive)return '';
   const name=names(state),rows=[];
@@ -34,11 +49,11 @@ export function archiveAthlete(state,id){
     const matches=e.matches.filter(m=>m.a===entrant||m.b===entrant);
     played+=matches.length;
     wins+=matches.filter(m=>m.winner===entrant).length;
-    rows.push('<details><summary>'+labels[e.category]+' · '+title(e)+' · '+({1:'冠军',2:'亚军',3:'四强',5:'八强'}[entrant.place])+'</summary>'+
+    rows.push('<details><summary>'+labels[e.category]+' · '+title(e)+' · '+({1:'冠军',2:'亚军',3:'四强',5:'八强',9:'十六强'}[entrant.place])+(e.title?' · '+entrant.points+' 分':'')+'</summary>'+
       '<p>'+name(entrant)+'</p>'+matches.map(m=>'<p>'+ (m.winner===entrant?'胜':'负')+' '+name(m.a===entrant?m.b:m.a)+' · '+
         games(m.a===entrant?m.games:m.games.map(g=>[g[1],g[0]]))+'</p>').join('')+'</details>');
   }
-  return rows.length?'<details class="card rv-years"><summary>开局前邀请赛 · '+titles+' 冠 · '+wins+' 胜 '+(played-wins)+' 负</summary>'+
+  return rows.length?'<details class="card rv-years"><summary>开局前'+(archive.people?'巡回赛':'邀请赛')+' · '+titles+' 冠 · '+wins+' 胜 '+(played-wins)+' 负</summary>'+
       rows.join('')+'</details>':'';
 }
 export function personalPodium(state,project,path){
@@ -83,7 +98,8 @@ function journeyData(state,project,info) {
 }
 function resolveFeed(source,slots) {
   if(source.kind==='entrant')return [source.id];
-  if(source.kind!=='winner')return [];
+  if(source.kind==='group-rank')return slots.get(source.groupKey+':'+source.rank)??[];
+  if(!['winner','qualifier'].includes(source.kind))return [];
   const from=slots.get(source.key);
   if(!from)return [];
   if(from.decided)return from.winner?[from.winner]:[];
@@ -93,15 +109,18 @@ export function routeGuide(state,project,info,pending){
   if(!info.result||!info.mine.length||info.result.status==='complete')return '';
   const {seeds,mine,ranking,ownId}=journeyData(state,project,info);
   const slots=new Map(info.matches.map(m=>[m.key,m]));
+  for(const table of info.result.groupConfirmation?.tables??[])for(const row of table.rows)
+    if(row.position)slots.set(table.groupKey+':'+row.position,[row.participantId]);
   const path=info.mine[0].path;
   const inRound=info.matches.find(m=>!m.decided&&m.inputs.some(s=>resolveFeed(s,slots).some(id=>mine.has(id))));
   const feed=(m,key)=>m?.inputs.find(s=>key?s.key!==key:!resolveFeed(s,slots).some(id=>mine.has(id)));
   const sibling=feed(inRound),rivals=sibling?resolveFeed(sibling,slots):[];
-  const after=info.matches.find(m=>m.inputs.some(s=>s.key===inRound?.key&&s.kind==='winner'));
+  const after=info.matches.find(m=>m.inputs.some(s=>s.key===inRound?.key&&['winner','qualifier'].includes(s.kind)));
   const nextFeed=feed(after,inRound?.key);
   const possible=nextFeed?resolveFeed(nextFeed,slots):[];
   const byes=info.matches.filter(m=>m.inputs.some(i=>i.kind==='bye')&&m.participantIds.some(id=>mine.has(id)));
-  const following=info.mine[0].matches.filter(m=>m.slot.decided).map(m=>m.round+(mine.has(m.slot.winner)?'晋级':'止步')).join(' → ');
+  const following=info.mine[0].matches.filter(m=>m.slot.decided).map(m=>m.slot.groupKey ? poolLetter(m.slot.groupKey)+' 组'+(!m.slot.winner?'无胜方':mine.has(m.slot.winner)?'胜':'负') :
+    m.round+(mine.has(m.slot.winner)?'晋级':'止步')).join(' → ');
   const status=path.eliminated?'我方已淘汰':inRound?roundLabel(info.result,inRound.stageKey,inRound.round)+' · '+(pending?.participantIds.some(id=>mine.has(id))?'我方出赛':'等待对手'):'等待赛果';
   const jump=ids=>ids.filter(id=>info.paths.has(id)).map(id=>scout(state,project,info.paths.get(id),ownId,ranking)).join('');
   return '<div class="rv-route"><p><b>'+html(status)+'</b> · '+info.paths.size+' 组参赛'+
@@ -112,7 +131,7 @@ export function routeGuide(state,project,info,pending){
     (possible.length?'<b>晋级后</b><ul class="fact">'+jump(possible)+'</ul>':'')+'</details>':'')+'</div>';
 }
 
-const srcName=(input,numbers)=>input.kind==='winner'?'第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='bye'?'轮空':input.kind==='vacancy'?'空缺':input.kind==='group-rank'?'小组第 '+input.rank+' 名':'待定';
+const srcName=(input,numbers)=>input.kind==='qualifier'?'资格赛第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='winner'?'第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='bye'?'轮空':input.kind==='vacancy'?'空缺':input.kind==='group-rank'?poolLetter(input.groupKey)+' 组第 '+input.rank+' 名':'待定';
 const outcomeTitle=s=>({'retirement-in-match':'伤退','withdrawal-before-start':'赛前退出',bye:'轮空','structural-advance':'轮空晋级','vacancy-advance':'空缺晋级',vacant:'空缺',walkover:'对手退赛','cancelled':'取消','no-show':'缺席','other-interruption':'裁决','not-held':'未举行'})[s]||'';
 function bracket(stages,renderSlot){
   const numbers=new Map(stages.flatMap(s=>s.rounds.flatMap(r=>r.slots)).map((m,i)=>[m.key,i+1]));
@@ -143,7 +162,7 @@ export function knockoutBoard(state,project,info) {
       scout(state,project,path,mine.has(id)?null:ownId,ranking).replace(/^<li>|<\/li>$/g,'')+
       (row?'<p><b>'+place+'</b>'+(points!=null?' · '+points+' 分':'')+personalPodium(state,project,path)+'</p>':'')+'</li>';
   });
-  return '<p class="muted">'+info.paths.size+' 组参赛 · 方括号为种子 · 横滑看晋级路线</p>'+slots+
+  return poolBoard(info,mine)+'<p class="muted">'+info.paths.size+' 组参赛 · 方括号为种子 · 横滑看晋级路线</p>'+slots+
    '<details class="rv-years"><summary>'+(results.size?'完整名次与奖励':'全部参赛名单与实力')+' · '+players.length+'</summary><ul class="fact">'+players.join('')+'</ul></details>';
 }
 export function teamBoard(trial,team) {

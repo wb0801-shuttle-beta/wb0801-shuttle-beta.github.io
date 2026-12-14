@@ -5,7 +5,8 @@ import { readIndividualProject,readIndividualResults,readTeamEdition,worldEntryH
 import { controlledAthletes } from '../athletics-preview/club-program.js';
 import { availableCash,estimatedTravel,lockedClubAthletes,rosterEntrants } from '../athletics-preview/operations.js';
 import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
-import { conflictsWithWorldEntry,dueIndividualEditions,entrantApplication,FULL_WORLD_POLICY,scopedWorldContext,seasonSchedule,worldEnabled } from './policy.js';
+import { conflictsWithWorldEntry,dueIndividualEditions,entrantApplication,FULL_WORLD_POLICY,scopedWorldContext,seasonSchedule,worldConfederation,worldEnabled } from './policy.js';
+import { fieldLimit,fieldMinimum,rankedSeat,seasonTwo } from './competition-policy.js';
 import { playerTeamEligibility } from './teams.js';
 
 export function isWorldTrial(trial) {
@@ -100,6 +101,33 @@ function worldMedicalStart(state,context,start,sides) {
   return acknowledgements.length?{...start,acknowledged:[...new Set([...start.acknowledged,...acknowledgements])]}:start;
 }
 
+// At a week-batch boundary, a managed player's pending start decision
+// supersedes the generic continuation button. Read only: no request is
+// generated, no consent added, and no existing match state is touched.
+export function boundaryMedicalReview(state,command) {
+  const team=command?.type==='team'&&command.action.kind==='child';
+  const start=team?command.action.action:command?.type==='match'?command.action:null;
+  if(start?.kind!=='start')return null;
+  const selection=team?{id:command.editionId,team:true,tieKey:command.action.tieKey,child:command.action.index}:
+    {id:command.projectId,team:false,slotKey:command.slotKey};
+  let members;
+  if(team){
+    const tie=readTeamEdition(state,selection.id).ties[selection.tieKey];
+    members=tie.lineups.map(side=>side.lineup[selection.child]).flat();
+  }else{
+    const draw=readIndividualResults(state,selection.id);
+    const slot=draw.stages.flatMap(stage=>stage.rounds.flatMap(round=>round.slots)).find(row=>row.key===selection.slotKey);
+    members=slot.participantIds.flatMap(id=>draw.paths.find(row=>row.participant.id===id).participant.athleteIds);
+  }
+  const snapshot=state.development;
+  const details=members.map(id=>{
+    const tracked=snapshot.development.athletes.find(row=>row.athleteId===id);
+    return medicalRestrictions(tracked.health,latestAcuteInjury(snapshot,id,state.clock.absoluteWeek),start.acknowledged.includes(id));
+  });
+  return !details.some(r=>r.match.status==='blocked')&&details.some(r=>r.match.status==='confirmation-required')?
+    {selection,code:'confirmation-required',details}:null;
+}
+
 export function worldTeamEntry(trial,edition) {
   const {state,profile}=trial;
   if (profile.source.context.worldPolicy!==FULL_WORLD_POLICY) return null;
@@ -129,7 +157,7 @@ export function worldTeamAction(state,editionId,context,options) {
     const noField=scoped.teamAuthorizations.find(row=>row.editionId===editionId&&row.kind==='resolve-edition');
     if(noField)return {type:'team',editionId,action:{kind:'resolve-edition',resolution:noField.resolution,reason:noField.reason}};
   }
-  if(context.circuit&&record.edition.kind==='club-team'){
+  if(context.circuit&&(record.edition.kind==='club-team'||seasonTwo(context.circuit))){
     const permissions=scoped.teamAuthorizations.filter(row=>row.editionId===editionId);
     // Both unfieldable sides must be witnessed before adjudicating. After a
     // reload the saved withdrawal is already excluded from this authorizer.
@@ -150,6 +178,7 @@ export function worldEntryChoices(trial,edition,project,{review=false}={}) {
   const {career}=state.development,context=profile.source.context;
   const interactive=review&&state.program?.operations&&context.worldPolicy===FULL_WORLD_POLICY;
   return registrationMenu(trial,edition,project).flatMap(app=>{
+    if(!rankedSeat(context,state,edition,project,app.entrant.id))return [];
     const gate=interactive ? worldEntryHealth(state,app,context) : eligibility(state,app,context);
     if(gate.status!=='eligible'&&!gate.injuryReview)return [];
     const ids=app.entrant.kind==='athlete' ? [app.entrant.id] : career.entities.pairs.find(row=>row.id===app.entrant.id).athleteIds;
@@ -200,8 +229,20 @@ export function worldObligations(trial) {
 // substitute for a competition where the manager can enter this actual pair.
 export function disciplineStop(trial,category) {
   const week=trial.state.clock.absoluteWeek;
-  const stops=schedule=>schedule.find(edition=>edition.kind==='individual'&&edition.absoluteWeek>=week&&
-    edition.projects.some(project=>project.category===category));
+  // A region-limited stop can sort ahead of the club's actual route.
+  // Never direct an Asian manager to an ineligible Pan-American bracket,
+  // or overlook a registration already confirmed for the managed squad.
+  const home=seasonTwo(trial.state.world?.circuit)&&trial.descriptor?.profile?.association;
+  const continent=home&&worldConfederation(home);
+  const stops=schedule=>{
+    const relevant=edition=>edition.kind==='individual'&&edition.absoluteWeek>=week&&
+      edition.projects.some(project=>project.category===category);
+    const first=schedule.find(relevant);
+    if(!continent||first?.eligibility.representation!=='host-confederation')return first;
+    const chosen=schedule.find(e=>e.absoluteWeek===week&&e.projects.some(p=>p.category===category&&
+      trial.state.world.fields.some(f=>f.week===week&&f.includePlayer&&f.projectId===p.id)));
+    return chosen??schedule.find(e=>relevant(e)&&(e.eligibility.representation!=='host-confederation'||e.venue.confederation===continent));
+  };
   const edition=stops(scheduleFor(trial)) ?? (isWorldTrial(trial)&&stops(scheduleFor(trial,describeWeek(week).season+1)));
   if (!edition) return null;
   const project=edition.projects.find(project=>project.category===category);
@@ -242,14 +283,20 @@ export function registrationWindow(trial,edition,project) {
   const choices=worldEntryChoices(trial,edition,project,{review:true});
   if(!choices.length){
     const blockers=new Set(apps.flatMap(app=>eligibility(state,app,context).blockers??[]));
-    if(blockers.has('qualification-evidence-required'))return no('尚未取得本站资格。');
+    if(apps.every(app=>!rankedSeat(context,state,edition,project,app.entrant.id)))return no(
+      '本站取世界榜前 '+fieldLimit(project)+' 席。参加系列赛、挑战赛或低级别巡回站争取积分。');
+    if(blockers.has('qualification-evidence-required')){
+      if(!seasonTwo(context.circuit))return no('尚未取得本站资格。');
+      return no(edition.eligibility.qualificationKind==='tour-finals'?'本站按第 48 周巡回榜取前八席，参加超级系列赛累积巡回积分。':
+        edition.eligibility.qualificationKind==='olympic'?'第 31 周锁定奥运资格榜。须实战两站，受协会名额限制。可在羽坛查阅。':'本站取第 41 周世界榜前八席。');
+    }
     if(blockers.has('outside-host-association')||blockers.has('outside-host-confederation'))return no('本站限主办协会或所属大洲参赛。');
     if(blockers.has('injury-blocked')||worldEntryAcuteBlock(trial,edition,project))return no('当前伤情无法参赛。');
     return no('暂无符合本站资格的阵容。','roster');
   }
   const funded=choices.filter(row=>row.cost<=availableCash(state.program));
   if(!funded.length)return no('可用资金不足，需预留至少 '+Math.min(...choices.map(row=>row.cost)).toLocaleString('zh-CN')+' TST。','club');
-  if(!worldHasOpponent(state,context,edition,project))return no('本站暂无符合资格的对手，不会预扣费用。');
+  if(!worldHasOpponent(state,context,edition,project))return no(fieldMinimum(project)>2?'小组赛需至少四组，当前人数不足，不会预扣费用。':'本站暂无符合资格的对手，不会预扣费用。');
   return {choices:funded,reason:'',action:null};
 }
 

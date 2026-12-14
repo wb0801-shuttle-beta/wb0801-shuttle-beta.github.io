@@ -1,4 +1,5 @@
 import { isPairCategory } from '../core/identity.js';
+import { seasonTwo } from '../world/competition-policy.js';
 import { projectDraw } from './individual-results.js';
 import { pointsFor, WORLD_RULE, worldEventRule, RANKING_WINDOW } from './ranking-rules.js';
 import { byId, teamPointAward } from './ranking-math.js';
@@ -139,8 +140,14 @@ export function teamSettlement(state, editionId, context, estimateAt) {
     final?.outcome?.kind === 'confirmed' ? final.teamIds.find(id => id !== event.finish.champion) : null] : [];
   const titles = names.flatMap((id, index) => {
     const team = event.entrants.find(row => row.id === id);
-    return team ? [{ participantId: id, entrantId: team.representative.id, athleteIds: team.athleteIds,
-      title: index ? 'runner-up' : 'champion', placement: index + 1, representative: team.representative }] : [];
+    if(!team)return [];
+    // Eligible reserves are not automatic medal winners.
+    const athleteIds=seasonTwo(context.circuit)&&edition.kind==='national-team'?
+      [...new Set(Object.values(event.ties).flatMap(tie=>tie.children.flatMap(child=>
+        child.result?.outcome?.playedScore?child.result.task.entries.find(row=>
+          row.representative.id===team.representative.id)?.athleteIds??[]:[])))]:team.athleteIds;
+    return [{ participantId: id, entrantId: team.representative.id, athleteIds,
+      title: index ? 'runner-up' : 'champion', placement: index + 1, representative: team.representative }];
   });
   const matches = Object.values(event.ties).filter(tie => tie.outcome).flatMap(tie =>
     tie.children.flatMap(child => child.result?.outcome?.playedScore ? [{ tieKey: tie.key, tieKind: tie.outcome.kind,

@@ -2,6 +2,7 @@
 // are marked by trainingMoment. There is no audio, score, clock or input here.
 // Request only ART-K1 poses for visible players; the catalog cache is shared
 // with the live court. No additional atlas, player model or storage namespace.
+import {drillRoom,practiceFlight} from './training-kit-art.js';
 const observers=new WeakMap();
 const running=['footwork','stamina','explosiveness'];
 const mental=['shotAwareness','adaptability','composure'];
@@ -29,17 +30,12 @@ async function draw(mark,frame) {
   function paint(step) {
     const [name,offset]=sequence[step],x=offset*sign;
     ctx.clearRect(0,0,96,80);
+    drillRoom(ctx,focus,step,left);
     ctx.fillStyle='#18444f77';
     ctx.fillRect(32+x,69,32,4);
     ctx.fillRect(37+x,73,22,1);
     ctx.drawImage(bitmaps.get(name)??bitmaps.get('idle'),x,0);
-    // At contact the cork coincides with front hit_2's (10,33) racket anchor.
-    if (sequence===swing && step>=2 && step<=7) {
-      const [cx,y]=[[32,0],[23,7],[15,17],[11,33],[7,44],[1,53]][step-2];
-      ctx.fillStyle='#22394b';ctx.fillRect((left?96-cx:cx)-3,y-3,6,6);
-      ctx.fillStyle='#fffdda';ctx.fillRect((left?96-cx:cx)-2,y-2,4,4);
-      ctx.fillStyle='#fbc262';ctx.fillRect((left?96-cx:cx)-1,y+1,2,2);
-    }
+    if(sequence===swing)practiceFlight(ctx,focus,step,left);
   }
   paint(0);
   mark.replaceChildren(canvas);

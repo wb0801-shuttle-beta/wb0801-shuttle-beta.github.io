@@ -1,3 +1,5 @@
+import { lockedWorldTeamAthletes } from '../world/teams.js';
+import { ATTRIBUTE_DICTIONARY } from '../core/attributes.js';
 import { readClubRoster } from '../core/roster.js';
 import { CATEGORIES } from '../core/identity.js';
 import { readDevelopmentReport } from '../training/development-week.js';
@@ -5,10 +7,11 @@ import { inspectInjuryTraining, readInjuryRestrictions } from '../training/injur
 import { readIndividualProject, readIndividualResults, readTeamEdition } from '../tournament/individual.js';
 import { readRanking, readRankingCareer } from '../tournament/ranking.js';
 import { eligibility, entryActions, projectAction, weekAction } from './play.js';
-import { isWorldTrial, pendingPlayerTeams, registrationMenu, scheduleFor, selectableProject, worldObligations, worldTeamEntry } from '../world/career.js';
+import { isWorldTrial, pendingPlayerTeams, registrationWindow, registrationMenu, scheduleFor, selectableProject, worldObligations, worldTeamEntry } from '../world/career.js';
 
-import { controlledAthletes } from './club-program.js';
-import { readRetirementArchive } from './legacy.js';
+import { controlledAthletes,M7_ECONOMY } from './club-program.js';
+import { availableCash } from './operations.js';
+import { readRetirementArchive,successionOpportunity } from './legacy.js';
 
 const context = trial => trial.profile.source.context;
 export const managedIds = trial=>controlledAthletes(trial.state,context(trial));
@@ -41,6 +44,10 @@ export function playerMatchAction(trial,id) {
   const {state}=trial;
   const owned=new Set(managedIds(trial));
   const result=readIndividualResults(state,id);
+  // Group matches have fixed order. The player's next pool fixture cannot
+  // skip another pair's earlier round.
+  if(result?.stages[0].kind==='group'&&!result.groupConfirmation)
+    return projectAction(state,id,{managedAthleteIds:[...owned]});
   const entrants=new Set(result?.paths.filter(path=>path.participant.athleteIds.some(athlete=>owned.has(athlete)))
     .map(path=>path.participant.id));
   const ready=drawSlots(result).filter(slot=>['ready','live'].includes(slot.status) && slot.participantIds.some(person=>entrants.has(person)));
@@ -48,15 +55,29 @@ export function playerMatchAction(trial,id) {
   return projectAction(state,id,{...(slotKey?{slotKey}:{}),managedAthleteIds:[...owned]});
 }
 
-export function rosterRows(trial) {
+export function rosterRows(trial,{currentWeekOnly=false}={}) {
   const { career } = trial.state.development;
   const club = trial.state.program?.clubId ?? career.opening.clubId;
   const known = club ? new Map(readClubRoster(career,club).athletes.map(row => [row.athleteId,row])) : new Map();
   const names = new Map(career.entities.athletes.map(row => [row.id,row.name]));
-  return career.entities.athletes.filter(athlete => managedIds(trial).includes(athlete.id)).map(athlete => {
-    const registered = scheduleFor(trial).flatMap(edition => edition.projects.flatMap(project =>
-      registrationMenu(trial,edition,project).filter(application => entryMembers(career,application.entrant).includes(athlete.id))
-        .map(application => ({ edition,project,application }))));
+  // One pass per projection. The calendar and registration gate do not change
+  // between members of the same squad. Share no results across player actions.
+  const byPlayer=new Map(managedIds(trial).map(id=>[id,[]]));
+  if (!byPlayer.size) return [];
+  // Training and compact player cards only read this week's readiness.
+  // Keep the full public projection and all preset fixture identities by default.
+  const schedule=scheduleFor(trial);
+  const scope=currentWeekOnly && !trial.descriptor.preset ?
+    schedule.filter(edition=>edition.absoluteWeek===trial.state.clock.absoluteWeek) : schedule;
+  for (const edition of scope) for (const project of edition.projects) {
+    for (const application of registrationMenu(trial,edition,project)) {
+      for (const id of entryMembers(career,application.entrant)) {
+        byPlayer.get(id)?.push({edition,project,application});
+      }
+    }
+  }
+  return career.entities.athletes.filter(athlete => byPlayer.has(athlete.id)).map(athlete => {
+    const registered=byPlayer.get(athlete.id);
     const row = known.get(athlete.id);
     const pairs = row?.pairs ?? career.entities.pairs.filter(pair => pair.status === 'active' && pair.athleteIds.includes(athlete.id))
       .map(pair => ({ category:pair.category, partnerId:pair.athleteIds.find(id => id !== athlete.id) }));
@@ -70,27 +91,93 @@ function entryMembers(career, entrant) {
   return entrant.kind === 'athlete' ? [entrant.id] : career.entities.pairs.find(pair => pair.id === entrant.id)?.athleteIds ?? [];
 }
 
-export function trainingRows(trial) {
+// Optional drafts only: no RNG, private talent or change to save/replay. Carry a
+// sustained drill for at most three weeks, then revisit another gap for this role.
+const skillDirection={
+  smash:'attack',deception:'attack',netPlay:'net',control:'control',defense:'defense',
+  drive:'fast',explosiveness:'physical',footwork:'physical',stamina:'physical',
+  shotAwareness:'tactics',adaptability:'practice',consistency:'control',composure:'mental',
+  serve:'serveReturn',returnServe:'serveReturn'
+};
+const singles=['footwork','stamina','control','defense','consistency','smash','deception','composure'];
+const doubles=['drive','netPlay','returnServe','explosiveness','defense','serve','adaptability','shotAwareness'];
+function trainingAdvice(row,condition,health,booked,entryPossible,recent) {
+  const {athlete,assigned,specialties}=row;
+  const {ratings}=athlete;
+  if(health.stage!=='healthy' || condition.energy<55 || condition.fatigue>=55) {
+    const reason=health.stage!=='healthy'?'伤后恢复':condition.energy<55?'体能偏低':'疲劳偏高';
+    return {recommended:recoveryPlan,advice:reason+'，先恢复再练专项'};
+  }
+  const weakest=keys=>keys.reduce((min,k)=>ratings[k]<ratings[min]?k:min);
+  const light=condition.energy<70 || condition.fatigue>=40;
+  if(booked || (entryPossible && light)) {
+    const focus=weakest(['serve','returnServe','shotAwareness']);
+    return {recommended:{direction:'preparation',focus,intensity:'light'},
+      advice:booked?'已报名，赛前减量':'保留体能，轻量备战'};
+  }
+  const roles=assigned.length?assigned:specialties;
+  const single=roles.some(c=>c==='MS'||c==='WS');
+  const pair=roles.some(c=>c==='MD'||c==='WD'||c==='XD');
+  const role=single&&pair?'兼项':pair?'双打':single?'单打':'基础';
+  const skills=single&&pair?Object.keys(skillDirection):pair?doubles:single?singles:
+    ['control','footwork','stamina','consistency','defense','drive'];
+  const last=recent[0];
+  const run=last?recent.findIndex(plan=>!plan || plan.focus!==last.focus):-1;
+  const streak=last?(run<0?recent.length:run):0;
+  const carry=last && streak<3 && ratings[last.focus]<100;
+  const options=skills.filter(k=>k!==last?.focus && ratings[k]<100);
+  const focus=carry?last.focus:weakest(options.length?options:skills);
+  const direction=carry?last.direction:skillDirection[focus];
+  const aim=ATTRIBUTE_DICTIONARY[focus].name+' '+ratings[focus];
+  return {recommended:{direction,focus,intensity:light?'light':'standard'},
+    advice:(carry?'接续专项 · 第 '+(streak+1)+' 周':role+(streak>=3?'换项':'补强'))+' · '+aim};
+}
+
+export function trainingRows(trial,{currentWeekOnly=false}={}) {
   const { development, activity, week } = trial.state.development;
   const currentWeek = trial.state.clock.absoluteWeek;
   const previous = development.receipts.at(-1);
-  return rosterRows(trial).map(row => {
+  const world=isWorldTrial(trial);
+  const booked=lockedWorldTeamAthletes(trial.state);
+  const lockedIds=new Set(booked);
+  const recent=[1,2,3].map(back=>{
+    const receipt=development.receipts.at(-back);
+    const plans=new Map();
+    if(receipt?.absoluteWeek===currentWeek-back) for(const effect of receipt.effects) {
+      const p=effect.plan;
+      if(p && p.intensity!=='rest' && p.direction!=='recovery' && p.direction!=='preparation' &&
+         effect.load?.training>0) plans.set(effect.athleteId,p);
+    }
+    return plans;
+  });
+  for(const entry of trial.state.registration.entries) {
+    if(entry.absoluteWeek!==currentWeek || !['locked','accepted'].includes(entry.status) ||
+        terminal.includes(readIndividualProject(trial.state,entry.application.projectId)?.phase)) continue;
+    for(const id of entry.athleteIds) {
+      booked.add(id);
+      if(entry.status==='locked') lockedIds.add(id);
+    }
+  }
+  return rosterRows(trial,{currentWeekOnly}).map(row => {
     const { athlete, registered } = row;
     const tracked = development.athletes.find(entry => entry.athleteId === athlete.id);
     const condition = week?.athletes.find(entry => entry.athleteId === athlete.id)?.condition ?? tracked.condition;
     const health = readInjuryRestrictions(tracked.health);
-    const due = registered.filter(entry => entry.edition.absoluteWeek === currentWeek &&
+    const entryPossible=registered.some(entry=>entry.edition.absoluteWeek===currentWeek &&
       !terminal.includes(readIndividualProject(trial.state,entry.project.id)?.phase));
-    const matchWeek = due.length > 0 || context(trial).teamAdmissions.some(entry => entry.athleteIds.includes(athlete.id) &&
-        trial.profile.schedule.some(edition => edition.id === entry.editionId && edition.absoluteWeek === currentWeek));
-    const locked = trial.state.registration.entries.some(entry=>entry.absoluteWeek===currentWeek && entry.status==='locked' &&
-      entry.athleteIds.includes(athlete.id) && !terminal.includes(readIndividualProject(trial.state,entry.application.projectId)?.phase));
+    const locked=lockedIds.has(athlete.id);
+    const matchWeek=booked.has(athlete.id) || !world && (entryPossible ||
+      context(trial).teamAdmissions.some(entry => entry.athleteIds.includes(athlete.id) &&
+        trial.profile.schedule.some(edition => edition.id === entry.editionId && edition.absoluteWeek === currentWeek)));
     const ready = health.stage === 'healthy' && condition.energy >= 55 && condition.fatigue < 55;
-    const recommended = !ready ? recoveryPlan : matchWeek ? { direction:'preparation',focus:'serve',intensity:'light' } :
+    const legacy = !ready ? recoveryPlan : matchWeek ? { direction:'preparation',focus:'serve',intensity:'light' } :
       { direction:'physical',focus:'footwork',intensity:'standard' };
+    const {recommended,advice}=world && trial.state.program?.operations?.management ?
+      trainingAdvice(row,condition,health,matchWeek,entryPossible,recent.map(plans=>plans.get(athlete.id))) :
+      {recommended:legacy,advice:null};
     const last = previous?.absoluteWeek === currentWeek-1 ? previous.effects.find(entry => entry.athleteId === athlete.id)?.plan : null;
     const previousAllowed = last && inspectInjuryTraining(tracked.health,last).status === 'allowed';
-    return { ...row, condition, health, matchWeek:matchWeek || locked, locked, recommended, previous:last ?? null, previousAllowed:Boolean(previousAllowed),
+    return { ...row, condition, health, matchWeek, locked, entryPossible, recommended, advice, previous:last ?? null, previousAllowed:Boolean(previousAllowed),
       plan:activity?.plans.find(entry => entry.athleteId === athlete.id)?.plan ?? null,
       report:readDevelopmentReport(trial.state.development,athlete.id) };
   });
@@ -102,7 +189,18 @@ function teamOffer(trial,edition) {
     label:edition.kind==='club-team'?'查看团体赛阵容':'查看国家队征召'};
 }
 
-export function nextCareerAction(trial) {
+// Scoped to this one render. Use the same check as the roster picker (including
+// club funds, a real opponent and injury consent); never infer eligibility from
+// the public registration window or reuse a choice after an operation.
+export function weeklyEntries(trial) {
+  if (!trial.state.program?.operations || !context(trial).fullGame || !isWorldTrial(trial)) return null;
+  return worldObligations(trial).filter(row=>row.phase==='unpublished').flatMap(({edition,project})=>{
+    const {choices}=registrationWindow(trial,edition,project);
+    return choices.length ? [{edition,project,medical:choices.some(choice=>choice.injuryReview)}] : [];
+  });
+}
+
+export function nextCareerAction(trial,entries=null) {
   const { state, profile } = trial;
   const week = state.clock.absoluteWeek;
   const command = weekAction(state);
@@ -121,15 +219,37 @@ export function nextCareerAction(trial) {
     if (teamEntry) return {kind:'team',action:'team',id:teamEntry.edition.id,label:'进入团体赛'};
   }
   if (command.action?.kind === 'publish' && !isWorldTrial(trial)) return { kind:'publish', action:'week', label:'开启本周 · 发布榜单' };
+  // The last contract can expire, or the founder can retire. A vacant club
+  // cannot train. Offer a real hiring path before an optional empty week.
+  if (isWorldTrial(trial) && state.program?.phase==='ready' && state.program.operations && !managedIds(trial).length) {
+    const {program}=state;
+    const option=successionOpportunity(state);
+    const nav=(tab,label,arrival)=>({kind:'rebuild',action:'nav',tab,label,arrival});
+    if (option && !option.reason) return nav('club','查看俱乐部传承','lineage');
+    if (availableCash(program)<M7_ECONOMY.fee+M7_ECONOMY.wage) return nav('club','查看签约资金');
+    if (!state.development.activity && program.recruitment?.candidates?.length)
+      return nav('recruitment','查看待签候选','candidates');
+    if (!state.development.activity && program.recruitment?.balance>0)
+      return nav('recruitment','招募新球员');
+    if (program.rewards && !state.development.activity) return nav('rewards','查看招募券奖励');
+    return {kind:'advance',action:'world-week',label:'完成本周并推进'};
+  }
   if (!state.development.activity) return { kind:'training', action:'nav', tab:'training', label:'安排本周训练' };
   if (isWorldTrial(trial)) {
     for (const edition of current) {
       const offer=teamOffer(trial,edition);
       if (offer) return offer;
     }
-    const decisions=worldObligations(trial);
-    if (decisions.some(({ edition,project })=>selectableProject(trial,edition,project))) {
+    if (entries ? entries.length>0 : worldObligations(trial).some(({ edition,project })=>selectableProject(trial,edition,project))) {
       return { kind:'registration',action:'nav',tab:'events',label:'选择本周赛事' };
+    }
+    // Signing a replacement without assigning a discipline must not send the
+    // manager straight past the next open draw. Never promise qualification.
+    if (state.program?.phase==='ready' && state.program.operations && current.length &&
+        !state.development.career.roster?.some(slot=>slot.clubId===state.program.clubId)) {
+      const seat=worldObligations(trial).find(({edition,project,phase})=>phase==='unpublished' &&
+        registrationWindow(trial,edition,project).action==='roster');
+      if (seat) return {kind:'lineup',action:'build-lineup',category:seat.project.category,label:'安排出场人选'};
     }
     return { kind:'advance',action:'world-week',label:'完成本周并推进' };
   }
@@ -162,8 +282,7 @@ export function entryStatus(trial, edition, project) {
   return { entries:own, window };
 }
 
-export function careerNotices(trial) {
-  const next = nextCareerAction(trial);
+export function careerNotices(trial, available=weeklyEntries(trial), next=nextCareerAction(trial,available)) {
   const week = trial.state.clock.absoluteWeek;
   const result = [];
   if (['settlement','training','registration','live'].includes(next.kind)) {
@@ -181,6 +300,12 @@ export function careerNotices(trial) {
       continue;
     }
     for (const project of edition.projects) {
+      if (available && edition.absoluteWeek===week) {
+        if (available.some(item=>item.project.id===project.id)) result.push({idKey:week+':deadline:'+project.id,
+          action:'nav',tab:'events',id:project.id,category:project.category,fixture:edition.name,
+          label:edition.name+' · '+project.category+' 本周报名截止'});
+        continue;
+      }
       const { entries, window } = entryStatus(trial,edition,project);
       const allowed = registrationMenu(trial,edition,project).some(app =>
         entryMembers(trial.state.development.career,app.entrant).some(id => managedIds(trial).includes(id)) &&

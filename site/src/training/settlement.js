@@ -1,8 +1,12 @@
+import {earlierTrainingWeek} from '../checkpoint/incremental-store.js';
+import {priorTerminal} from '../checkpoint/training-boundary.js';
 import { isReplayRow } from '../core/replay-row.js';
 import { PARAMETERS } from '../match/parameters.js';
 import { stepCompetition } from '../match/doubles.js';
 import { DOUBLES_PLANS } from '../match/doubles-court.js';
-import { adjustTactics } from '../match/engine.js';
+import { adjustTactics, MATCH_STATE_VERSION } from '../match/engine.js';
+import { DOUBLES_RULESET_ID, LAWS } from '../match/rules.js';
+import { terminalBank } from './terminal-bank.js';
 import { acceptTransaction, proposeTransaction } from '../core/transactions.js';
 import { commandKey, isMatchControl, isMatchTactic, normalizeCommand, sameCommand } from '../core/transaction-data.js';
 import { isMatchRuling, rulingBoundary, terminalRuling } from '../core/match-rulings.js';
@@ -101,10 +105,8 @@ export function validateLiveMatchLoad(snapshot, matchId) {
 // associated receipt, its order, career, match and current binding must match.
 // There are no strong roots into an old world once its replay window expires.
 const witnessed = new WeakMap();
-const validated = new Map();
-const replayBudget = 4 * 1024 * 1024; // UTF-16 code units; <= 8 MiB of string content
-let replaySize = 0;
-let replayCareer;
+const validated = terminalBank();
+const ruleVersion=JSON.stringify(['sd-r02-match-witness-v1',MATCH_STATE_VERSION,PARAMETERS.id,LAWS.id,DOUBLES_RULESET_ID]);
 
 // Only dense, plain JSON data can be used as a key. Do not let a custom
 // serializer, hidden property, accessor or a non-finite number create an alias.
@@ -129,15 +131,11 @@ function plainEvidence(value) {
 
 function replayEvidence(careerId, matchId, load, receipts) {
   if (!load?.summary || typeof careerId !== 'string' || typeof matchId !== 'string') return null;
-  if (replayCareer !== careerId) {
-    validated.clear();
-    replaySize = 0;
-    replayCareer = careerId;
-  }
-  if (!validated.has(matchId) && (validated.size >= 128 || replaySize >= replayBudget)) return null;
-  const data = [careerId, matchId, load, receipts];
-  try { return plainEvidence(data) ? JSON.stringify(data) : null; }
-  catch { return null; }
+  if(careerId.length>256||matchId.length>256)return null;
+  const data = [ruleVersion,careerId,matchId,load,receipts];
+  try {
+    return plainEvidence(data) ? validated.check(careerId,matchId,ruleVersion,JSON.stringify(data)) : null;
+  } catch { validated.clear(); return null; }
 }
 
 export function validateMatchLoadHistory(snapshot, matchId) {
@@ -146,6 +144,8 @@ export function validateMatchLoadHistory(snapshot, matchId) {
   const origin = load?.origin ?? (load?.checkpoint.state.seq === 0 ? load.checkpoint : null);
   const invalid = () => { throw new RangeError('invalid match load history'); };
   if (!origin || !boundToCareer(career, origin) || savedReceipts[0]?.command.type !== 'start-match') invalid();
+  const frontier=earlierTrainingWeek(snapshot);
+  if(frontier!==undefined&&priorTerminal(snapshot,matchId,savedReceipts,frontier))return true;
   const reusable = load.summary && isReplayRow(load) && savedReceipts.every(isReplayRow);
   if (reusable) {
     const prior=witnessed.get(load);
@@ -157,7 +157,7 @@ export function validateMatchLoadHistory(snapshot, matchId) {
     return true;
   };
   const evidence = replayEvidence(career.careerId, matchId, load, savedReceipts);
-  if (evidence !== null && validated.get(matchId) === evidence) return remember();
+  if (evidence?.hit) return remember();
   const { state: start, collector } = readCheckpoint(origin);
   if (start.seq !== 0 || start.phase !== 'serve' || start.timeMs !== 0 ||
       !same(start.rng, savedReceipts[0].cursor)) invalid();
@@ -201,13 +201,9 @@ export function validateMatchLoadHistory(snapshot, matchId) {
   const summary = state.phase === 'finished' ? collector.finish(state) : partial;
   if (cursor !== load.receipts.length || rulingCount !== (load.rulings?.length ?? 0) || !same(collector.checkpoint(state), load.checkpoint) ||
       !same(load.summary, summary)) invalid();
-  if (evidence !== null) {
-    const nextSize = replaySize - (validated.get(matchId)?.length ?? 0) + evidence.length;
-    if (nextSize <= replayBudget) {
-      validated.set(matchId, evidence);
-      replaySize = nextSize;
-    }
-  }
+  // Mint only after every real shot, command, adjudication, boundary, RNG
+  // cursor, physical load, and final score above have passed.
+  evidence?.confirm();
   return remember();
 }
 

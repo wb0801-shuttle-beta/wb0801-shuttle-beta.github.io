@@ -1,3 +1,4 @@
+import { openingBest } from '../world/living-history.js';
 import { openingCredits } from '../world/mature-history.js';
 import { CATEGORIES, createPairId, isPairCategory } from '../core/identity.js';
 import { compareStamps, describeWeek, isAbsoluteWeek } from '../core/time.js';
@@ -254,7 +255,7 @@ function publish(state, request, at) {
     if (event.kind === 'career-rank-high') best.set(rankKey(event.category, event.entrantId), event.position);
   }
   const events = Object.values(world.lists).flatMap(rows => rows.flatMap(row => {
-    const before = best.get(rankKey(row.category, row.entrantId)) ?? null;
+    const before = best.get(rankKey(row.category, row.entrantId)) ?? openingBest(state,row.category,row.entrantId)?.position ?? null;
     return before === null || row.position < before ? [changedEvent(`ranking-high:${row.category}:${row.entrantId}:${week}`, 'career-rank-high',
       state, request, at, { publicationId: id, category: row.category, athleteIds: row.athleteIds, entrantId: row.entrantId, previousBest: before,
         position: row.position, points: row.points, ruleId: WORLD_RULE }, asOfWeek)] : [];
@@ -402,7 +403,7 @@ export function readRankingCareer(state, category, entrantId, week) {
         compareStamps(ruling.at, publication.publishedAt) <= 0) ?? null,
     })));
   return structuredClone({ category, entrantId, current, previousPosition: previous?.position ?? null,
-    best: rows.sort((a, b) => a.week - b.week).reduce((best, row) => !best || row.position < best.position ? row : best, null),
+    best: rows.sort((a, b) => a.week - b.week).reduce((best, row) => !best || row.position < best.position ? row : best, openingBest(state,category,entrantId)),
     history: rows, credits: creditRows, expiring: creditRows.filter(row => row.expiring), results,
     titles: results.filter(row => row.title) });
 }

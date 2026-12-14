@@ -14,6 +14,7 @@ import { applyRankingCommand, cleanRankingCommand, createRankingAuthority, creat
 import { normalizeTrainingPlan } from '../training/conditioning.js';
 import { aiTraining,dueIndividualEditions,dueWorldEditions,FULL_WORLD_POLICY,populationAtSeasonBoundary,
   scopedWorldContext,worldCandidates,worldEnabled } from '../world/policy.js';
+import { admissionStages,fieldMinimum,seasonTwo } from '../world/competition-policy.js';
 import { playerTeamEligibility } from '../world/teams.js';
 import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
 import { applyProgramCommand,cleanProgramCommand,clubWeekClose,controlledAthletes,permitsWorldCommand } from '../athletics-preview/club-program.js';
@@ -263,7 +264,7 @@ export function worldHasOpponent(state,context,edition,project) {
   const scoped={...scopedWorldContext(state,context),managedAthleteIds:controlledAthletes(state,context)};
   const trusted=registrationContext(state,scoped);
   const eligible=app=>inspectEligibility(state.registration,app,trusted).status==='eligible';
-  return worldCandidates(state,scoped,edition,project,false,eligible).length>0;
+  return worldCandidates(state,scoped,edition,project,false,eligible).length>=fieldMinimum(project)-1;
 }
 
 function formWorldField(state,request,context) {
@@ -287,6 +288,8 @@ function formWorldField(state,request,context) {
   const field=worldCandidates(state,context,edition,project,includePlayer,eligible,entrantId);
   if(injuryReview&&(!checked?.application||field?.[0]?.entrant.id!==entrantId))return reject('world-entry-review-stale');
   if (!field) return reject('world-player-ineligible');
+  if(seasonTwo(context.circuit)&&includePlayer&&field.length<fieldMinimum(project))return reject('world-field-too-small');
+  const admission=admissionStages(state,edition,project,field,includePlayer);
   let registration=state.registration;
   const confirmed=[];
   for (const [i,original] of field.entries()) {
@@ -295,7 +298,7 @@ function formWorldField(state,request,context) {
     let next=registrationUpdate(state,registration,request,`field-${i}:apply`,{ type:'apply',application },context,reviewed?.current);
     if (next.status!=='accepted') return reject(next.code ?? next.status,next.eligibility);
     const entryId=next.state.receipts.at(-1).entryId;
-    next=registrationUpdate(state,next.state,request,`field-${i}:select`,{ type:'select',entryId,decision:'accepted',stageKey:'main' },context,reviewed?.current);
+    next=registrationUpdate(state,next.state,request,`field-${i}:select`,{ type:'select',entryId,decision:'accepted',stageKey:admission[i] },context,reviewed?.current);
     if (next.status!=='accepted') return reject(next.code ?? next.status,next.eligibility);
     next=registrationUpdate(state,next.state,request,`field-${i}:lock`,{ type:'lock',entryId },context,reviewed?.current);
     if (next.status!=='accepted') return reject(next.code ?? next.status,next.eligibility);

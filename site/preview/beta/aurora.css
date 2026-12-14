@@ -1357,3 +1357,89 @@ body:not([data-screen=watch]) .bottom-sheet {
 .founding .atelier-pairs i {
   width:35px; height:12px; border-radius:2px; background:linear-gradient(120deg,var(--cloth) 55%,var(--accent) 56%);
 }
+
+
+/* REVIVAL 02 · one route from the training floor to the actual draw. */
+.training-route,.schedule-choice,.event-bench>div,.event-bench p {
+  display:flex; align-items:center; justify-content:space-between; gap:.4rem;
+}
+.training-route {
+  gap:.55rem; padding:.58rem .72rem; color:#bcefee; background:var(--au-space);
+  border-inline-start:4px solid var(--au-sky); border-radius:var(--au-control);
+}
+.training-route span { font-size:.8rem; line-height:1.4; min-width:0; }
+.training-route b { display:block; font-size:.99rem; color:white; font-weight:690; }
+.training-room .training-route button.primary {
+  flex-shrink:0; min-height:44px; color:#16324b; background:#a1e6e4;
+  padding:.52rem .66rem; font-size:.92rem; box-shadow:inset 0 -3px #5ba4af;
+}
+.event-utilities .schedule-link {
+  display:flex; width:100%; gap:.5rem; min-height:44px; align-items:center;
+  text-align:start; padding:.35rem 0; color:var(--au-blue); font-size:.89rem;
+}
+.event-utilities .schedule-link::after { content:'›'; margin-inline-start:auto; font-size:1.2rem; }
+.schedule-choice {
+  padding-inline:.7rem .25rem; color:var(--au-blue);
+  border-inline-start:4px solid var(--au-sky); background:#e3eff5; font-size:.9rem;
+}
+.schedule-choice button.quiet { min-height:44px; font-size:.87rem; flex:none; color:var(--au-teal); }
+.event-bench { border-top:1px dashed var(--border); margin:.26rem 0 .34rem; padding-block:.36rem; }
+.event-bench h3 { color:var(--au-blue); font-size:.91rem; }
+.event-bench .soft { min-height:44px; flex:none; font-size:.9rem; }
+.event-bench p { justify-content:start; font-size:.87rem; line-height:1.42; padding:.26rem 0; color:var(--muted); }
+.event-bench p b { flex:none; margin-inline-end:.46rem; color:var(--ink); }
+.event-list :is([data-project],[data-edition]) { scroll-margin-top:84px; }
+.event-list :focus-visible { outline-offset:2px; }
+@media(max-width:359px){
+  .training-route { gap:.36rem; padding:.5rem; }
+  .training-room .training-route button.primary { padding-inline:.47rem; font-size:.84rem; }
+  .training-route b { font-size:.9rem; }
+}
+
+
+/* One small non-interactive chapter marker. No additional tutorial screen. */
+.intro-trail {
+  grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center;
+  gap:.23rem .55rem; font-size:.84rem; line-height:1.5; color:var(--muted);
+}
+.intro-trail b { color:var(--au-teal); font-family:var(--au-numbers); }
+.intro-trail strong { color:var(--ink); font-weight:690; }
+.intro-trail>i { flex:1; display:flex; gap:2px; min-width:2rem; }
+.intro-trail i i { flex:1; height:6px; background:#c9d9e4; }
+.intro-trail .done { background:var(--au-teal); }
+.intro-trail .now { background:var(--au-sky); box-shadow:inset 0 -2px var(--au-blue); }
+@media(max-width:359px){
+  .intro-trail { font-size:.77rem; gap:.21rem .34rem; }
+}
+.content>.fixture-back {
+  grid-column:1/-1; padding:.35rem .1rem; min-height:44px; text-align:start;
+  color:var(--au-teal); background:transparent; border:0; font-size:.9rem;
+}
+.event-week:has(button.primary) { align-items:center; }
+.content:has(.event-now [data-action="entry-picker"],.event-now [data-action="watch"]) .event-week button.primary {
+  background:var(--au-tint); color:var(--au-blue); border:1px solid var(--au-border);
+}
+.ranking-lists .rank-switch { display:flex; flex-wrap:wrap; column-gap:.48rem; }
+.ranking-lists .rank-switch h2 { font-size:1.06rem; margin-inline-end:auto; }
+.ranking-lists .rank-switch button,.rank-pages button {
+  min-height:44px; padding:.27rem .48rem; font-size:.87rem;
+}
+.ranking-lists .rank-switch #top-ten { scroll-margin-top:64px; }
+.rank-pages { display:flex; align-items:center; justify-content:space-between; font-family:var(--au-numbers); }
+#rank-search { display:grid; gap:.38rem; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+#rank-search input { min-width:0; font-size:1rem; }
+.save-slot .save-repair { border-top:1px solid var(--border); font-size:.91rem; }
+.save-repair summary { color:var(--au-blue); }
+.save-repair p { color:var(--muted); margin-bottom:.42rem; }
+@media (max-width:359px){
+  .ranking-lists .rank-switch { column-gap:.36rem; }
+  .ranking-lists .rank-switch h2 { font-size:.95rem; }
+  .ranking-lists .rank-switch button { padding-inline:.25rem; font-size:.83rem; }
+}
+
+.intro-tasks { padding:0; margin:0; list-style:none; }
+.intro-tasks li { display:flex; justify-content:space-between; align-items:center; gap:.4rem;
+  border-top:1px solid var(--au-border); padding:.48rem 0; min-height:52px; }
+.intro-tasks button { min-height:44px; padding:.4rem .65rem; min-width:8em; font-size:.93rem; }
+.intro-tasks li>span { font-size:.93rem; }
+.intro-tasks li>b { color:var(--au-teal); padding-right:.75rem; }

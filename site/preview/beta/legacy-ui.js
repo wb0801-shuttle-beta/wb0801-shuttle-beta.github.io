@@ -1,6 +1,10 @@
-import { readCareerRecords, readLegacyHistory, readRetirementArchive, retirementAvailability } from '../../src/athletics-preview/legacy.js';
+import { managementForecast } from '../../src/athletics-preview/management.js';
+import { controlledAthletes } from '../../src/athletics-preview/club-program.js';
+import { releaseExposure } from './management-ui.js';
+import { readCareerRecords, readLegacyHistory, readRetirementArchive, retirementAvailability, successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { describeWeek,WEEKS_PER_SEASON } from '../../src/core/time.js';
 import { btn, html, labels, opt } from './ui-parts.js';
+import { honourArt } from './career-art.js';
 
 const awardNames={rookie:'最佳新秀',improved:'进步球员',club:'最佳俱乐部'};
 const formatDay=week=>{
@@ -8,6 +12,19 @@ const formatDay=week=>{
   return `第 ${date.season} 季 · 第 ${date.weekOfSeason} 周`;
 };
 const ratio=value=>value===null?'—':Math.round(value*100)+'%';
+
+export const successorDate=option=>formatDay(option.bornAtWeek+16*WEEKS_PER_SEASON);
+
+function retirementNotice(trial,id) {
+  const {state}=trial;
+  const forecast=managementForecast(state);
+  const succession=successionOpportunity(state);
+  const last=trial.profile?.source && controlledAthletes(state,trial.profile.source.context).length===1;
+  const wait=succession?.predecessor.id===id && succession.age<16;
+  return (last?'<p>这是最后一名现役球员。建议先签下一名新秀。</p>':'')+
+    (wait?'<p>下一代到'+successorDate(succession)+'才满 16 岁，退役不会提前开放传承。</p>':'')+
+    (forecast?releaseExposure(state,id,forecast,true):'');
+}
 
 export function athleteLegacyView(trial,id,history=readCareerRecords(trial.state,id)) {
   const state=trial.state;
@@ -24,9 +41,10 @@ export function athleteLegacyView(trial,id,history=readCareerRecords(trial.state
         <small>${html(formatDay(row.lastPlayed.absoluteWeek))} · ${html(row.matches.at(-1).label)}</small></div>
       ${row.rival?'<span class="pill gold">宿敌</span>':''}</li>`).join('')}</ul></details>`:'<p class="muted">正式上场后会留下交手记录。</p>'}
     ${history.honours.length?`<details><summary>冠亚军与历届荣誉</summary><ul class="reward-rows">${history.honours.map(row=>`<li>
-      <span class="pill${row.kind==='champion'&&!row.voidedAt?' gold':''}">${row.voidedAt?'已撤销':row.kind==='champion'?'冠军':'亚军'}</span>
+      <span class="pill${row.kind==='champion'&&!row.voidedAt?' gold':''}">${honourArt(row)}${row.voidedAt?'已撤销':row.kind==='champion'?'冠军':'亚军'}</span>
       <div><b>${html(row.label)}</b><small>${html(formatDay(row.at.absoluteWeek))}${row.category?' · '+labels[row.category]:''}</small></div></li>`).join('')}</ul></details>`:''}
     ${!state.program?.operations?.management?.crisis.ended&&!retirementAvailability(state,id)?`<details><summary>生涯决定</summary><p class="muted">退役会结束球员合约、移除阵容和搭档，并保留正式档案。</p>
+      ${retirementNotice(trial,id)}
       ${btn('legacy-retire','结束选手生涯','quiet',`data-id="${html(id)}"`)}</details>`:''}</section>`;
 }
 

@@ -1,5 +1,8 @@
 // Decode an immutable invitational archive, pinned only by brand new careers.
 // No synthetic settlements or training/club records enter a player's save.
+import { livingScope } from './living-roster.js';
+import { livingCredits,livingCircuit } from './living-history.js';
+export { livingPin } from './living-history.js';
 import { CATEGORIES, createPairId, createEntityId, isPairCategory } from '../core/identity.js';
 import { gameWinner } from '../match/rules.js';
 import { archiveVersion,archiveSeasons } from './mature-seed.js';
@@ -21,6 +24,7 @@ let last;
 export function openingCircuit(state){
   const key=state.world?.circuit;
   if(!key)return null;
+  if(livingScope(key))return livingCircuit(state);
   if(last?.key===key&&last.career===state.careerId)return last;
   const index=archiveIndex(key);
   const bytes=atob(circuits[index][1]);
@@ -66,5 +70,6 @@ export function openingCircuit(state){
 }
 export function openingCredits(state,asOfWeek){
   if(!state.world?.circuit||asOfWeek>=RANKING_WINDOW)return [];
+  if(livingScope(state.world.circuit))return livingCredits(state,asOfWeek);
   return openingCircuit(state).credits.filter(c=>asOfWeek<=c.expiresAfterWeek);
 }

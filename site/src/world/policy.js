@@ -1,3 +1,7 @@
+import { seasonTwo,calendarShape,fieldLimit,rankedSeat,qualificationCredit } from './competition-policy.js';
+import { installLeague } from './living-history.js';
+import { livingScope,federations,federationName } from './living-roster.js';
+import { olympicRace } from './olympic-race.js';
 import { archiveIndex } from './mature-history.js';
 import { historicPlayers } from './mature-seed.js';
 import { ATTRIBUTE_KEYS } from '../core/attributes.js';
@@ -22,7 +26,7 @@ const LEGACY_WORLD_POLICY = 'm6-small-world-v1';
 const WORLD_RANDOM_NAMESPACE = LEGACY_WORLD_POLICY;
 const french = { code:'FRA', name:'法国', venue:'巴黎' };
 const venues = { MYS:'雪兰莪',CHN:'杭州',SGP:'新加坡',VCT:'金斯敦',FRA:'巴黎' };
-const confederation = code => code === 'FRA' ? 'europe' : code === 'VCT' ? 'pan-america' : 'asia';
+const confederation = code => ['FRA','DEN'].includes(code) ? 'europe' : ['VCT','USA'].includes(code) ? 'pan-america' : code==='AUS'?'oceania':'asia';
 const ordering = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 const stream = (career,tag) => createRandomCursor(RNG_ALGORITHM,deriveTaskStream(career.settlement.seedContext,'world',WORLD_RANDOM_NAMESPACE+':'+tag));
 const rest = { direction:'recovery', focus:'reserve', intensity:'rest' };
@@ -44,11 +48,17 @@ export function seedPopulation(career, founder, policy=WORLD_POLICY,circuit) {
   entities.associations.push(europe);
   const home = entities.associations.find(row=>row.id===founder.associationId);
   const asia = entities.associations.find(row=>row.code===(home.code==='MYS' ? 'CHN' : 'MYS'));
-  const groups = [home,asia,europe];
+  let groups = [home,asia,europe];
   const expanded = policy===FULL_WORLD_POLICY;
   entities.athletes = [founder];
   entities.pairs = [];
-  if(circuit){
+  const modern=livingScope(circuit);
+  if(modern){
+    if(nextSerial.athlete!==3)throw new Error('开局球员序号不一致');
+    groups=installLeague(career,circuit);
+    // Keep the player's association first for domestic and national selection.
+    groups=[home,...groups.filter(a=>a.id!==home.id)];
+  }else if(circuit){
     const people=historicPlayers(archiveIndex(circuit),career.careerId,groups);
     if(nextSerial.athlete!==3)throw new Error('开局球员序号不一致');
     entities.athletes.push(...people);
@@ -59,16 +69,16 @@ export function seedPopulation(career, founder, policy=WORLD_POLICY,circuit) {
   }
   entities.pairs = pairPopulation(career,entities.athletes,entities.pairs,new Set([founder.id]),expanded);
   if(expanded) {
-    const names=['晨风羽球会','青峰羽球会','银翼羽球会'];
+    const names=modern?groups.map(a=>federations.find(f=>f[0]===a.code)[3]):['晨风羽球会','青峰羽球会','银翼羽球会'];
     for(const [i,association] of groups.entries())entities.clubs.push({
       id:createEntityId(career.careerId,'club',nextSerial.club++),name:names[i],associationId:association.id,
     });
-    extendWorldClubTerms(career,new Set([founder.id]),1);
+    extendWorldClubTerms(career,new Set([founder.id]),1,groups.length);
   }
   return groups.map(row=>row.id);
 }
 
-function extendWorldClubTerms(career,managed,week) {
+function extendWorldClubTerms(career,managed,week,clubsCount=3) {
   const {entities,nextSerial}=career;
   const live=new Set(entities.athletes.filter(row=>row.status==='active').map(row=>row.id));
   entities.contracts=entities.contracts.map(row=>row.status==='active'&&!managed.has(row.athleteId) &&
@@ -77,7 +87,7 @@ function extendWorldClubTerms(career,managed,week) {
     isContractWeek(week,row.startsAtWeek,row.endsAtWeek)).map(row=>row.athleteId));
   // Each association's original club is an AI club. A player's founded club
   // receives only contracts issued by the real signing transaction.
-  const clubs=new Map(entities.clubs.slice(0,3).map(row=>[row.associationId,row.id]));
+  const clubs=new Map(entities.clubs.slice(0,clubsCount).map(row=>[row.associationId,row.id]));
   for(const {id,associationId} of entities.athletes) {
     const clubId=clubs.get(associationId);
     if(!clubId||!live.has(id)||managed.has(id)||signed.has(id))continue;
@@ -86,7 +96,7 @@ function extendWorldClubTerms(career,managed,week) {
   }
 }
 
-function namedAthlete(career, serial, association, sex, week, age, seedKey=serial) {
+function namedAthlete(career, serial, association, sex, week, age, seedKey=serial, liveName=null) {
   const id = createEntityId(career.careerId,'athlete',serial);
   const random = stream(career,'person:'+seedKey);
   const bornAtWeek = week - 52*age;
@@ -101,25 +111,32 @@ function namedAthlete(career, serial, association, sex, week, age, seedKey=seria
   // Appearance uses a dedicated derived source and consumes no athlete/competition draws.
   const appearance = { seed:deriveTaskStream(career.settlement.seedContext,'world',WORLD_RANDOM_NAMESPACE+':visual:'+seedKey).state,revision:1 };
   const hand = random.integer(1,7)===1 ? 'left' : 'right';
-  return { id,name:`${names[association.code][sex][position]} · ${serial}`,sex,hand,associationId:association.id,status:'active',bornAtWeek,appearance,
+  return { id,name:liveName??`${names[association.code][sex][position]} · ${serial}`,sex,hand,associationId:association.id,status:'active',bornAtWeek,appearance,
     physique:createPhysique({ sex,bornAtWeek,adultTargetHeightMm:random.integer(sex==='female'?1580:1660,sex==='female'?1810:1950) },week),
     ratings:Object.fromEntries(ATTRIBUTE_KEYS.map(key=>[key,random.integer(age>=37?42:46,age>=37?57:66)])),
     talent:Object.fromEntries(Object.keys(career.entities.athletes[0].talent).map(key=>[key,random.integer(54,82)])) };
 }
 
-function pairPopulation(career, athletes, existing, managed, expanded=false) {
+function pairPopulation(career, athletes, existing, managed, expanded=false,stable=false) {
   const eligible = athletes.filter(row=>row.status==='active' && !managed.has(row.id));
   const activeIds = new Set(eligible.map(row=>row.id));
   const result = existing.map(pair=>pair.status==='active' && pair.athleteIds.some(id=>!activeIds.has(id) && !managed.has(id)) ?
     { ...pair,status:'disbanded' } : pair);
   const seen = new Set(result.map(row=>row.id));
+  // Retain a surviving partnership. A retirement used to shift the whole
+  // association's indexing, pairing every trailing player a second time.
+  const paired=new Set();
+  if(stable)for(const pair of result)if(pair.status==='active')
+    for(const id of pair.athleteIds)paired.add(pair.category+':'+id);
   for (const { id } of career.entities.associations) {
     const bySex = sex => eligible.filter(row=>row.associationId===id && row.sex===sex).map(row=>row.id);
     const male = bySex('male'), female = bySex('female');
+    const available=(list,category)=>stable?list.filter(id=>!paired.has(category+':'+id)):list;
+    const mixedMen=available(male,'XD'),mixedWomen=available(female,'XD');
     const adjacent = members => Array.from({length:Math.floor(members.length/2)},(_,index)=>members.slice(index*2,index*2+2));
-    for (const [category, pairs] of [['MS',[]],['MD',expanded?adjacent(male):[male.slice(0,2)]],
-      ['WD',expanded?adjacent(female):[female.slice(0,2)]],
-      ['XD',(expanded?male:male.slice(0,2)).map((man,index)=>[man,female[index]].filter(Boolean))]]) {
+    for (const [category, pairs] of [['MS',[]],['MD',expanded?adjacent(available(male,'MD')):[male.slice(0,2)]],
+      ['WD',expanded?adjacent(available(female,'WD')):[female.slice(0,2)]],
+      ['XD',(expanded?mixedMen:male.slice(0,2)).map((man,index)=>[man,mixedWomen[index]].filter(Boolean))]]) {
       for (const athleteIds of pairs) {
         if (athleteIds.length!==2) continue;
         const pairId = createPairId(career.careerId,category,...athleteIds);
@@ -177,6 +194,7 @@ export function worldTemplates(home, sex, policy=WORLD_POLICY, opening,circuit) 
 }
 
 function fullWorldTemplates(home,five,circuit) {
+  const r2=seasonTwo(circuit);
   const singles=['MS','WS'], doubles=['MD','WD','XD'];
   const asia=home==='CHN'?'CHN':'MYS';
   // The first free week is W1 for a direct club and W2 for the tutorial.
@@ -205,12 +223,25 @@ function fullWorldTemplates(home,five,circuit) {
     ['late-future','国际秋季未来系列赛',46,'sg-future-series','SGP',doubles],
     ['finals','巡回赛总决赛',50,'world-tour-finals','CHN',[...singles,...doubles]],
   ];
+  // In the two smaller continental pools all eligible singles were also
+  // playing MD/WD, leaving no eligible XD after the two-entry limit. Keep
+  // the same eligibility, ranking level and venues; W22 was unoccupied.
+  if(r2)options.push(['national-doubles','全国锦标赛 · 双打周',14,'my-national-championship',home,doubles],
+    ['continental-am','泛美锦标赛',21,'eu-continental','VCT',singles],
+    ['continental-eu-doubles','欧洲锦标赛 · 双打周',22,'eu-continental','FRA',doubles],
+    ['continental-am-doubles','泛美锦标赛 · 双打周',22,'eu-continental','VCT',doubles]);
+  if(r2)for(const stop of options){
+    if(['national','continental-eu','continental-am'].includes(stop[0])){stop[1]+=' · 单打周';stop[5]=[...singles];}
+    if(['spring-tour','continental-asia'].includes(stop[0]))stop[5]=[...opening];
+    if(stop[0]==='spring-tour')stop[1]='超级 100 巡回站';
+    if(stop[0]==='tour-300')stop[5]=[...doubles];
+  }
   const individual=options.map(([key,name,weekOfSeason,reference,host,categories,seasons=1,firstSeason=1])=>{
     const { categoryStages:_, ...base }=M51_TOURNAMENT_TEMPLATES.find(row=>row.key===reference);
     const domestic=['local','regional','national'].includes(base.level);
     const continental=base.level==='continental';
     const qualificationKind=base.eligibility.qualificationKind??null;
-    const ranking=domestic||continental?'none':qualificationKind?'qualified':'selection-order';
+    const ranking=domestic||!r2&&continental?'none':qualificationKind?'qualified':'selection-order';
     const representation=continental?'host-confederation':domestic?'host-association':
       qualificationKind?'special-qualification':'open';
     const capacity=circuit?(weekOfSeason===2||['super-1000','world-championships'].includes(base.level)?8:4):base.level==='local'&&weekOfSeason===1?4:2;
@@ -219,11 +250,11 @@ function fullWorldTemplates(home,five,circuit) {
       scope:'sandbox',categories,cycle:{seasons,firstSeason},
       venue:{key:host.toLowerCase()+'-m6',name:venue,associationCode:host,confederation:confederation(host)},
       entryWindow:{openWeeksBefore:0,closeWeeksBefore:0},
-      eligibility:{representation,ranking,qualificationKind,bwfRankingEvent:!domestic&&!continental,
-        ...(ranking!=='none'?{rankingWeeksBefore:qualificationKind?2:0}:{})},
+      eligibility:{representation,ranking,qualificationKind,bwfRankingEvent:!domestic&&(r2||!continental),
+        ...(ranking!=='none'?{rankingWeeksBefore:qualificationKind?2:r2&&['super-750','super-1000'].includes(base.level)?1:0}:{})},
       ...(five && !circuit && key==='home-opening' ? {categoryStages:Object.fromEntries(doubles.map(category=>
         [category,[{key:'main',kind:'knockout',capacity:2}]]))} : {}),
-      stages:[{key:'main',kind:'knockout',capacity}],team:null };
+      ...(r2?calendarShape(key):{stages:[{key:'main',kind:'knockout',capacity}]}),team:null };
   });
   const teamStops=[
     ['club-spring','俱乐部春季团体杯',11,'my-club-team-a',home,['MS','WS','XD'],1,1],
@@ -233,13 +264,15 @@ function fullWorldTemplates(home,five,circuit) {
     ['uber','尤伯杯',48,'uber-cup','CHN',['WS','WD','WS'],2,2],
   ].map(([key,name,weekOfSeason,reference,host,lineup,seasons,firstSeason])=>{
     const base=M51_TOURNAMENT_TEMPLATES.find(row=>row.key===reference);
+    if(r2&&base.kind==='club-team')lineup=['MS','WS','XD','MD','WD'];
+    if(r2&&key==='sudirman')lineup=['XD','MS','WS','MD','WD'];
     const venue=host==='VCT'?'金斯敦（圣文森特）':venues[host];
     return { ...base,key:'m6-'+key,name:`${venue} · ${name}`,weekOfSeason,sourceId:FULL_WORLD_POLICY,
       rulesProfileId:'m52b-gcr8-team-sandbox-v1',cycle:{seasons,firstSeason},
       venue:{key:host.toLowerCase()+'-m6',name:venue,associationCode:host,confederation:confederation(host)},
       entryWindow:{openWeeksBefore:0,closeWeeksBefore:0},categories:[...new Set(lineup)],
-      stages:[{key:'finals',kind:'knockout',capacity:circuit&&base.kind==='club-team'?4:2}],
-      team:{lineup,matchesToWin:2,maxAppearances:lineup.includes('XD')?1:2} };
+      stages:[{key:'finals',kind:'knockout',capacity:r2||circuit&&base.kind==='club-team'?4:2}],
+      team:{lineup,matchesToWin:lineup.length===5?3:2,maxAppearances:lineup.length===5?2:lineup.includes('XD')?1:2} };
   });
   return [...individual,...teamStops];
 }
@@ -276,28 +309,43 @@ export function scopedWorldContext(state,context) {
       confederation:confederation(associations.get(row.associationId)),validFrom:1,validUntil:null,sourceId:context.worldPolicy+':representation' })),
     rankingSanctions:due.filter(row=>row.eligibility.bwfRankingEvent).map(row=>({ editionId:row.id,ruleId:WORLD_RULE,
       sourceId:context.worldPolicy+':rank:'+row.id,scope:'sandbox',testField:true,
+      ...(seasonTwo(context.circuit)?qualificationCredit(row):{}),
       ...(row.level.startsWith('super-') ? { tourSeason:describeWeek(row.absoluteWeek).season } : {}) })),
     projectAuthorizations:due.flatMap(row=>row.projects.flatMap(project=>['no-entrants','insufficient-entrants'].map(reason=>
       ({ projectId:project.id,rulesProfileId:row.rulesProfileId,resolution:'skipped',reason,sourceId:context.worldPolicy+':field-review' })))),
-    ...(expanded?{qualifications:worldQualifications(state,due),...scopeWorldTeams(state,context)}:{}),
+    ...(expanded?{qualifications:worldQualifications(state,due,context),...scopeWorldTeams(state,context)}:{}),
   };
 }
 
-function worldQualifications(state,due) {
+export const worldOlympicRace=state=>olympicRace(state,confederation);
+export const worldConfederation=confederation;
+
+function worldQualifications(state,due,context) {
+  const r2=seasonTwo(context.circuit);
   const athleteById=new Map(state.development.career.entities.athletes.map(row=>[row.id,row]));
   return due.flatMap(edition=>{
     const {rankingDateWeek,qualificationKind:kind}=edition.eligibility;
     if (!kind) return [];
     const publication=state.rankings.publications.find(row=>row.week===rankingDateWeek);
     if (!publication) return [];
+    if(r2&&kind==='olympic'){
+      const race=worldOlympicRace(state);
+      if(!race?.locked||race.event!==edition.absoluteWeek||race.publicationId!==publication.id)return [];
+      return edition.projects.flatMap(project=>race.lists[project.category].filter(row=>row.seat).map(row=>({
+        projectId:project.id,entrantId:row.entrantId,kind,publicationId:race.publicationId,
+        sourceId:'revival02:games:'+race.start+'-'+race.through+':'+project.category+':'+row.seat+':'+row.position
+      })));
+    }
     const lists=kind==='tour-finals'?publication.tour?.lists:publication.lists;
     return edition.projects.flatMap(project=>{
       const admitted=[];
       const associations=new Set();
       for (const row of lists?.[project.category]??[]) {
-        if (row.position>12) break;
+        if (r2 ? admitted.length>=fieldLimit(project) : row.position>12) break;
         const members=row.athleteIds.map(id=>athleteById.get(id));
         if (members.some(athlete=>athlete?.status!=='active')) continue;
+        if (r2&&members.length===2&&!state.development.career.entities.pairs.some(
+          pair=>pair.id===row.entrantId&&pair.status==='active')) continue;
         if (kind==='olympic') {
           const association=members[0].associationId;
           if (associations.has(association)||members.some(athlete=>athlete.associationId!==association)) continue;
@@ -328,7 +376,7 @@ export function conflictsWithWorldEntry(state,context,edition,project,ids) {
 export function entrantApplication(career, edition, project, entrant, athleteIds) {
   const representative=career.entities.athletes.find(row=>row.id===athleteIds[0])?.associationId;
   return { projectId:project.id,entrant,submitter:edition.eligibility.representation==='open' ? null : { kind:'association',id:representative },
-    preferredRoute:'main-only',injuryAcknowledgements:[] };
+    preferredRoute:project.stages[0].kind==='qualifying'?'main-or-qualifying':'main-only',injuryAcknowledgements:[] };
 }
 
 export function worldCandidates(state, context, edition, project, includePlayer, eligible, entrantId) {
@@ -345,8 +393,10 @@ export function worldCandidates(state, context, edition, project, includePlayer,
   const lists=expanded&&edition.eligibility.qualificationKind==='tour-finals'?cutOff?.tour?.lists:cutOff?.lists;
   const points=new Map((lists?.[project.category]??[]).map(row=>[row.entrantId,row.points]));
   const candidate=entry=>entrantApplication(career,edition,project,entry.entrant,entry.athleteIds);
+  const r2=seasonTwo(context.circuit);
+  const allowed=entry=>rankedSeat(context,state,edition,project,entry.entrant.id);
   const permitted=state.program?.operations ? new Set(rosterEntrants(state,project.category).map(row=>row.id)) : null;
-  const ours=entries.find(entry=>entry.athleteIds.every(id=>managed.has(id))&&!conflictsWithWorldEntry(state,context,edition,project,entry.athleteIds) &&
+  const ours=entries.find(entry=>entry.athleteIds.every(id=>managed.has(id)) && allowed(entry)&&!conflictsWithWorldEntry(state,context,edition,project,entry.athleteIds) &&
     (!permitted || permitted.has(entry.entrant.id) && (!entrantId || entrantId===entry.entrant.id) && eligible(candidate(entry))));
   const player=includePlayer && ours ? candidate(ours) : null;
   if (includePlayer && (!player || !eligible(player))) return null;
@@ -356,23 +406,39 @@ export function worldCandidates(state, context, edition, project, includePlayer,
   const used=context.eventOpening==='five-v1' && edition.projects.length===5
     ? new Set(state.registration.entries.filter(row=>row.editionId===edition.id && row.status==='locked').flatMap(row=>row.athleteIds))
     : null;
-  const ai=entries.filter(entry=>!conflictsWithWorldEntry(state,context,edition,project,entry.athleteIds) &&
+  const early=r2&&['future-series','international-series','international-challenge','local','regional'].includes(edition.level);
+  // Lower stops favour developing players. Never invent entrants or force
+  // a tired AI into the field.
+  const elite=new Set(early?(lists?.[project.category]??[]).slice(0,8).map(row=>row.entrantId):[]);
+  const ai=entries.filter(entry=>allowed(entry)&&!conflictsWithWorldEntry(state,context,edition,project,entry.athleteIds) &&
     entry.athleteIds.every(id=>!managed.has(id) && rows.has(id) && rows.get(id).condition.energy>=46 &&
       rows.get(id).condition.fatigue<69 && readInjuryRestrictions(rows.get(id).health).match.eligible))
     .map(entry=>({ ...entry,application:candidate(entry), prior:used?entry.athleteIds.filter(id=>used.has(id)).length:0, points:points.get(entry.entrant.id) ?? 0,
       preference:stream(career,`entry:${project.id}:${entry.entrant.id}`).integer(0,300)+entry.athleteIds.reduce((value,id)=>value+rows.get(id).condition.energy,0)/entry.athleteIds.length }))
-    .filter(entry=>eligible(entry.application)).sort((a,b)=>(context.circuit?a.prior-b.prior:0) || b.points-a.points || a.prior-b.prior || b.preference-a.preference || ordering(a.entrant.id,b.entrant.id));
+    .filter(entry=>r2||eligible(entry.application)).sort((a,b)=>Number(elite.has(a.entrant.id))-Number(elite.has(b.entrant.id)) ||
+      (context.circuit&&(!r2||early)?a.prior-b.prior:0) || b.points-a.points || a.prior-b.prior || b.preference-a.preference || ordering(a.entrant.id,b.entrant.id));
   const occupied=new Set(player ? ours.athleteIds : []);
   const field=player ? [player] : [];
   for (const entry of ai) {
-    if (field.length===project.stages[0].capacity) break;
-    if (entry.athleteIds.some(id=>occupied.has(id))) continue;
+    if (field.length===fieldLimit(project)) break;
+    if (entry.athleteIds.some(id=>occupied.has(id)) || r2&&!eligible(entry.application)) continue;
     entry.athleteIds.forEach(id=>occupied.add(id));
     field.push(entry.application);
   }
   return field;
 }
 
+const leagueDrills=[['attack','smash'],['net','netPlay'],['control','control'],['physical','stamina'],
+  ['defense','defense'],['physical','footwork'],['fast','drive'],['serveReturn','serve'],
+  ['mental','composure'],['tactics','shotAwareness'],['physical','explosiveness'],['serveReturn','returnServe'],
+  ['attack','deception'],['control','consistency'],['tactics','adaptability']];
+function leagueTraining(athlete,row,week,age,dense){
+  if(row.condition.energy<56||row.condition.fatigue>=54)return rest;
+  const serial=Number(athlete.id.split(':').at(-1));
+  const [direction,focus]=leagueDrills[(week+serial)%leagueDrills.length];
+  const plan={direction,focus,intensity:dense||age>=34||row.condition.fatigue>42?'light':'standard'};
+  return inspectInjuryTraining(row.health,plan).status==='allowed'?plan:rest;
+}
 export function aiTraining(state,context) {
   const { career,development }=state.development;
   const dense=dueWorldEditions(state,context).length>0;
@@ -380,6 +446,7 @@ export function aiTraining(state,context) {
   return development.athletes.filter(row=>!context.managedAthleteIds.includes(row.athleteId)).map(row=>{
     const athlete=athletes.get(row.athleteId);
     const age=readAthleteBody(athlete,career.clock.absoluteWeek).ageYears;
+    if(livingScope(context.circuit))return {athleteId:athlete.id,plan:leagueTraining(athlete,row,career.clock.absoluteWeek,age,dense)};
     const random=stream(career,`training:${career.clock.absoluteWeek}:${row.athleteId}`);
     const focus=['footwork','explosiveness','stamina'][random.integer(0,2)];
     const preference=row.condition.energy<56 || row.condition.fatigue>=54 ? rest : dense ?
@@ -420,11 +487,21 @@ export function populationAtSeasonBoundary(snapshot, context, hiringFeedback=fal
     const present=athletes.filter(row=>row.status==='active' && !managed.has(row.id) && row.sex===sex && row.associationId===associationId).length;
     const represented=athletes.filter(row=>row.status==='active' && managed.has(row.id) && row.id!==career.opening.athleteId &&
       row.sex===sex && row.associationId===associationId).length;
-    const baseline=(expanded&&associationId===context.populationGroups[0]?4:2)*(context.circuit?2:1);
+    const modern=livingScope(context.circuit),code=associations.get(associationId).code;
+    const baseline=modern?federations.find(f=>f[0]===code)[2]:(expanded&&associationId===context.populationGroups[0]?4:2)*(context.circuit?2:1);
     const target=hiringFeedback ? Math.max(expanded?2:1,baseline-represented) : baseline;
     for (let i=present; i<target; i++) {
       const key=hiringFeedback ? 'supply:'+week+':'+associations.get(associationId).code+':'+sex+':'+i : serial;
-      const player=namedAthlete(career,serial++,associations.get(associationId),sex,week,18,key);
+      let name=null;
+      if(modern){
+        const occupied=new Set(athletes.filter(a=>a.status==='active').map(a=>a.name));
+        for(let n=0;n<64;n++){
+          const option=federationName(code,sex,serial+n);
+          if(!occupied.has(option)){name=option;break;}
+        }
+        if(!name)name=federationName(code,sex,serial)+' · '+serial;
+      }
+      const player=namedAthlete(career,serial++,associations.get(associationId),sex,week,18,key,name);
       athletes.push(player);
       born.push(player);
     }
@@ -432,7 +509,7 @@ export function populationAtSeasonBoundary(snapshot, context, hiringFeedback=fal
   }
   if (!born.length && !retired.length && !supply) return null;
   const nextCareer={...career,nextSerial:{...career.nextSerial,athlete:serial},entities:{...career.entities,athletes,
-    pairs:pairPopulation(career,athletes,career.entities.pairs,managed,expanded)}};
-  if(expanded)extendWorldClubTerms(nextCareer,managed,week);
+    pairs:pairPopulation(career,athletes,career.entities.pairs,managed,expanded,livingScope(context.circuit))}};
+  if(expanded)extendWorldClubTerms(nextCareer,managed,week,context.populationGroups.length);
   return {nextCareer,retired,born,...(supply?{supply}:{})};
 }

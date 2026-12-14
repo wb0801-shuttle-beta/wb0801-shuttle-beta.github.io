@@ -1,4 +1,5 @@
 import { ATTRIBUTE_DICTIONARY,ATTRIBUTE_KEYS } from '../../src/core/attributes.js';
+import { managementOutlook } from '../../src/athletics-preview/management.js';
 import { availableCash } from '../../src/athletics-preview/operations.js';
 import { M7_ECONOMY } from '../../src/athletics-preview/club-program.js';
 import { canOpenLegacyRecruitment,recruitSpecialties,rosterGaps } from '../../src/athletics-preview/recruitment.js';
@@ -76,6 +77,21 @@ export function showSigningAward(main,award) {
   });
 }
 
+// The shortest signing is 52 weeks, so the same costs apply over the entire
+// outlook for all five terms. Existing travel holds are already deducted.
+function signingOutlook(state) {
+  const horizon=managementOutlook(state,M7_ECONOMY.training);
+  if(!horizon) return '';
+  const ongoing=M7_ECONOMY.wage+M7_ECONOMY.training;
+  const net=horizon.rows[0].change-ongoing;
+  const cash=horizon.rows.map((row,i)=>row.available-M7_ECONOMY.fee-(i+1)*ongoing);
+  const gap=cash.findIndex(value=>value<0);
+  const after=gap<0?cash.length+' 周后预计可用 '+format(cash.at(-1))+' TST':
+    labelWeek(horizon.rows[gap].week)+'预计差 '+format(-cash[gap])+' TST';
+  return '<small class="'+(gap<0?'muted':'cash-warning')+'" data-signing-outlook>若签下并全队训练，本周待结算 '+
+    (net>0?'+':'')+format(net)+' TST · '+after+'。不含未签收入、新赛旅费或救助。</small>';
+}
+
 function signingView(trial,card) {
   const {program,development}=trial.state;
   const {athlete}=card;
@@ -94,7 +110,7 @@ function signingView(trial,card) {
     <dl class="finance-grid">${money('初签费',M7_ECONOMY.fee)}${money('每周薪资',M7_ECONOMY.wage)}${money('签后可用',remaining)}</dl>
     ${ended?'<p>生涯已结束，仅可查看。</p>':!canPay?
       '<p class="cash-warning">扣除参赛预留后，签约及首周薪资还差 '+format(M7_ECONOMY.wage-remaining)+' TST。</p>':
-      trainingOpen?'<p>本周计划已确认，结算后才能签约。</p>':''}
+      trainingOpen?'<p>本周计划已确认，结算后才能签约。</p>':signingOutlook(trial.state)}
     <details><summary>查看 15 项能力</summary><dl class="recruit-skills">${ATTRIBUTE_KEYS.map(key=>`<div><dt>${html(ATTRIBUTE_DICTIONARY[key].name)}</dt><dd>${athlete.ratings[key]}</dd></div>`).join('')}</dl></details>
     </div>
     <form id="r-sign" class="stack"><input type="hidden" name="candidateId" value="${html(card.id)}">
