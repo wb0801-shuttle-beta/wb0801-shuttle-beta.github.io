@@ -40,8 +40,8 @@ export function athleteLegacyView(trial,id,history=readCareerRecords(trial.state
         ${row.rank?' · 当前第 '+row.rank+' 名':''}${row.finals?' · '+row.finals+' 次决赛':''}</small>
         <small>${html(formatDay(row.lastPlayed.absoluteWeek))} · ${html(row.matches.at(-1).label)}</small></div>
       ${row.rival?'<span class="pill gold">宿敌</span>':''}</li>`).join('')}</ul></details>`:'<p class="muted">正式上场后会留下交手记录。</p>'}
-    ${history.honours.length?`<details><summary>冠亚军与历届荣誉</summary><ul class="reward-rows">${history.honours.map(row=>`<li>
-      <span class="pill${row.kind==='champion'&&!row.voidedAt?' gold':''}">${honourArt(row)}${row.voidedAt?'已撤销':row.kind==='champion'?'冠军':'亚军'}</span>
+    ${history.honours.length?`<details><summary>奖牌与历届荣誉</summary><ul class="reward-rows">${history.honours.map(row=>`<li>
+      <span class="pill${row.kind==='champion'&&!row.voidedAt?' gold':''}">${honourArt(row)}${row.voidedAt?'已撤销':row.kind==='champion'?'冠军':row.kind==='bronze'?'铜牌':'亚军'}</span>
       <div><b>${html(row.label)}</b><small>${html(formatDay(row.at.absoluteWeek))}${row.category?' · '+labels[row.category]:''}</small></div></li>`).join('')}</ul></details>`:''}
     ${!state.program?.operations?.management?.crisis.ended&&!retirementAvailability(state,id)?`<details><summary>生涯决定</summary><p class="muted">退役会结束球员合约、移除阵容和搭档，并保留正式档案。</p>
       ${retirementNotice(trial,id)}

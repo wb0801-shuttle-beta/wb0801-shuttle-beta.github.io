@@ -41,7 +41,7 @@ jobs:
               intent = json.loads(Path('release-intent.json').read_bytes())
               assert set(intent) == {'target', 'approved_index_sha256'} and intent['target'] == 'shuttle-dynasty-beta'
               expected = intent['approved_index_sha256']
-              assert expected == '328ae2eac20454e6e28fd20e2a1a9456e8cf407405cd76da4520ec163c2ff424'  # REVIVAL 02 exact artifact only
+              assert expected == 'af0dc10fac29ec7b15a1e8c31834d6054ebf4285694d6a316ad3e0b55b3a23a8'  # OLYMPUS exact artifact only
           else:
               assert os.environ['EVENT'] == 'workflow_dispatch'
               expected = os.environ['EXPECTED']
@@ -77,7 +77,7 @@ jobs:
           meta = json.loads((root / 'athletics-build.json').read_bytes())
           manifest = json.loads((root / 'preview/beta/manifest.webmanifest').read_bytes())
           assert meta['entry'] == manifest['scope'] == manifest['start_url'] == '/preview/beta/'
-          assert meta['database'] == 'shuttle-dynasty-pg4-isolated-beta' and meta['variant'] == 'beta'
+          assert (meta['database'],meta['variant']) in {('shuttle-dynasty-pg4-isolated-beta','beta'),('shuttle-dynasty-pg4-isolated-olympus-beta','olympus-beta')}
           assert manifest['id'] == '/shuttle-dynasty-beta' and manifest['name'] == '羽林之巅 Beta'
           assert 'preview/beta/sw.js' in recorded and 'index.html' in recorded
           PY

@@ -32,5 +32,5 @@ export function planWeekBatch(state, context, command, max) {
     if(command.type==='advance-week' || row.proof?.rewards || rows.length===limit)break;
     command=nextWorldCommand(current,context);
   }
-  return {status:'candidate',rows};
+  return {status:'candidate',rows,state:current};
 }

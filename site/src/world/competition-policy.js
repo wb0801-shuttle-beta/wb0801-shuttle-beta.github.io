@@ -2,11 +2,14 @@
 // policy from the date, app version or number of players in an old career.
 export const seasonTwo=circuit=>typeof circuit==='string'&&circuit.startsWith('revival02:');
 
-export function calendarShape(key) {
+export const olympusSeason=circuit=>seasonTwo(circuit)&&circuit.endsWith(':olympus1');
+
+export function calendarShape(key,circuit) {
   const main=capacity=>({key:'main',kind:'knockout',capacity});
   if(['region','finals','worlds','summer-games'].includes(key))return {
     rulesProfileId:'m52b-gcr8-individual-sandbox-v1',
-    stages:[{key:'pools',kind:'group',capacity:key==='region'?6:8,groups:2,advance:4},main(4)]
+    stages:[{key:'pools',kind:'group',capacity:key==='region'?6:8,groups:2,advance:4},
+      key==='summer-games'&&olympusSeason(circuit)?{...main(4),key:'medals'}:main(4)]
   };
   if(['future','early-series','challenge','spring-tour','tour-300','tour-500','late-future'].includes(key))
     return {stages:[{key:'qualification',kind:'qualifying',capacity:4,advance:2},main(8)]};

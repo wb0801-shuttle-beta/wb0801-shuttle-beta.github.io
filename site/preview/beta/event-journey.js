@@ -4,7 +4,7 @@ import { historicNames,openingSeason } from '../../src/world/living-history.js';
 import { openingCircuit } from '../../src/world/mature-history.js';
 import { roundLabel,teamName } from '../../src/athletics-preview/career-view.js';
 import { personalPrizeHistory } from '../../src/athletics-preview/management.js';
-import { poolBoard,poolLetter } from './circuit-stage.js';
+import { clubPoolFixture,fieldCount,poolBoard,poolLetter } from './circuit-stage.js';
 import { html,labels } from './ui-parts.js';
 
 const games=rows=>rows?.map(g=>g.join(':')).join('  ·  ')||'';
@@ -99,9 +99,11 @@ function journeyData(state,project,info) {
 function resolveFeed(source,slots) {
   if(source.kind==='entrant')return [source.id];
   if(source.kind==='group-rank')return slots.get(source.groupKey+':'+source.rank)??[];
-  if(!['winner','qualifier'].includes(source.kind))return [];
+  if(!['winner','qualifier','loser'].includes(source.kind))return [];
   const from=slots.get(source.key);
   if(!from)return [];
+  if(from.decided&&source.kind==='loser')return from.outcome?.kind==='completed'&&from.winner?
+    from.participantIds.filter(id=>id&&id!==from.winner):[];
   if(from.decided)return from.winner?[from.winner]:[];
   return from.inputs.flatMap(s=>resolveFeed(s,slots));
 }
@@ -112,7 +114,8 @@ export function routeGuide(state,project,info,pending){
   for(const table of info.result.groupConfirmation?.tables??[])for(const row of table.rows)
     if(row.position)slots.set(table.groupKey+':'+row.position,[row.participantId]);
   const path=info.mine[0].path;
-  const inRound=info.matches.find(m=>!m.decided&&m.inputs.some(s=>resolveFeed(s,slots).some(id=>mine.has(id))));
+  const pool=clubPoolFixture(info,pending);
+  const inRound=pool?.slot??info.matches.find(m=>!m.decided&&m.inputs.some(s=>resolveFeed(s,slots).some(id=>mine.has(id))));
   const feed=(m,key)=>m?.inputs.find(s=>key?s.key!==key:!resolveFeed(s,slots).some(id=>mine.has(id)));
   const sibling=feed(inRound),rivals=sibling?resolveFeed(sibling,slots):[];
   const after=info.matches.find(m=>m.inputs.some(s=>s.key===inRound?.key&&['winner','qualifier'].includes(s.kind)));
@@ -120,10 +123,14 @@ export function routeGuide(state,project,info,pending){
   const possible=nextFeed?resolveFeed(nextFeed,slots):[];
   const byes=info.matches.filter(m=>m.inputs.some(i=>i.kind==='bye')&&m.participantIds.some(id=>mine.has(id)));
   const following=info.mine[0].matches.filter(m=>m.slot.decided).map(m=>m.slot.groupKey ? poolLetter(m.slot.groupKey)+' 组'+(!m.slot.winner?'无胜方':mine.has(m.slot.winner)?'胜':'负') :
-    m.round+(mine.has(m.slot.winner)?'晋级':'止步')).join(' → ');
-  const status=path.eliminated?'我方已淘汰':inRound?roundLabel(info.result,inRound.stageKey,inRound.round)+' · '+(pending?.participantIds.some(id=>mine.has(id))?'我方出赛':'等待对手'):'等待赛果';
+    m.slot.key==='medals-bronze'?info.mine[0].placement:
+    m.round+(mine.has(m.slot.winner)?'晋级':m.slot.stageKey==='medals'&&m.slot.round===1&&
+      info.matches.some(s=>s.key==='medals-bronze'&&s.participantIds.some(id=>mine.has(id)))?'转入铜牌赛':'止步')).join(' → ');
+  const status=path.eliminated?(info.mine[0].matches.at(-1)?.slot.key==='medals-bronze'?
+    info.mine[0].placement:'我方已淘汰'):inRound?roundLabel(info.result,inRound.stageKey,inRound.round)+' · '+(pending?.participantIds.some(id=>mine.has(id))?'我方出赛':'等待对手'):'等待赛果';
+  const summary=pool ? pool.progress+(pool.waiting?' · 我方下场对 '+rivals.map(info.name).join(' / '):' · 我方出赛') : status;
   const jump=ids=>ids.filter(id=>info.paths.has(id)).map(id=>scout(state,project,info.paths.get(id),ownId,ranking)).join('');
-  return '<div class="rv-route"><p><b>'+html(status)+'</b> · '+info.paths.size+' 组参赛'+
+  return '<div class="rv-route"><p><b>'+html(summary)+'</b> · '+fieldCount(project.category,info.paths.size)+'参赛'+
     (seeds.has(path.participant.id)?' · '+seeds.get(path.participant.id)+' 号种子':'')+(byes.length?' · 轮空晋级':'')+'</p>'+
     (following?'<small>'+html(following)+'</small>':'')+
     (rivals.length||possible.length?'<details><summary>对手分析'+(possible.length?' · 下轮可能遇到 '+html(possible.map(info.name).join(' 或 ')):'')+'</summary>'+
@@ -131,7 +138,8 @@ export function routeGuide(state,project,info,pending){
     (possible.length?'<b>晋级后</b><ul class="fact">'+jump(possible)+'</ul>':'')+'</details>':'')+'</div>';
 }
 
-const srcName=(input,numbers)=>input.kind==='qualifier'?'资格赛第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='winner'?'第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='bye'?'轮空':input.kind==='vacancy'?'空缺':input.kind==='group-rank'?poolLetter(input.groupKey)+' 组第 '+input.rank+' 名':'待定';
+const srcName=(input,numbers)=>input.kind==='loser'?'第 '+(numbers.get(input.key)??'—')+' 场负方':
+  input.kind==='qualifier'?'资格赛第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='winner'?'第 '+(numbers.get(input.key)??'—')+' 场胜方':input.kind==='bye'?'轮空':input.kind==='vacancy'?'空缺':input.kind==='group-rank'?poolLetter(input.groupKey)+' 组第 '+input.rank+' 名':'待定';
 const outcomeTitle=s=>({'retirement-in-match':'伤退','withdrawal-before-start':'赛前退出',bye:'轮空','structural-advance':'轮空晋级','vacancy-advance':'空缺晋级',vacant:'空缺',walkover:'对手退赛','cancelled':'取消','no-show':'缺席','other-interruption':'裁决','not-held':'未举行'})[s]||'';
 function bracket(stages,renderSlot){
   const numbers=new Map(stages.flatMap(s=>s.rounds.flatMap(r=>r.slots)).map((m,i)=>[m.key,i+1]));
@@ -157,12 +165,14 @@ export function knockoutBoard(state,project,info) {
   const players=Array.from(info.paths.entries()).sort(([a],[b])=>(results.get(a)?.placement??999)-(results.get(b)?.placement??999)).map(([id,path])=>{
     const row=results.get(id);
     const points=row&&credits.get(row.entrantId);
-    const place=row?.title==='champion'?'冠军':row?.title==='runner-up'?'亚军':row?.placement?'并列第 '+row.placement+' 名':'';
+    const place=info.result.stages.at(-1).key==='medals'&&row?.placement>0&&row.placement<=4?
+      ({champion:'金牌','runner-up':'银牌',bronze:'铜牌'}[row.title]??'第四名'):
+      row?.title==='champion'?'冠军':row?.title==='runner-up'?'亚军':row?.placement?'并列第 '+row.placement+' 名':'';
     return '<li>'+(seeds.has(id)?'<small>'+seeds.get(id)+' 号种子</small> ':'')+
       scout(state,project,path,mine.has(id)?null:ownId,ranking).replace(/^<li>|<\/li>$/g,'')+
       (row?'<p><b>'+place+'</b>'+(points!=null?' · '+points+' 分':'')+personalPodium(state,project,path)+'</p>':'')+'</li>';
   });
-  return poolBoard(info,mine)+'<p class="muted">'+info.paths.size+' 组参赛 · 方括号为种子 · 横滑看晋级路线</p>'+slots+
+  return poolBoard(info,mine,project.category)+'<p class="muted">'+fieldCount(project.category,info.paths.size)+'参赛 · 方括号为种子 · 横滑看晋级路线</p>'+slots+
    '<details class="rv-years"><summary>'+(results.size?'完整名次与奖励':'全部参赛名单与实力')+' · '+players.length+'</summary><ul class="fact">'+players.join('')+'</ul></details>';
 }
 export function teamBoard(trial,team) {

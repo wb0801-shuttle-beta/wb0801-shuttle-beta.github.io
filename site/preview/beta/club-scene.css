@@ -34,10 +34,11 @@
   position:static; width:20px; height:25px; fill:#d4f7ec; stroke:none;
   color:#a0e5eb; shape-rendering:crispEdges;
 }
-.club-scene .club-rack :is(.champion,.runner-up,.world-first) {
+.club-scene .club-rack :is(.champion,.runner-up,.bronze,.world-first) {
   margin-left:auto; width:24px; height:30px; color:#ffcf69;
 }
 .club-scene .club-rack .runner-up { color:#deebf3; }
+.club-scene .club-rack .bronze { color:#ffaf79; }
 .club-scene .club-rack .rehab { color:#9aebc2; }
 .club-scene[hidden]+.club-scene-open { display:none; }
 .home-stage .club-scene-open {
@@ -97,3 +98,49 @@
 #club-hall .hall-honour .runner-up { color:#deebf3; }
 #club-hall footer { border-top:1px solid var(--border); padding-bottom:calc(.55rem + env(safe-area-inset-bottom)); }
 #club-hall footer button { padding:.4rem .18rem; }
+
+/* OLYMPUS • four paid court stages, a shared floor anchor and the real roster.
+   The classic hall stays visible when artwork cannot load. No live animation,
+   second read of the team, or labels over the players. */
+.club-scene .club-panorama {
+  inset:0 0 auto; height:var(--floor); image-rendering:pixelated;
+  background:url("../../art-k1/assets/aurora-focus/olympus-house.png") 0 0 / 100% 400% no-repeat;
+}
+.club-scene .club-panorama[data-court="2"] { background-position-y:33.333333%; }
+.club-scene .club-panorama[data-court="3"] { background-position-y:66.666667%; }
+.club-scene .club-panorama[data-court="4"] { background-position-y:100%; }
+.club-scene [data-recruit-sprite]:has(canvas)::before {
+  content:""; position:absolute; top:85.5%; width:calc(var(--floor)*.35);
+  height:5%; background:#0d273977;
+  clip-path:polygon(0 30%,16% 30%,16% 0,84% 0,84% 30%,100% 30%,100% 70%,84% 70%,84% 100%,16% 100%,16% 70%,0 70%);
+}
+.club-scene [data-recruit-sprite] canvas { position:relative; }
+
+/* Training-room cutaway, in the previous gap only. The open plan chooses the
+   room. Never promote an old receipt or a folded teammate's choice to the banner. */
+.training-room .training-banner {
+  background:#152f49; color:#f6fafc;
+}
+.training-room .training-banner small { color:#bfede7; }
+.training-room .training-banner>div { order:-1; }
+.training-room .training-banner::before {
+  content:""; flex:1 1 0; min-width:0; max-width:146px; height:48px;
+  image-rendering:pixelated;
+  background:url("../../art-k1/assets/aurora-focus/olympus-practice.png") center 0% / 140px 400% no-repeat;
+}
+.training-room:has(.training-member:is(div,[open]) .training-cue [data-room="gym"]) .training-banner::before {
+  background-position-y:33.333333%;
+}
+.training-room:has(.training-member:is(div,[open]) .training-cue [data-room="recovery"]) .training-banner::before {
+  background-position-y:66.666667%;
+}
+.training-room:has(.training-member:is(div,[open]) .training-cue [data-room="strategy"]) .training-banner::before {
+  background-position-y:100%;
+}
+@media(max-width:359px) {
+  .training-room .training-banner::before { height:36px; background-size:105px 400%; }
+  .training-room .training-banner:has(.drill-team)::before { display:none; }
+}
+@media(max-height:520px) {
+  .training-room:has(.dialogue) .training-banner::before { height:32px; background-size:93px 400%; }
+}

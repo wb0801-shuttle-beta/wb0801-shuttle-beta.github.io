@@ -12,7 +12,11 @@ import {archivePacks} from './living-results.js';
 const seasons=10, weeks=seasons*52;
 const pin=i=>'revival02:'+i+':'+archivePacks[i][0];
 export const livingPin=(tokens,index=parseInt(tokens.futureSeed.slice(-2),16)%archivePacks.length)=>pin(index);
-export const validLivingPin=key=>archivePacks.some((_,i)=>pin(i)===key);
+// Policy version is deliberately independent from the historical results digest.
+// E102 and Olympus read exactly the same opening league, never the other's rules.
+export const olympusPin=(tokens,index)=>livingPin(tokens,index)+':olympus1';
+const indexFor=key=>archivePacks.findIndex((_,i)=>pin(i)===key||pin(i)+':olympus1'===key);
+export const validLivingPin=key=>indexFor(key)>=0;
 // Each caption lists the actual defending world champions in one discipline.
 // Captions are compiled from the closing season, not assigned by scenario.
 export const leagueChoices=()=>archivePacks.map(([, ,title],i)=>(i+1)+' · '+title);
@@ -25,7 +29,7 @@ function frozen(v){
 let current;
 function unpack(key,careerId) {
   if(current?.key===key&&current.career===careerId)return current;
-  const index=archivePacks.findIndex((_,i)=>pin(i)===key);
+  const index=indexFor(key);
   check(index!==-1);
   const [number,rows,data]=JSON.parse(archivePacks[index][1]);
   check(number===index&&data.length===seasons);

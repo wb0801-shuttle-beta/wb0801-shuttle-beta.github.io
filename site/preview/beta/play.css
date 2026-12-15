@@ -165,6 +165,24 @@ dialog button { width:100%; }
 summary { cursor: pointer; min-height: 44px; display: list-item; padding: .55rem 0; font-weight: 680; }
 ul.fact { padding: 0; margin: 0; list-style: none; }
 ul.fact li { border-top: 1px solid var(--border); padding: .5rem 0; overflow-wrap: anywhere; }
+
+/* Player history: one season at a time, exact detail on demand. */
+.growth-journal [data-journal] { border-top:1px solid var(--border); font-variant-numeric:tabular-nums; }
+.growth-journal [data-journal] > summary > span { margin-left:.7em; font-weight:500; font-size:.82rem; }
+.growth-journal [data-journal] small { display:block; color:var(--muted); font-size:.84rem; font-weight:520; }
+.growth-journal [data-journal] > summary > small { color:#235578; }
+.growth-journal [data-journal] > div li { padding:.32rem; font-size:.88rem; }
+.growth-journal [data-journal] li summary { padding:0; font-weight:570; }
+.growth-journal [data-journal] li p { margin:.3em 0; }
+.growth-journal [data-journal] summary { position:relative; list-style:none; padding-right:1.3rem; }
+.growth-journal [data-journal] summary::-webkit-details-marker { display:none; }
+.growth-journal [data-journal] summary::after {
+  content:""; position:absolute; right:.45rem; top:calc(50% - .32rem); width:.4rem; height:.4rem;
+  transform:rotate(45deg); border-right:2px solid var(--au-teal,#205978); border-bottom:2px solid var(--au-teal,#205978);
+}
+.growth-journal [data-journal][open] > summary::after,
+.growth-journal [data-journal] details[open] > summary::after { transform:rotate(225deg); }
+.growth-journal [data-journal] > summary { padding-block:.45rem; }
 .day { font-size: .82rem; color: var(--muted); }
 .project { border-top: 1px solid var(--border); padding: .6rem 0 0; }
 .score-list { display: grid; gap: .45rem; }
@@ -400,7 +418,17 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
 .recruit-reveal .reveal-grid {
   position:relative;isolation:isolate;grid-template-columns:repeat(5,minmax(0,1fr));
   align-content:center;gap:clamp(.2rem,1.2vw,.55rem);min-height:var(--deck-height);
-  background:radial-gradient(ellipse closest-side,#537c9b55,transparent);
+  background:#101e35; border-radius:.65rem; overflow:hidden;
+}
+/* Summit: a quiet, central mat for the cards; a floodlit walk-on for UR.
+   Local PNG scenery has no timers or input layer. The deck and star never
+   displace the name or sprite when loading, skipping or restoring a batch. */
+.recruit-reveal .reveal-grid::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;image-rendering:pixelated;
+  background:center / auto 100% no-repeat url("../../art-k1/assets/aurora-focus/olympus-deck.png");
+}
+.recruit-reveal .reveal-grid:has(.ssr-cue,.ur-cue,[data-grade=SSR].flip-now)::before {
+  opacity:.54;
 }
 .reveal-slot { display:grid;min-width:0;min-height:clamp(5.5rem,27vw,9rem); }
 .reveal-slot:only-child { grid-column:1/-1;justify-self:center;width:min(48%,10rem);min-height:13rem; }
@@ -437,16 +465,22 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
 .reveal-slot:only-child .art-portrait canvas,.reveal-cell[data-grade=SSR].flip-now .art-portrait canvas { width:5.25rem; }
 .reveal-cell[data-grade=SSR].flip-now {
   position:absolute;inset:0;margin:auto;z-index:2;width:min(58%,12.25rem);height:min(89%,16rem);border-radius:.75rem;
-  background:linear-gradient(130deg,transparent 12%,#fbf7ff15 12% 14%,transparent 14% 81%,#fbf7ff11 81% 87%,transparent 87%),
-    radial-gradient(ellipse at 50% 34%,#c6afff 0%,#674697 45%,#38285f 70%,#171d45);
-  box-shadow:inset 0 0 0 3px #473277,inset 0 0 0 4px var(--foil),0 0 2.4rem #9557e688;
+  image-rendering:pixelated;background:#37245c center / 100% 100% no-repeat url("../../art-k1/assets/aurora-focus/olympus-rookie.png");
+  gap:.78rem;padding:.95rem .6rem .45rem;border:1px solid #ecdaff;
+  box-shadow:0 .2rem .5rem #0e162e,0 0 1.5rem #be8aff55;
 }
-.reveal-cell[data-grade=SSR].flip-now .rarity { font:900 1.2rem/1.25 var(--au-numbers,monospace);padding:.1rem .7rem;letter-spacing:.08em; }
-.reveal-cell[data-grade=SSR].flip-now .art-portrait {
-  background:linear-gradient(150deg,#f5edff,#b7a0e0);border-radius:50%;padding:.25rem;
-  box-shadow:0 0 0 2px #5a3986,0 0 0 3px #efdcff,0 0 0 7px #e6ceff44;
+.reveal-cell[data-grade=SSR].flip-now .art-portrait { padding:.25rem;background:transparent;border-radius:0; }
+.reveal-cell[data-grade=SSR].flip-now b,.ur-person b {
+  text-shadow:0 2px 0 #121b32,0 0 .4rem #121b32;
 }
-
+.reveal-cell[data-grade=SSR].flip-now .rarity {
+  background:none;color:#fff5ff;font:italic 900 1.3rem/1.25 var(--au-numbers,monospace);
+  padding:.1rem .7rem;letter-spacing:.08em;text-shadow:0 1px 0 #41236c,0 0 .4rem #ba98e4;
+}
+@media(max-width:359px),(max-height:579px) {
+  .reveal-cell[data-grade=SSR].flip-now { gap:.38rem;font-size:1rem; }
+  .reveal-cell[data-grade=SSR].flip-now .art-portrait canvas { width:4.4rem; }
+}
 /* Gold has a separate, quiet arena. The halo and wings attach to the
    real sprite, so rotation never moves the spotlight away from the player. */
 .recruit-reveal:has(#ur-stage:not([hidden])) { grid-template-columns:minmax(0,1fr) auto;align-items:center; }
@@ -455,7 +489,7 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
   grid-column:1/-1;position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:center;
   gap:clamp(.75rem,2.5vh,1.35rem);justify-items:center;padding:1rem;min-height:calc(var(--deck-height) + 2.5rem);
   border-radius:.65rem;border:1px solid #c39b58;
-  background:radial-gradient(ellipse at 50% 25%,#314665,#0d1b33 65%,#09152a 92%);
+  background:#101e35;
 }
 .ur-person { display:grid;justify-items:center;align-items:center;text-align:center;gap:.52rem;min-width:0; }
 .ur-person b { font-size:clamp(1.23rem,5.8vw,1.55rem);overflow-wrap:anywhere;line-height:1.25; }
@@ -468,6 +502,12 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
 }
 .ur-person .rarity::after { transform:skew(-24deg) scaleX(-1); }
 .ur-sigil { position:relative;isolation:isolate;width:clamp(8.75rem,min(56vw,26dvh),14rem);aspect-ratio:1.2; }
+/* Boot line: y=122 of 160 maps to 89% of .ur-sigil at any scale. */
+.ur-sigil::before {
+  content:"";position:absolute;pointer-events:none;z-index:-2;width:200%;aspect-ratio:1.2;
+  left:-50%;top:-63.5%;image-rendering:pixelated;
+  background:center / 100% 100% no-repeat url("../../art-k1/assets/aurora-focus/olympus-stage.png");
+}
 .ur-person [data-recruit-sprite] {
   display:grid;place-items:center;width:100%;height:100%;
   background:radial-gradient(ellipse 40% 5% at 50% 89%,#67462b 76%,#ffedb2 82%,#deb15e 91%,transparent 100%);
@@ -480,7 +520,9 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
 }
 .reveal-rays::before,.reveal-rays::after {
   content:"";position:absolute;top:24%;left:0;width:44%;height:48%;
-  background:linear-gradient(137deg,#fff4c1 10%,#ffc05d 44%,#ae6b2b 75%);
+  background:linear-gradient(137deg,#fff4c1 10%,#ffc05d 44%,#ae6b2b 75%),
+    linear-gradient(162deg,#fff0aa 17%,#f4b554 17% 27%,#fff4af 27% 30%,#c88c54 30% 40%,#ffc36e 40% 55%,#cf8f49 55% 85%);
+  background-blend-mode:soft-light;
   clip-path:polygon(0 0,67% 25%,99% 100%,70% 92%,45% 62%,62% 67%,46% 50%,22% 41%,28% 53%,40% 57%,64% 87%,33% 72%,10% 38%,17% 39%);
 }
 .reveal-rays::after { left:auto;right:0;transform:scaleX(-1); }
@@ -491,6 +533,11 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
 /* No looping backgrounds or JS frame work. Every animated layer moves or
    fades once, then the card stays still for reading and acknowledgement. */
 @media (prefers-reduced-motion:no-preference) {
+  .recruit-reveal .ur-person b,.recruit-reveal .ur-person .rarity {
+    animation:scout-inscribe .24s .49s ease-out both;
+  }
+  .recruit-reveal .ur-person .rarity { animation-delay:.68s; }
+  @keyframes scout-inscribe { from { transform:translateY(.4rem);opacity:0 } }
   .reveal-cell.flip-now[data-grade=R] { animation:scout-snap .15s ease-out; }
   .reveal-cell.flip-now[data-grade=SR] { animation:scout-turn .25s ease-out; }
   .reveal-cell.ssr-cue { animation:scout-lift .40s ease-in both; }
@@ -518,6 +565,8 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
   }
   .ur-person { animation:scout-arrive .62s ease-out; }
   .reveal-rays { animation:scout-wings .56s .18s ease-out both; }
+  .ur-sigil::before { animation:scout-lights .9s ease-out both; }
+  @keyframes scout-lights { 0%,24% {opacity:.15}48% {opacity:.6}80% {opacity:1} }
   .ur-person [data-recruit-sprite]::before,.ur-person [data-recruit-sprite]::after {
     background:none;left:49%;color:#fff4b4;font-size:clamp(13px,min(5vw,2.2vh),20px);z-index:-1;
     animation:scout-stars .79s .21s ease-out;
@@ -548,6 +597,11 @@ body[data-game-cover=true] > main { padding:0;width:100%; }
   .recruit-reveal .between { display:contents; }
   .recruit-reveal [data-reveal-progress] { grid-row:1;grid-column:2; }
   .recruit-reveal .reveal-grid { grid-column:1/-1;grid-template-columns:repeat(10,minmax(0,1fr));gap:.2rem; }
+  .recruit-reveal .reveal-grid::before { background-size:auto 150%; }
+  .recruit-reveal .reveal-cell.flip-now[data-grade=SSR] {
+    background-size:44% auto;background-position:left center;
+    padding:.35rem 1rem;
+  }
   .reveal-slot { min-height:4.5rem; }
   .reveal-cell { gap:.1rem; }
   .reveal-cell.turned { font-size:.69rem; }

@@ -78,10 +78,8 @@ export function createRandomCursor(algorithmId, state) {
   let s0 = Number.parseInt(raw.slice(0, 8), 16), s1 = Number.parseInt(raw.slice(8, 16), 16),
     s2 = Number.parseInt(raw.slice(16, 24), 16), s3 = Number.parseInt(raw.slice(24, 32), 16), draws = state.draws;
 
-  function uint32() {
-    if (draws === Number.MAX_SAFE_INTEGER) throw new RangeError('random draw counter exhausted');
-    // xoshiro128** 1.1 by Blackman and Vigna, public domain reference (see docs).
-    const value = Math.imul(rotl(Math.imul(s1, 5), 7), 9) >>> 0;
+  // xoshiro128** 1.1 by Blackman and Vigna, public domain reference (see docs).
+  function transition() {
     const shifted = s1 << 9;
     s2 ^= s0;
     s3 ^= s1;
@@ -89,8 +87,23 @@ export function createRandomCursor(algorithmId, state) {
     s0 ^= s3;
     s2 ^= shifted;
     s3 = rotl(s3, 11);
+  }
+
+  function uint32() {
+    if (draws === Number.MAX_SAFE_INTEGER) throw new RangeError('random draw counter exhausted');
+    const value = Math.imul(rotl(Math.imul(s1, 5), 7), 9) >>> 0;
+    transition();
     draws++;
     return value;
+  }
+
+  // Replay checks every cursor. Its intermediate output words are discarded,
+  // so use the same transition without the output scrambler or per-draw guard.
+  function consume(count) {
+    if (!Number.isSafeInteger(count) || count < 0 || count > Number.MAX_SAFE_INTEGER - draws)
+      throw new RangeError('invalid random draw count');
+    for (let i=0;i<count;i++) transition();
+    draws+=count;
   }
 
   function integer(min, max) {
@@ -110,6 +123,6 @@ export function createRandomCursor(algorithmId, state) {
     }
   }
 
-  return Object.freeze({ uint32, integer, uniform: () => uint32() / UINT32_SIZE,
+  return Object.freeze({ uint32, integer, consume, uniform: () => uint32() / UINT32_SIZE,
     snapshot: () => ({ state: hex(s0) + hex(s1) + hex(s2) + hex(s3), draws }) });
 }

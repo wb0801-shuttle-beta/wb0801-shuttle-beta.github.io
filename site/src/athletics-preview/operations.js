@@ -1,3 +1,4 @@
+import {clubDraft,cashDraft} from './club-drafts.js';
 import { seasonTwo } from '../world/competition-policy.js';
 import { createPairId,isPairCategory } from '../core/identity.js';
 import { athleteFitsCategory,MAX_ROSTER_PER_CATEGORY,pairFitsCategory,readClubRoster } from '../core/roster.js';
@@ -97,7 +98,7 @@ export function estimatedTravel(state,edition,athleteIds) {
 function changeRoster(state, request, members, at) {
   const {program,development}=state;
   const {clubId}=program;
-  const career=structuredClone(development.career);
+  const career=clubDraft(development.career,{edit:['pairs'],roster:true});
   const {command}=request;
   const { category,athleteId,enabled,athleteIds,replaceId,pairId,replaceAthleteId }=command;
   const owned=new Set(members);
@@ -229,7 +230,7 @@ export function settleClubAction(state,next,request,at,context) {
     const amount=trip.rate.person*travelled.length+(trip.paid.length ? 0 : trip.rate.base);
     const paid=[...trip.paid,...travelled],reserved=trip.reserved.filter(id=>!participants.has(id));
     const revised={...trip,paid,reserved,held:tripHold(trip.rate,reserved,paid),spent:trip.spent+amount};
-    finance=structuredClone(finance);
+    finance=cashDraft(finance);
     const ledger=bookCash(finance,-amount,'event-travel',at,trip.editionId);
     operations={...operations,trips:operations.trips.map(row=>row===trip?revised:row)};
     clubFacts.travel={athletes:travelled,ledger,editionId:trip.editionId};
@@ -339,7 +340,7 @@ export function settleClubAction(state,next,request,at,context) {
     }
     const prize=teamPrize(state,next.patch.rankings.settlements.at(-1));
     if (prize) {
-      finance=structuredClone(finance);
+      finance=cashDraft(finance);
       const ledger=bookCash(finance,prize.prize,'team-prize',at,prize.source);
       clubFacts.teamPrize={...prize,ledger};
     }

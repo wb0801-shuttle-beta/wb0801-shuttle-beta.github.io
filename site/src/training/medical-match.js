@@ -6,6 +6,15 @@ export const MATCH_MEDICAL_PROTOCOL = 'm51-first-interval-medical-trial-v1';
 export const medicalRuling = ruling => ['medical-continued', 'retirement-in-match'].includes(ruling.kind);
 
 export function latestAcuteInjury(snapshot, athleteId, absoluteWeek) {
+  if (snapshot.settledMatches && absoluteWeek < snapshot.career.clock.absoluteWeek) {
+    for (const row of Object.values(snapshot.settledMatches)) {
+      if (row.summary.absoluteWeek !== absoluteWeek) continue;
+      for (const ruling of row.rulings ?? []) {
+        const injury = ruling.reviews?.find(r => r.athleteId === athleteId)?.episode;
+        if (injury) return injury;
+      }
+    }
+  }
   for (const load of Object.values(snapshot.loads)) {
     if (load.checkpoint.state.absoluteWeek !== absoluteWeek) continue;
     for (const receipt of (load.rulings ?? [])) {

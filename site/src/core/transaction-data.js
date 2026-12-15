@@ -228,7 +228,7 @@ export function validateSettlement(career, byKind, add, replay) {
     }
     const draws = command.draws ?? 0;
     if (task.replay) {
-      for (let i = 0; i < draws; i++) task.replay.uint32();
+      task.replay.consume(draws);
       if (task.replay.snapshot().state !== receipt.cursor.state) add('invalid-checkpoint-cursor', path + '.cursor');
     }
     if (receipt.cursor.draws !== command.fromDraw + draws ||

@@ -56,6 +56,12 @@ function participantResult(view, draw, participant, sanction) {
     return { ...basic, placement: null, detail: 'no-valid-result', title: null };
   }
   if (view.champion === id) return { ...basic, placement: 1, detail: 'winner', title: 'champion' };
+  if (main.key === 'medals' && last && last.key !== main.terminal) {
+    // Structural advances alone do not create a bronze-medal result.
+    if (last.key === 'medals-bronze' && last.winner === id && last.outcome?.winnerParticipantId === id)
+      return { ...basic, placement: 3, detail: 'bronze', title: 'bronze' };
+    return { ...basic, placement: 4, detail: 'semifinalist', title: null };
+  }
   if (last) {
     const earlyBye = progress.length === 2 && ['bye', 'vacancy-advance'].includes(progress[0].status) && last.round === 2 &&
       !progress.some(slot => slot.winner === id && slot.taskId);
@@ -68,6 +74,14 @@ function participantResult(view, draw, participant, sanction) {
     const quota = groupStage.advance / groupStage.groups.length;
     const offset = standing.position - quota;
     const placement = offset > 0 ? 1 + main.drawSize * 2 ** (offset - 1) : null;
+    // M5.3 §6.3–6.5 uses equivalent knockout *points bands*. They are not
+    // Olympic finishing positions. Count higher placed athletes, not future
+    // draw depth. An absent/void pool entrant has no official placing.
+    if (main.key === 'medals' && offset > 0) {
+      const ahead = draw.groupConfirmation.tables.reduce((n,table) =>
+        n + table.rows.filter(row => row.position > 0 && row.position < standing.position).length, 0);
+      return { ...basic, placement: ahead + 1, pointsPlacement: placement, detail: 'group-finish', title: null };
+    }
     const finals = sanction?.editionId === view.editionId && sanction.approvedTable === 'world-tour-finals';
     return { ...basic, placement, detail: finals && standing.position === 3 ? 'group-third' :
       finals && standing.position === 4 ? 'group-fourth' : 'group-finish', title: null };

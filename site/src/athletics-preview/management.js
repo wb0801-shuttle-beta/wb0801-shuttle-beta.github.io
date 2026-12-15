@@ -1,3 +1,4 @@
+import {clubDraft,cashDraft} from './club-drafts.js';
 import { summarizeRatings } from '../core/attributes.js';
 import { createEntityId, isPairCategory } from '../core/identity.js';
 import { isContractWeek, WEEKS_PER_SEASON } from '../core/time.js';
@@ -285,7 +286,7 @@ export function applyManagementCommand(state,request,at) {
   let {finance,operations}=program;
   let career;
   const debit=(amount,reason,reference)=>{
-    finance=structuredClone(finance);
+    finance=cashDraft(finance);
     return bookCash(finance,-amount,reason,at,reference);
   };
   const {type,contractId,role,facility,subjectId,brand,years}=command;
@@ -294,7 +295,8 @@ export function applyManagementCommand(state,request,at) {
   if (contractId) {
     const active=clubContracts(state).filter(row=>row.id===contractId && activeAt(row,week))[0];
     if (!active || active.athleteId===development.career.opening.athleteId) return reject('club-contract-not-active');
-    career=structuredClone(development.career);
+    career=clubDraft(development.career,type==='club-management-renew'?
+      {append:['contracts']}:{edit:['pairs','contracts']});
     if (type==='club-management-renew') {
       if (active.endsAtWeek-week>WEEKS_PER_SEASON || clubContracts(state).some(row=>row.athleteId===active.athleteId &&
         row.startsAtWeek===active.endsAtWeek)) return reject('club-contract-renewal-window');
@@ -413,7 +415,7 @@ export function managementTraining(state) {
 export function closeManagementWeek(state,nextCareer,account,{training,wages,stamp,week}) {
   const original=managementOf(state);
   if (!original) return null;
-  const next=structuredClone(original);
+  const next={...original,crisis:{...original.crisis},coaches:structuredClone(original.coaches)};
   const quote=managementForecast(state,week), ledger=[];
   for (const deal of quote.commercial) ledger.push(bookCash(account,deal.weekly,'endorsement',stamp,deal.id));
   for (const product of quote.products) ledger.push(bookCash(account,product.weekly,'merchandise',stamp,product.id));

@@ -6,7 +6,7 @@ import { btn,html,labels } from './ui-parts.js';
 import { facilityArt,honourArt } from './career-art.js';
 
 const cache=new WeakMap(), mounted=new WeakMap(), folded=new WeakSet();
-const titles={champion:'冠军','runner-up':'亚军','world-first':'世界排名登顶'};
+const titles={champion:'冠军','runner-up':'亚军',bronze:'铜牌','world-first':'世界排名登顶'};
 
 // A team portrait, not a simulation. Only committed weekly plans contribute to the count.
 export function clubSceneArt(trial) {
@@ -33,7 +33,8 @@ export function clubSceneArt(trial) {
     sponsor?'主赞助 '+sponsor.name+'，每周 '+sponsor.weekly+' TST':awaiting?'主赞助待签':'',
     latest?honourLine(latest):'',
   ].filter(Boolean).join('。');
-  const art={sponsor,awaiting,kit:Boolean(scene.wardrobe),ids:people.map(p=>p.id),plans,upgrades,honour:latest?.title??null,label,
+  const art={hall:scene.facilities?scene.facilities.court+1:null,
+    sponsor,awaiting,kit:Boolean(scene.wardrobe),ids:people.map(p=>p.id),plans,upgrades,honour:latest?.title??null,label,
     latest,week,name:scene.club.name,players:scene.players,facilities:scene.facilities,
     locked:state.development.activity?.absoluteWeek===week};
   cache.set(state,{revision:state.revision,art});
@@ -47,6 +48,7 @@ const motifs={
   rehab:'M5 2h2v3h3v2H7v3H5V7H2V5h3z',
   champion:'M2 2h8v1h2v3h-2v1H8v1H7v2h2v1H3v-1h2V8H4V7H2V6H0V3h2zm0 2H1v1h1zm8 0v1h1V4z',
   'runner-up':'M2 1h3v2H4v1H3V3H2zm5 0h3v2H9v1H8V3H7zM4 5h4v1h1v4H8v1H4v-1H3V6h1z',
+  bronze:'M1 1h3v1H3v1h2v1H3V3H2V2H1zM8 1h3v1h-1v1H9v1H7V3h1V2h1zM3 5h6v1h1v4H9v1H3v-1H2V6h1zM3 6v4h1V6zm2 0v4h1V6zm2 0v4h1V6z',
   'world-first':'M5 1h2v2h1v1h4v1h-1v1h-1v1H9v2h1v2H8v-1H7V9H5v1H4v1H2V9h1V7H2V6H1V5H0V4h4V3h1z',
 };
 function pennant(key,level=0) {
@@ -119,7 +121,7 @@ function strip(art) {
   const court=f?'<b>训练场 <em>Lv.'+(f.court+1)+'</em></b>':'';
   const business=sponsor?html(sponsor.name)+' · '+sponsor.weekly.toLocaleString('zh-CN')+' TST/周':
     art.awaiting?'主赞助待签':'';
-  return sidelines+'<div class="hall-signs">'+court+(business?'<b>'+business+'</b>':'')+'<i>查看球馆 ›</i></div>';
+  return (art.hall?'':sidelines)+'<div class="hall-signs">'+court+(business?'<b>'+business+'</b>':'')+'<i>查看球馆 ›</i></div>';
 }
 
 function planLine({plans,players,locked}) {
@@ -158,8 +160,10 @@ export function mountClubScene(root,trial) {
   hall.removeAttribute('aria-hidden');
   hall.setAttribute('role','img');
   hall.setAttribute('aria-label',art.label);
-  hall.querySelectorAll('[data-recruit-sprite],.club-rack,.hall-sidelines,.hall-signs').forEach(el=>el.remove());
+  hall.querySelectorAll('.club-panorama,[data-recruit-sprite],.club-rack,.hall-sidelines,.hall-signs').forEach(el=>el.remove());
+  // Keep the original training hall underneath while the optional panorama decodes.
   hall.insertAdjacentHTML('beforeend',
+    (art.hall?'<span aria-hidden="true" class="club-panorama" data-court="'+art.hall+'"></span>':'')+
     art.ids.map(id=>'<span data-recruit-sprite="'+html(id)+'"></span>').join('')+
     '<div class="club-rack">'+art.upgrades.map(([key,level])=>pennant(key,level)).join('')+
     (art.honour?pennant(art.honour):'')+'</div>'+

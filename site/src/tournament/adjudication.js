@@ -1,4 +1,4 @@
-import { acceptTransaction, proposeTransaction } from '../core/transactions.js';
+import { applyCurrentTransaction, receiptById, receiptsForMatch } from '../core/transactions.js';
 import { commandKey, matchTaskId, normalizeCommand, sameCommand } from '../core/transaction-data.js';
 import { MATCH_RULING_VERSION, rulingBoundary, rulingFitsMatch, terminalRuling } from '../core/match-rulings.js';
 import { readConfirmedMatchBoundary, validateMatchLoadHistory } from '../training/settlement.js';
@@ -62,15 +62,29 @@ export function prepareMatchRuling(snapshot, input) {
 }
 
 export function submitMatchRuling(adapter, proposal) {
+  return commitRuling(adapter,proposal,false);
+}
+
+// The current draw's disposition is generated and verified in this call.
+// A submitted receipt is never accepted by this path.
+export function decideMatchRuling(snapshot,input){
+  const proposal=prepareMatchRuling(snapshot,input);
+  let next=snapshot;
+  const result=commitRuling({read:()=>snapshot,write:value=>{next=value}},proposal,true);
+  return {...result,snapshot:next};
+}
+
+function commitRuling(adapter, proposal, local) {
   const before = adapter.read(), { career } = before;
   if (career.careerId !== proposal?.careerId) return reject('wrong-career');
   const { value: command } = normalizeCommand(career.careerId, proposal.command);
   if (command?.type !== 'rule-match') return reject('invalid-ruling-command');
   const { matchId, ruling } = command;
   const key = commandKey(career.careerId, command);
-  const byId = career.settlement.receipts.find(row => row.transactionId === proposal.transactionId);
+  const byId = receiptById(career,proposal.transactionId);
   if (byId && commandKey(career.careerId, byId.command) !== key) return reject('transaction-conflict');
-  const known = byId ?? career.settlement.receipts.find(row => commandKey(career.careerId, row.command) === key);
+  const known = byId ?? receiptsForMatch(career,matchId).find(row =>
+    commandKey(career.careerId, row.command) === key);
   const load = before.loads[matchId];
   if (known) {
     const record = load?.rulings?.find(row => row.key === key);
@@ -80,12 +94,10 @@ export function submitMatchRuling(adapter, proposal) {
   }
   if (career.revision !== proposal.parentRevision) return reject('stale-parent');
   let expected;
-  try { expected = prepareMatchRuling(before, { ...ruling, ...proposal, matchId }); } catch { return reject('invalid-ruling'); }
-  if (!same(expected, proposal)) return reject('ruling-proof-conflict');
+  try { expected = local ? proposal : prepareMatchRuling(before, { ...ruling, ...proposal, matchId }); } catch { return reject('invalid-ruling'); }
+  if (!local&&!same(expected, proposal)) return reject('ruling-proof-conflict');
   const { careerId, transactionId, parentRevision, revision } = expected;
-  const candidate = proposeTransaction(career, { careerId, transactionId, parentRevision, revision, command });
-  if (candidate.status !== 'candidate') return candidate;
-  const accepted = acceptTransaction(career, candidate.proposal);
+  const accepted = applyCurrentTransaction(career, { careerId, transactionId, parentRevision, revision, command },before.tournamentExecution);
   if (accepted.status !== 'accepted') return accepted;
   let week = before.week, loads = before.loads;
   if (expected.summary && week) {
@@ -118,9 +130,9 @@ export function readCompetitionOutcome(snapshot, matchId, { stage } = {}) {
   const winnerEntryId = side === null ? null : match.entryIds[match.status === 'completed' ? side : 1 - side];
   const playedScore = match.status === 'completed' ? { games: match.result.games, points: null, complete: true } :
     match.ruling.at?.seq ? { games: match.ruling.at.games, points: match.ruling.at.points, complete: false } : null;
-  const load = snapshot.loads[matchId];
+  const load = snapshot.loads[matchId], settled = snapshot.settledMatches?.[matchId];
   return { matchId, taskId: matchTaskId(matchId), entryIds: [...match.entryIds], kind, winnerEntryId,
     advancerEntryId: stage === 'knockout' ? winnerEntryId : null, rankingDisposition: 'awaiting-event-rules',
-    playedScore: structuredClone(playedScore), throughSeq: match.ruling?.at?.seq ?? load?.summary?.throughSeq ?? 0,
-    cursor: structuredClone(load?.checkpoint.cursor ?? null), lastOfficialRuling: structuredClone(match.ruling ?? null) };
+    playedScore: structuredClone(playedScore), throughSeq: match.ruling?.at?.seq ?? load?.summary?.throughSeq ?? settled?.summary?.throughSeq ?? 0,
+    cursor: structuredClone(load?.checkpoint.cursor ?? settled?.cursor ?? null), lastOfficialRuling: structuredClone(match.ruling ?? null) };
 }

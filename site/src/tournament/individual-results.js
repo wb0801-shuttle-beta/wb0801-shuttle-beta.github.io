@@ -7,6 +7,12 @@ function sourceOf(input, slots, confirmation) {
     ?.rows.find(row => row.position === input.rank)?.participantId ?? null, pending: !confirmation };
   const prior = slots.get(input.key);
   if (!prior) throw new RangeError('invalid advancement source');
+  if (input.kind === 'loser') {
+    // A vacancy, withdrawal, no-show or retired athlete is not an available opponent.
+    const lost = prior.outcome?.kind === 'completed' && prior.outcome.playedScore && prior.winner;
+    return { person: lost ? prior.participantIds.find(id => id !== prior.winner) ?? null : null,
+      pending: !prior.decided };
+  }
   return { person: prior.winner, pending: !prior.decided };
 }
 
@@ -82,7 +88,9 @@ export function projectDraw(record) {
   })));
   const results = [...paths.values()].map(path => {
     const last = path.encounters.at(-1);
-    const eliminated = path.eliminated || Boolean(qualified && !qualified.has(path.participant.id));
+    const bronze = index.get('medals-bronze');
+    const contestsBronze = bronze && !bronze.decided && bronze.participantIds.includes(path.participant.id);
+    const eliminated = (path.eliminated && !contestsBronze) || Boolean(qualified && !qualified.has(path.participant.id));
     return { ...path, eliminated, athletes: record.roster[path.participant.id],
       finalRound: last ? { stageKey: last.stageKey, round: last.round } : null,
       disposition: path.participant.id === champion ? 'champion' : eliminated ? 'eliminated' : 'entered' };

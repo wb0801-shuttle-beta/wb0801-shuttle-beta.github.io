@@ -1,7 +1,9 @@
-import { seasonTwo,calendarShape,fieldLimit,rankedSeat,qualificationCredit } from './competition-policy.js';
+import { seasonTwo,olympusSeason,calendarShape,fieldLimit,rankedSeat,qualificationCredit } from './competition-policy.js';
 import { installLeague } from './living-history.js';
 import { livingScope,federations,federationName } from './living-roster.js';
-import { olympicRace } from './olympic-race.js';
+import { controlledAthletes } from '../athletics-preview/club-program.js';
+import { latestAcuteInjury,medicalRestrictions } from '../training/medical-match.js';
+import { olympicRace,settleSeats } from './olympic-race.js';
 import { archiveIndex } from './mature-history.js';
 import { historicPlayers } from './mature-seed.js';
 import { ATTRIBUTE_KEYS } from '../core/attributes.js';
@@ -242,7 +244,8 @@ function fullWorldTemplates(home,five,circuit) {
     const continental=base.level==='continental';
     const qualificationKind=base.eligibility.qualificationKind??null;
     const ranking=domestic||!r2&&continental?'none':qualificationKind?'qualified':'selection-order';
-    const representation=continental?'host-confederation':domestic?'host-association':
+    const representation=olympusSeason(circuit)&&key==='summer-games'?'national-selection':
+      continental?'host-confederation':domestic?'host-association':
       qualificationKind?'special-qualification':'open';
     const capacity=circuit?(weekOfSeason===2||['super-1000','world-championships'].includes(base.level)?8:4):base.level==='local'&&weekOfSeason===1?4:2;
     const venue=host==='VCT'?'金斯敦（圣文森特）':venues[host];
@@ -254,7 +257,7 @@ function fullWorldTemplates(home,five,circuit) {
         ...(ranking!=='none'?{rankingWeeksBefore:qualificationKind?2:r2&&['super-750','super-1000'].includes(base.level)?1:0}:{})},
       ...(five && !circuit && key==='home-opening' ? {categoryStages:Object.fromEntries(doubles.map(category=>
         [category,[{key:'main',kind:'knockout',capacity:2}]]))} : {}),
-      ...(r2?calendarShape(key):{stages:[{key:'main',kind:'knockout',capacity}]}),team:null };
+      ...(r2?calendarShape(key,circuit):{stages:[{key:'main',kind:'knockout',capacity}]}),team:null };
   });
   const teamStops=[
     ['club-spring','俱乐部春季团体杯',11,'my-club-team-a',home,['MS','WS','XD'],1,1],
@@ -298,13 +301,21 @@ export function dueIndividualEditions(state,context) {
   return dueWorldEditions(state,context).filter(row=>row.kind==='individual');
 }
 
-export function scopedWorldContext(state,context) {
+export function scopedWorldContext(state,context,command=null) {
   if (!worldEnabled(context)) return context;
   const { entities }=state.development.career;
   const associations=new Map(entities.associations.map(row=>[row.id,row.code]));
   const due=dueIndividualEditions(state,context);
   const expanded=context.worldPolicy===FULL_WORLD_POLICY;
-  return { ...context,
+  // Qualification is checked on entry, not during each subsequent rally.
+  const needRace=!command||command.type==='world-field'||command.type==='ranked-registration'||!olympusSeason(context.circuit);
+  const qualifications=expanded?worldQualifications(state,due,context,command,needRace):[];
+  // A ranking alone is insufficient: federation-issued names must also
+  // agree with both members' actual registration identities.
+  const nominations=qualifications.flatMap(row=>row.athleteIds?.map(athleteId=>({
+    projectId:row.projectId,athleteId,sourceId:row.sourceId
+  }))??[]);
+  return { ...context,...(nominations.length?{nominations}:{}),
     representations:entities.athletes.map(row=>({ athleteId:row.id,associationId:row.associationId,nationality:associations.get(row.associationId),
       confederation:confederation(associations.get(row.associationId)),validFrom:1,validUntil:null,sourceId:context.worldPolicy+':representation' })),
     rankingSanctions:due.filter(row=>row.eligibility.bwfRankingEvent).map(row=>({ editionId:row.id,ruleId:WORLD_RULE,
@@ -313,14 +324,73 @@ export function scopedWorldContext(state,context) {
       ...(row.level.startsWith('super-') ? { tourSeason:describeWeek(row.absoluteWeek).season } : {}) })),
     projectAuthorizations:due.flatMap(row=>row.projects.flatMap(project=>['no-entrants','insufficient-entrants'].map(reason=>
       ({ projectId:project.id,rulesProfileId:row.rulesProfileId,resolution:'skipped',reason,sourceId:context.worldPolicy+':field-review' })))),
-    ...(expanded?{qualifications:worldQualifications(state,due,context),...scopeWorldTeams(state,context)}:{}),
+    ...(expanded?{qualifications,...scopeWorldTeams(state,context)}:{}),
   };
 }
 
-export const worldOlympicRace=state=>olympicRace(state,confederation);
+// The cutoff ranking itself never changes after publication. On Games week
+// allocate through the original ordered reserve list, with the same minimum,
+// continental, association and partner requirements as the initial call-up.
+export function worldOlympicRace(state,context,command=null) {
+  const race=olympicRace(state,confederation);
+  if(!race?.locked||race.event!==state.clock.absoluteWeek||!olympusSeason(context?.circuit))return race;
+  const edition=dueIndividualEditions(state,context).find(e=>e.level==='olympics');
+  if(!edition)return race;
+  const {entities}=state.development.career;
+  const managed=new Set(controlledAthletes(state,context));
+  const participants=new Map(state.development.development.athletes.map(a=>[a.athleteId,a]));
+  const unfit=new Map();
+  const current={...state,registration:{...state.registration,entries:state.registration.entries.filter(
+    entry=>entry.absoluteWeek===race.event)}};
+  function check(id){
+    if(unfit.has(id))return unfit.get(id);
+    const athlete=participants.get(id),player=managed.has(id);
+    const match=athlete&&medicalRestrictions(athlete.health,
+      latestAcuteInjury(state.development,id,race.event),false).match;
+    const reason=!match||match.status==='blocked'||!player&&!match.eligible?'medical':
+      !player&&(athlete.condition.energy<46||athlete.condition.fatigue>=69)?'fatigue':null;
+    unfit.set(id,reason);
+    return reason;
+  }
+  const lists={...race.lists};
+  for(const project of edition.projects){
+    const {category,id}=project;
+    const entrants=race.lists[category];
+    if(state.world.fields.some(f=>f.projectId===id)){
+      // Later court activity cannot displace a confirmed entrant.
+      const locked=new Set(current.registration.entries.filter(e=>e.application.projectId===id)
+        .map(e=>e.application.entrant.id));
+      lists[category]=entrants.map(row=>locked.has(row.entrantId)?
+        {...row,seat:row.seat??'alternate',reason:null,confirmed:true}:
+        {...row,seat:null,reason:row.seat?'declined':row.reason});
+      continue;
+    }
+    const roster=state.program?.operations?new Set(rosterEntrants(state,category).map(r=>r.id)):null;
+    const offer=(confirm=false,chosen=null)=>settleSeats(entrants,category,entities,state.rankings.restrictions,
+      race.event,confederation,row=>{
+        const ids=row.athleteIds;
+        if(ids.some(a=>managed.has(a))){
+          if(confirm&&chosen!==row.entrantId)return 'declined';
+          if(!ids.every(a=>managed.has(a))||roster&&!roster.has(row.entrantId))return 'lineup';
+        }
+        if(conflictsWithWorldEntry(current,context,edition,project,ids))return 'conflict';
+        return ids.map(check).find(Boolean);
+      });
+    let selected=offer();
+    if(command?.type==='world-field'&&command.projectId===id){
+      const accepted=command.includePlayer&&selected.find(row=>row.seat&&row.athleteIds.every(a=>managed.has(a))&&
+        (!command.entrantId||command.entrantId===row.entrantId));
+      // A request for a reserve outside the call-up may not manufacture
+      // its own qualification by declining a higher-ranked clubmate.
+      if(!command.includePlayer||accepted)selected=offer(true,accepted?.entrantId??null);
+    }
+    lists[category]=selected.map((row,index)=>row.seat&&!entrants[index].seat?{...row,seat:'alternate'}:row);
+  }
+  return {...race,lists};
+}
 export const worldConfederation=confederation;
 
-function worldQualifications(state,due,context) {
+function worldQualifications(state,due,context,command,needRace) {
   const r2=seasonTwo(context.circuit);
   const athleteById=new Map(state.development.career.entities.athletes.map(row=>[row.id,row]));
   return due.flatMap(edition=>{
@@ -329,10 +399,12 @@ function worldQualifications(state,due,context) {
     const publication=state.rankings.publications.find(row=>row.week===rankingDateWeek);
     if (!publication) return [];
     if(r2&&kind==='olympic'){
-      const race=worldOlympicRace(state);
+      if(!needRace)return [];
+      const race=worldOlympicRace(state,context,command);
       if(!race?.locked||race.event!==edition.absoluteWeek||race.publicationId!==publication.id)return [];
       return edition.projects.flatMap(project=>race.lists[project.category].filter(row=>row.seat).map(row=>({
         projectId:project.id,entrantId:row.entrantId,kind,publicationId:race.publicationId,
+        ...(olympusSeason(context.circuit)?{athleteIds:row.athleteIds}:{}),
         sourceId:'revival02:games:'+race.start+'-'+race.through+':'+project.category+':'+row.seat+':'+row.position
       })));
     }

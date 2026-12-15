@@ -6,7 +6,7 @@ import { describeWeek, WEEKS_PER_SEASON } from '../../src/core/time.js';
 import { btn, html, labels } from './ui-parts.js';
 
 import { seasonArt,honourArt } from './career-art.js';
-const titles={champion:'冠军','runner-up':'亚军','world-first':'世界第一'};
+const titles={champion:'冠军','runner-up':'亚军',bronze:'铜牌','world-first':'世界第一'};
 const amount=value=>value>0 ? '<b class="reward-gain">+'+value+' 券</b>' : '';
 const date=({absoluteWeek})=>{
   const {season,weekOfSeason}=describeWeek(absoluteWeek);
@@ -112,15 +112,77 @@ function challenges(season,ended,committed) {
   }).join('')}</div>`;
 }
 
-function honours(rows) {
-  if (!rows.length) return '<p class="muted">正式赛事的冠亚军会记录在这里。</p>';
-  return `<ul class="reward-rows">${rows.map(row=>`<li><span class="reward-mark" aria-hidden="true">${honourArt(row)}</span>
-    <div><b>${html(row.label)}</b><small>${date(row.at)}${row.category?' · '+html(labels[row.category]):''}</small></div>
-    <span class="pill${row.title!=='runner-up'&&!row.voided?' gold':''}">${row.voided?'成绩已撤销':titles[row.title]}</span></li>`).join('')}</ul>`;
+// A historical pairing is identified by the award itself, not today's roster.
+// The dashboard is already ordered by settlement date; keep that order.
+export function honourBook(rows,athletes) {
+  const bySeason=new Map(),games=[],names=new Map(athletes.map(a=>[a.id,a.name]));
+  const medals={champion:'金牌','runner-up':'银牌',bronze:'铜牌'};
+  for (const row of rows) {
+    const {season}=describeWeek(row.at.absoluteWeek);
+    if (!bySeason.has(season)) bySeason.set(season,[]);
+    bySeason.get(season).push(row);
+    if (!row.voided && row.level==='olympics' && Object.hasOwn(medals,row.title)) games.push(row);
+  }
+  const list=key=>key==='games'?games:bySeason.get(key)??[];
+  const entry=row=>{
+    const people=(row.athleteIds??[]).map(id=>names.get(id)).filter(Boolean);
+    const place=row.level==='olympics'?medals[row.title]??titles[row.title]:titles[row.title];
+    return `<li><span class="reward-mark" aria-hidden="true">${honourArt(row)}</span>
+      <div><b>${html(row.label)}</b>${people.length?`<span class="honour-names">${html(people.join(' / '))}</span>`:''}
+      <small>${date(row.at)}${labels[row.category]?' · '+html(labels[row.category]):''}</small></div>
+      <span class="pill${!['runner-up','bronze'].includes(row.title)&&!row.voided?' gold':''}">${row.voided?'成绩已撤销':html(place)}</span></li>`;
+  };
+  return {seasons:[...bySeason.keys()],medals:games.length,count:key=>list(key).length,
+    page:key=>`<ul class="reward-rows">${list(key).map(entry).join('')}</ul>`};
 }
 
-export function rewardsView(trial) {
+// Do not mount years of hidden pixel medals on the challenge screen. Release
+// old rows on close and retain only the selected page until this view exits.
+export function mountRewards(host,trial) {
   const dashboard=readRewardDashboard(trial.state);
+  host.innerHTML=rewardsView(trial,dashboard,true);
+  const panel=host.querySelector('[data-honour-book]');
+  if (!panel || !dashboard.honours.length) return;
+  const outlet=panel.querySelector('[data-awards]');
+  const caption=panel.querySelector('[data-season-caption]');
+  const [past,next,games]=panel.querySelectorAll('button');
+  let book,index=0,olympic=false;
+  const render=()=>{
+    if (!panel.open) { outlet.replaceChildren(); return; }
+    book??=honourBook(dashboard.honours,trial.state.development.career.entities.athletes);
+    const key=olympic?'games':book.seasons[index];
+    for (const [button,target] of [[past,index+1],[next,index-1]]) {
+      button.hidden=olympic || book.seasons.length<2;
+      const season=book.seasons[target];
+      button.setAttribute('aria-disabled',String(!season));
+      button.setAttribute('aria-label',season?'查看第 '+season+' 季':button===past?'已到最早一季':'已到最近一季');
+    }
+    games.hidden=!book.medals;
+    games.textContent=olympic?'按赛季':'奥运 '+book.medals;
+    games.setAttribute('aria-label',olympic?'返回第 '+book.seasons[index]+' 季':'查看历届奥运奖牌 '+book.medals+' 枚');
+    caption.textContent=olympic?'历届奥运 · '+book.medals+' 枚':'第 '+key+' 季 · '+book.count(key)+' 项';
+    outlet.innerHTML=book.page(key);
+  };
+  panel.addEventListener('toggle',render);
+  for (const [button,step] of [[past,1],[next,-1]]) button.addEventListener('click',()=>{
+    if (book?.seasons[index+step]) { index+=step; render(); }
+  });
+  games.addEventListener('click',()=>{olympic=!olympic;render();});
+}
+
+function honours(rows,trial,defer) {
+  if (!rows.length) return '<p class="muted">正式赛事的奖牌会记录在这里。</p>';
+  if (!defer) {
+    const book=honourBook(rows,trial.state.development.career.entities.athletes);
+    return book.seasons.map(book.page).join('');
+  }
+  return `<div class="honour-tools">
+    <button type="button" hidden>‹</button><b aria-live="polite" data-season-caption></b>
+    <button type="button" hidden>›</button><button type="button" hidden></button>
+  </div><div data-awards></div>`;
+}
+
+export function rewardsView(trial,dashboard=readRewardDashboard(trial.state),defer=false) {
   if (!dashboard) return `<section class="card stack"><h1>赛季与荣誉</h1><p>完成俱乐部成立和开局引导后开启。</p>
     ${btn('nav','返回首页','primary','data-tab="home"')}</section>`;
   const {season,nextRewardIn,balance}=dashboard;
@@ -136,8 +198,8 @@ export function rewardsView(trial) {
     <details class="card"><summary>最近到账</summary>${awards(dashboard.recent,'本阶段还没有奖励到账。')}</details>
     <details class="card"><summary>生涯成就 <span class="pill">${dashboard.achievements.length}</span></summary>
       ${awards(dashboard.achievements,'从正式参赛、训练及签约开始积累成就。')}</details>
-    <details class="card"><summary>荣誉殿堂 <span class="pill">${dashboard.honours.length}</span></summary>
-      ${honours(dashboard.honours)}</details>
+    <details class="card" data-honour-book><summary>荣誉殿堂 <span class="pill">${dashboard.honours.length}</span></summary>
+      ${honours(dashboard.honours,trial,defer)}</details>
     ${dashboard.previousSeasons.length ? `<details class="card"><summary>往季挑战</summary><ul class="fact">${dashboard.previousSeasons.toReversed().map(row=>
       `<li>第 ${row.season} 赛季 · ${row.goals.filter(goal=>goal.completedAt).length}/6</li>`).join('')}</ul></details>` : ''}
     ${ended?'':btn('nav','前往新秀招募','primary','data-tab="recruitment"')}</section>`;

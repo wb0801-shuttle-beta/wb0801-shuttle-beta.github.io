@@ -7,7 +7,7 @@ import { DOUBLES_PLANS } from '../match/doubles-court.js';
 import { adjustTactics, MATCH_STATE_VERSION } from '../match/engine.js';
 import { DOUBLES_RULESET_ID, LAWS } from '../match/rules.js';
 import { terminalBank } from './terminal-bank.js';
-import { acceptTransaction, proposeTransaction } from '../core/transactions.js';
+import { applyCurrentTransaction, entityFor, receiptById, receiptsForMatch } from '../core/transactions.js';
 import { commandKey, isMatchControl, isMatchTactic, normalizeCommand, sameCommand } from '../core/transaction-data.js';
 import { isMatchRuling, rulingBoundary, terminalRuling } from '../core/match-rulings.js';
 import { createMatchLoad, restoreMatchLoad } from './match-load.js';
@@ -26,17 +26,17 @@ function readCheckpoint(value) {
 
 function boundToCareer(career, checkpoint) {
   const { state, prefix } = checkpoint;
-  const match = career.entities.matches.find(item => item.id === state.matchId);
-  const event = career.entities.events.find(item => item.id === match?.eventId);
+  const match = entityFor(career,'matches',state.matchId);
+  const event = entityFor(career,'events',match?.eventId);
   return event?.absoluteWeek === state.absoluteWeek && match.category === state.category &&
     event.rulesetId === state.rulesetId && event.parametersId === state.parametersId &&
     same(career.settlement?.seedContext, state.seedContext) &&
     same(match.entryIds, [...new Set(prefix.players.map(row => row.entryId))]) &&
     prefix.players.every(row => {
-      const { entrant } = career.entities.registrations.find(item => item.id === row.entryId) ?? {};
+      const { entrant } = entityFor(career,'registrations',row.entryId) ?? {};
       return entrant?.kind === 'athlete' ? row.athleteId === entrant.id && row.pairId === null :
         entrant?.kind === 'pair' && row.pairId === entrant.id &&
-        career.entities.pairs.find(item => item.id === entrant.id)?.athleteIds.includes(row.athleteId);
+        entityFor(career,'pairs',entrant.id)?.athleteIds.includes(row.athleteId);
     });
 }
 
@@ -60,7 +60,7 @@ export function readConfirmedMatchBoundary(snapshot, matchId) {
   const { state: initial, collector } = readCheckpoint(load.checkpoint);
   const task = career.settlement.tasks.find(row => row.id === initial.taskId);
   if (initial.matchId !== matchId || !same(task?.cursor, initial.rng)) throw new RangeError('unconfirmed load cursor');
-  const matchReceipts = career.settlement.receipts.filter(row => row.command.matchId === matchId);
+  const matchReceipts = receiptsForMatch(career,matchId);
   const previous = load.receipts.at(-1);
   const physicalIndex = matchReceipts.findLastIndex(row => !isMatchControl(row.command));
   const m1 = matchReceipts[physicalIndex];
@@ -140,7 +140,7 @@ function replayEvidence(careerId, matchId, load, receipts) {
 
 export function validateMatchLoadHistory(snapshot, matchId) {
   const { career } = snapshot, load = snapshot.loads[matchId];
-  const savedReceipts = career.settlement.receipts.filter(row => row.command.matchId === matchId);
+  const savedReceipts = receiptsForMatch(career,matchId);
   const origin = load?.origin ?? (load?.checkpoint.state.seq === 0 ? load.checkpoint : null);
   const invalid = () => { throw new RangeError('invalid match load history'); };
   if (!origin || !boundToCareer(career, origin) || savedReceipts[0]?.command.type !== 'start-match') invalid();
@@ -239,7 +239,7 @@ export function findConfirmedMatchLoad(snapshot, m1Receipt) {
 export function prepareLoadSegment(snapshot, matchId, { transactionId, revision, stop = 'draw-limit', capture = false }) {
   if (!stops.includes(stop) || typeof capture !== 'boolean') throw new TypeError('invalid match segment options');
   const { career } = snapshot, load = snapshot.loads[matchId];
-  const match = career.entities.matches.find(row => row.id === matchId);
+  const match = entityFor(career,'matches',matchId);
   if (match?.status !== 'live') throw new RangeError('match is ' + match?.status);
   const { initial, collector, boundary } = readConfirmedMatchBoundary(snapshot, matchId);
   if (awaitingMedicalReview(load, initial)) throw new RangeError('match requires a confirmed medical review');
@@ -277,7 +277,7 @@ export function prepareLoadSegment(snapshot, matchId, { transactionId, revision,
 
 export function commitLoadTactic(snapshot, matchId, { side, template, transactionId, revision, expectedSeq }) {
   const { career } = snapshot, current = snapshot.loads[matchId]?.checkpoint.state;
-  const existing = career.settlement.receipts.find(row => row.transactionId === transactionId);
+  const existing = receiptById(career,transactionId);
   const seq = expectedSeq ?? current?.seq;
   if (existing) {
     const command = existing.command;
@@ -285,7 +285,7 @@ export function commitLoadTactic(snapshot, matchId, { side, template, transactio
       command.template === template && (expectedSeq === undefined || expectedSeq === command.seq)
       ? { status: 'already-processed', revision: existing.revision } : reject('transaction-conflict');
   }
-  const confirmed = career.settlement.receipts.find(row => isMatchTactic(row.command) &&
+  const confirmed = receiptsForMatch(career,matchId).find(row => isMatchTactic(row.command) &&
     row.command.matchId === matchId && row.command.seq === seq && row.command.side === side);
   if (confirmed) return confirmed.command.template === template
     ? { status: 'already-processed', revision: confirmed.revision } : reject('tactic-conflict');
@@ -293,7 +293,7 @@ export function commitLoadTactic(snapshot, matchId, { side, template, transactio
   let next, collector;
   try {
     const live = readConfirmedMatchBoundary(snapshot, matchId);
-    if (career.entities.matches.find(row => row.id === matchId)?.status !== 'live' ||
+    if (entityFor(career,'matches',matchId)?.status !== 'live' ||
         awaitingMedicalReview(snapshot.loads[matchId], live.initial)) return reject('match-awaiting-ruling');
     if (!live.boundary) return reject('missing-tactic-boundary');
     collector = live.collector;
@@ -303,10 +303,8 @@ export function commitLoadTactic(snapshot, matchId, { side, template, transactio
   }
   const command = { type: 'set-match-tactic', matchId, rulesetId: next.rulesetId, parametersId: next.parametersId,
     fromDraw: next.rng.draws, seq: next.seq, timeMs: next.timeMs, side, template };
-  const proposal = proposeTransaction(career, { careerId: career.careerId, transactionId, parentRevision: career.revision,
-    revision, command });
-  if (proposal.status !== 'candidate') return proposal;
-  const accepted = acceptTransaction(career, proposal.proposal);
+  const accepted = applyCurrentTransaction(career, { careerId: career.careerId, transactionId, parentRevision: career.revision,
+    revision, command },snapshot.tournamentExecution);
   if (accepted.status !== 'accepted') return accepted;
   const load = { ...snapshot.loads[matchId], checkpoint: collector.checkpoint(next) };
   return { status: 'accepted', revision, snapshot: { ...snapshot, career: accepted.state,
@@ -316,17 +314,33 @@ export function commitLoadTactic(snapshot, matchId, { side, template, transactio
 // The adapter replaces one isolated whole snapshot. This sample deliberately
 // exposes an unconfirmed-write result. A retry resolves it from the receipt.
 export function submitLoadSegment(adapter, segment) {
-  const before = adapter.read(), { career } = before;
+  return applySegment(adapter.read(), segment, next => adapter.write(next), false);
+}
+
+// The fresh segment is generated and applied synchronously, without crossing
+// an untrusted adapter or taking result data from the caller. Captured view
+// data must never alias the authoritative checkpoint, even in this fast path.
+export function advanceLoadSegment(before, matchId, options) {
+  const segment = prepareLoadSegment(before, matchId, options);
+  let snapshot = before;
+  const result = applySegment(before, segment, next => { snapshot = next; }, true);
+  if (result.status !== 'accepted' || !segment.batches) return { ...result, snapshot };
+  const clip = { initial: segment.initial, state: structuredClone(segment.checkpoint.state), batches: segment.batches };
+  return { ...result, snapshot, clip };
+}
+
+function applySegment(before, segment, write, local) {
+  const { career } = before;
   if (career.careerId !== segment.careerId) return reject('wrong-career');
   const { value: command, error } = normalizeCommand(career.careerId, segment.command);
   if (error || !['checkpoint-match', 'complete-match'].includes(command?.type)) return reject('invalid-load-command');
   const row = before.loads[command.matchId];
   if (!row || !segment.checkpoint?.state) return reject('missing-load-checkpoint');
   const key = commandKey(career.careerId, command);
-  const m1Receipts = career.settlement.receipts;
-  const byId = m1Receipts.find(receipt => receipt.transactionId === segment.transactionId);
+  const byId = receiptById(career,segment.transactionId);
   if (byId && commandKey(career.careerId, byId.command) !== key) return reject('transaction-conflict');
-  const m1Receipt = m1Receipts.find(receipt => commandKey(career.careerId, receipt.command) === key);
+  const m1Receipt = receiptsForMatch(career,command.matchId).find(receipt =>
+    commandKey(career.careerId, receipt.command) === key);
   const known = row.receipts.find(receipt => receipt.key === key);
   const proof = matchProof(segment.fromSeq, segment.checkpoint, command.boundary);
   if (known || m1Receipt) {
@@ -344,7 +358,7 @@ export function submitLoadSegment(adapter, segment) {
   try {
     // Validate only the proposed deterministic slice against the confirmed
     // joint checkpoint. A legal-looking RNG cursor alone cannot authorize totals.
-    expected = prepareLoadSegment(before, command.matchId, { ...segment, capture: false });
+    expected = local ? segment : prepareLoadSegment(before, command.matchId, { ...segment, capture: false });
   } catch {
     return reject('invalid-load-checkpoint');
   }
@@ -356,9 +370,7 @@ export function submitLoadSegment(adapter, segment) {
   const { state } = checkpoint;
   const request = { careerId: segment.careerId, transactionId: segment.transactionId,
     parentRevision: segment.parentRevision, revision: segment.revision, command };
-  const proposal = proposeTransaction(career, request);
-  if (proposal.status !== 'candidate') return proposal;
-  const accepted = acceptTransaction(career, proposal.proposal);
+  const accepted = applyCurrentTransaction(career,request,local);
   if (accepted.status !== 'accepted') return accepted;
   const storedTask = accepted.state.settlement.tasks.find(task => task.id === state.taskId);
   if (!same(storedTask?.cursor, state.rng)) return reject('cursor-proof-conflict');
@@ -378,7 +390,7 @@ export function submitLoadSegment(adapter, segment) {
       ? { origin: row.origin ?? structuredClone(row.checkpoint) } : {}), summary,
     ...(row.medical ? { medical: row.medical } : {}), ...(row.rulings ? { rulings: row.rulings } : {}) } };
   try {
-    adapter.write({ ...before, career: accepted.state, loads, ...(week ? { week } : {}) });
+    write({ ...before, career: accepted.state, loads, ...(week ? { week } : {}) });
   } catch {
     return { status: 'unconfirmed-write' };
   }

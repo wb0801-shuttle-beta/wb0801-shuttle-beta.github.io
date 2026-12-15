@@ -33,9 +33,9 @@ function careerSummary(rankings,honours) {
   const current=best('current');
   const rank=current??best('best');
   const position=rank?labels[rank.category]+(current?' · 当前第 '+current.current.position:' · 最高第 '+rank.best.position)+' 名':'';
-  const totals=['champion','runner-up'].flatMap((kind,i)=>{
+  const totals=['champion','runner-up','bronze'].flatMap((kind,i)=>{
     const count=honours.filter(row=>row.kind===kind&&!row.voidedAt).length;
-    return count?[(i?'亚军 ':'冠军 ')+count]:[];
+    return count?[['冠军 ','亚军 ','铜牌 '][i]+count]:[];
   });
   return position||totals.length ? `<span class="player-record">${position?`<b>${position}</b>`:''}
     ${totals.length?`<span>${totals.join(' · ')}</span>`:''}</span>` : '';
@@ -68,7 +68,7 @@ export function playerCard({athlete,specialties},{prospect,week,deadline,signatu
       ${mark}${age?`<small class="player-age">${age}${prospect.storyId?' · 好友':''}</small>`:''}</span>
     <${title} class="tile-name">${prospect?'':`<span class="player-flag"><span data-association="${html(pid)}" hidden></span></span>`}<span>${name}</span>${sex}</${title}>
     ${body?`<span class="player-body">${html(body)}</span>`:''}
-    <span class="player-specialty">${scope}${events||'暂无记录'}</span>
+    ${events||known||prospect?`<span class="player-specialty">${scope}${events||'暂无记录'}</span>`:''}
     <span class="player-stats"><span>能力 <b>${rating??'未记录'}</b></span>${estimate?`<span>潜力估计 <b>${estimate}</b></span>`:''}</span>
     ${prospect?`<small class="player-deadline">${html(deadline)}到期</small>`:careerSummary(rankings,honours)}
   </${node}>`;

@@ -10,7 +10,7 @@ export function olympicWindow(week){
   return week<start||week>event?null:{season,start,cut,event};
 }
 
-function settleSeats(rows,category,entities,restrictions,week,continent){
+export function settleSeats(rows,category,entities,restrictions,week,continent,availability=null){
   const players=new Map(entities.athletes.map(p=>[p.id,p]));
   const flags=new Map(entities.associations.map(a=>[a.id,a.code]));
   const pairs=new Set(entities.pairs.filter(p=>p.status==='active').map(p=>p.id));
@@ -23,7 +23,7 @@ function settleSeats(rows,category,entities,restrictions,week,continent){
     const region=code&&continent(code);
     const reason=!region||members.some(p=>p?.associationId!==associationId)?'association':
       members.some(p=>p.status!=='active'||blocked.has(p.id))||doubles&&!pairs.has(row.entrantId)?'unavailable':
-      row.tournaments<2?'minimum':null;
+      row.tournaments<2?'minimum':availability?.(row)??null;
     return {...row,associationId,region,reason,seat:null};
   });
   const perAssociation=new Map(),regions=new Set(),used=new Set();

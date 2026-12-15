@@ -3,7 +3,7 @@ import { commandKey, matchTaskId, exact, isRecord } from '../core/transaction-da
 import { checkTransactionRevision, validTransactionEnvelope } from '../core/transaction-revision.js';
 import { deriveTaskStream } from '../core/random.js';
 import { isClock, proposeCommit } from '../core/time.js';
-import { openDevelopmentWeek, prepareDevelopmentClose, submitDevelopmentClose, transitionDevelopmentPopulation, validateDevelopmentSnapshot } from '../training/development-week.js';
+import { openDevelopmentWeek, closeCurrentDevelopment, transitionDevelopmentPopulation, validateDevelopmentSnapshot } from '../training/development-week.js';
 import { createIndividualDraw } from './draw.js';
 import { confirmGroupTable, scoreDifferences } from './groups.js';
 import { confirmDrawProgress, projectDraw } from './individual-results.js';
@@ -148,10 +148,42 @@ function validMatchAction(action) {
     Object.keys(action).every(field => field === 'kind' || fields.flat().includes(field));
 }
 
+// Use a membership test for the common, fresh-controller case only. On any
+// possible retry look up the actual stored command, including its current
+// payload. No command, proof or result is derived from this index.
+const heads=new WeakMap(),sealed=new WeakSet();
+function appendReceipt(rows,receipt){
+  const previous=heads.get(rows);
+  const index=previous??{tokens:new Set(),parents:new Set()};
+  function insert(row){
+    if(!sealed.has(row)){
+      // A frozen imported shell can have cold fields (especially proof).
+      // Index only its three concrete identity columns; never expand proof.
+      if(!Object.isFrozen(row)||!['transactionId','revision','parentRevision'].every(
+        key=>typeof Object.getOwnPropertyDescriptor(row,key)?.value==='string'))row=Object.freeze({...row});
+      sealed.add(row);
+    }
+    index.tokens.add(row.transactionId);
+    index.tokens.add(row.revision);
+    index.parents.add(row.parentRevision);
+    return row;
+  }
+  const next=previous?[...rows]:rows.map(insert);
+  // Move, do not alias, the index: retries on older heads must not see any
+  // child receipts. Unindexed and branched heads use the original scan.
+  if(previous)heads.delete(rows);
+  next.push(insert(receipt));
+  heads.set(next,index);
+  return Object.freeze(next);
+}
+
 function previousReceipt(state, request) {
-  const known = state.receipts.find(receipt => receipt.transactionId === request.transactionId);
+  const index=heads.get(state.receipts);
+  const known = (!index||index.tokens.has(request.transactionId))&&
+    state.receipts.find(receipt => receipt.transactionId === request.transactionId);
   if (known) return known.parentRevision === request.parentRevision && known.revision === request.revision && same(known.command, request.command)
     ? { status: 'already-processed', revision: known.revision } : reject('transaction-conflict');
+  if(index&&!index.parents.has(request.parentRevision))return null;
   const semantic = state.receipts.find(receipt => receipt.parentRevision === request.parentRevision && same(receipt.command, request.command));
   return semantic ? { status: 'already-processed', revision: semantic.revision } : null;
 }
@@ -161,8 +193,16 @@ function authorization(context, field, check) {
   return rows.length === 1 ? rows[0] : null;
 }
 
-function withdrawn(state, target, participantId) {
-  const registered = state.registration.entries.find(entry => entry.participant?.id === participantId);
+// One short-lived membership check per draw update. Old, still-locked
+// entries only contribute a scalar status. Exact duplicate/malformed
+// inputs retain the original first-participant resolution on a hit.
+function withdrawalIds(registration){
+  const ids=new Set();
+  for(const entry of registration.entries)if(entry.status==='withdrawn')ids.add(entry.participant?.id);
+  return ids;
+}
+function withdrawn(state, target, participantId, ids) {
+  const registered = (!ids||ids.has(participantId))&&state.registration.entries.find(entry => entry.participant?.id === participantId);
   return registered?.status === 'withdrawn' || state.withdrawals.some(row => row.editionId === target.editionId &&
     (row.participantId === participantId || row.scope === 'edition' && target.participants.find(person => person.id === participantId)
       ?.athleteIds.some(id => row.athleteIds.includes(id))));
@@ -351,8 +391,9 @@ function publish(state, request, context, target, current, at) {
     registration = promoted.state;
     reserveEvidence = promoted.reserveEvidence;
   }
+  const withdrawnEntries=withdrawalIds(registration);
   const participants = registration.entries.filter(row => row.status === 'locked' && row.application.projectId === project.id)
-    .map(row => row.participant).filter(row => !withdrawn({ ...state, registration }, { editionId: edition.id, participants: [row] }, row.id));
+    .map(row => row.participant).filter(row => !withdrawn({ ...state, registration }, { editionId: edition.id, participants: [row] }, row.id,withdrawnEntries));
   const ids = new Set(participants.map(row => row.id));
   if (state.rankings && edition.eligibility.ranking !== 'none' && !state.rankings.publications.some(pub =>
     pub.week === edition.eligibility.rankingDateWeek && pub.week <= state.clock.absoluteWeek)) return reject('ranking-cutoff-not-published');
@@ -403,7 +444,8 @@ function submitWithdrawal(state, request, context, target, draw, at) {
   const rows = state.registration.entries.filter(entry => entry.status === 'locked' && entry.editionId === target.edition.id &&
     (entry.id === registration.id || approval.scope === 'edition' && entry.athleteIds.some(id => affected.includes(id)) &&
       !latestDraw(state, entry.application.projectId)?.finish && !projectResolution(state, entry.application.projectId)));
-  if (state.draws.some(row => Object.values(row.matches).some(match => active(match.status) &&
+  if (state.draws.some(row => !(row.finish&&row.plan.absoluteWeek<state.clock.absoluteWeek) &&
+      Object.values(row.matches).some(match => active(match.status) &&
       match.task.entries.some(entry => rows.some(affectedEntry => affectedEntry.participant.id === entry.id))))) return reject('live-participant');
   const recorded = closeEntries(state, request, context, target.edition, rows, approval.sourceId);
   if (recorded.status === 'rejected') return recorded;
@@ -534,11 +576,13 @@ function performMatch(state, request, target, current, capture, at) {
   if (kind === 'start' ? slot.status !== 'ready' : kind !== 'ruling' && slot.status !== 'live') return reject('slot-status-conflict');
   const task = current.matches[slot.key]?.task ?? taskFor(target, current, slot);
   const people = task.entries.flatMap(entry => entry.athleteIds);
-  if (slot.status === 'ready' && state.draws.some(row => Object.values(row.matches).some(match => active(match.status) &&
+  if (slot.status === 'ready' && state.draws.some(row => !(row.finish&&row.plan.absoluteWeek<state.clock.absoluteWeek) &&
+      Object.values(row.matches).some(match => active(match.status) &&
       match.task.entries.some(entry => entry.athleteIds.some(id => people.includes(id)))))) return reject('athlete-already-playing');
-  const absent = task.entries.map((entry, side) => withdrawn(state, current.plan, entry.id) || current.unavailable.includes(entry.id)
-    ? side : null).filter(side => side !== null);
   const ruling = command.action.ruling;
+  const checkPresence=slot.status==='ready'||(ruling?.kind==='cancelled'&&ruling.reason==='no-eligible-entrants');
+  const absent = checkPresence?task.entries.map((entry, side) => withdrawn(state, current.plan, entry.id) || current.unavailable.includes(entry.id)
+    ? side : null).filter(side => side !== null):[];
   if (ruling?.kind === 'cancelled' && ruling.reason === 'event-cancelled') return reject('edition-cancellation-requires-edition-command');
   if (ruling?.kind === 'cancelled' && ruling.reason === 'no-eligible-entrants' && (slot.status !== 'ready' || absent.length !== 2)) {
     // A player may be injured in a parallel discipline after both draws were
@@ -610,9 +654,9 @@ function advanceWeek(state, request, context) {
   try {
     if (!snapshot.activity) snapshot = openDevelopmentWeek(snapshot,world ? { plans:aiTraining(state,context) } : undefined);
     const trainingSupport = managementTraining(state);
-    const proposal = prepareDevelopmentClose(snapshot, request, trainingSupport);
-    const committed = submitDevelopmentClose({ read: () => snapshot, write: value => { snapshot = value; } }, proposal, trainingSupport);
+    const committed = closeCurrentDevelopment(snapshot, request, trainingSupport);
     if (committed.status !== 'accepted') return reject(committed.code ?? committed.status);
+    snapshot=committed.snapshot;
   } catch (error) { return reject('week-close-rejected', error.message); }
   const expiry=state.program?.operations ? endClubTerms(snapshot,state.program) : null;
   if (expiry) snapshot=expiry.snapshot;
@@ -654,9 +698,12 @@ function settleProgress(state, next, at) {
   const teamCompetitions = opening && openTeamWeek(candidate, opening.at);
   if (!next.patch.draws && !next.patch.withdrawals && !opening) return next;
   const lifecycle = [];
-  const draws = candidate.draws.map(record => {
-    if (record !== latestDraw(candidate, record.plan.projectId) || record.finish || record.resolution ||
-        (!(opening && record.plan.absoluteWeek === week) && !next.patch.withdrawals && state.draws.includes(record))) return record;
+  let withdrawnEntries;
+  const draws = candidate.draws.map((record,index) => {
+    if (record.finish || record.resolution ||
+        (!(opening && record.plan.absoluteWeek === week) && !next.patch.withdrawals &&
+          (state.draws[index]===record || state.draws.includes(record))) ||
+        record !== latestDraw(candidate, record.plan.projectId)) return record;
     const groupStage = record.plan.stages[0];
     const retired = groupStage.kind === 'group' ? Object.values(record.matches).flatMap(row => {
       const ruling = row.outcome?.lastOfficialRuling;
@@ -664,7 +711,8 @@ function settleProgress(state, next, at) {
         (ruling.kind === 'retirement-in-match' || ruling.reason === 'disqualification')
         ? [row.task.participantIds[ruling.side]] : [];
     }) : [];
-    const unavailable = record.plan.participants.filter(row => withdrawn(candidate, record.plan, row.id) || retired.includes(row.id))
+    withdrawnEntries??=withdrawalIds(candidate.registration);
+    const unavailable = record.plan.participants.filter(row => withdrawn(candidate, record.plan, row.id,withdrawnEntries) || retired.includes(row.id))
       .map(row => row.id);
     const eligibility = same(record.unavailable, unavailable) ? record : { ...record, unavailable };
     const progress = record.plan.absoluteWeek === week ? confirmDrawProgress(eligibility, opening?.at ?? at) :
@@ -692,9 +740,17 @@ function plan(state, raw, context, capture) {
   if ((official || officialTeam || command.type === 'ranking') && context.authority !== 'tournament-official') return reject('official-required');
   const known = previousReceipt(state, request);
   if (known) return known;
-  const revisionError = checkTransactionRevision(state, state.receipts, request);
+  const index=heads.get(state.receipts);
+  const revisionError = checkTransactionRevision(state,index&&!index.tokens.has(request.revision)?
+    [state.receipts[0]]:state.receipts,request);
   if (revisionError) return reject(revisionError);
-  context=scopedWorldContext(state,context);
+  // Do not rerun global qualification/lineup selection during every stroke,
+  // training confirmation, or club edit. Commands that admit, authorize,
+  // publish, or settle entries still use the full current official context.
+  const local=command.type.startsWith('club-')||command.type.startsWith('m7-')||command.type.startsWith('r-')||
+    ['match','advance-week','team-training','training-plan','reward-enable','legacy-retire','legacy-join'].includes(command.type)||
+    command.type==='team'&&command.action.kind==='child';
+  if(!local)context=scopedWorldContext(state,context,command);
   if (state.program) context={...context,managedAthleteIds:controlledAthletes(state,context)};
   const timing = proposeCommit(state.clock);
   let next;
@@ -773,30 +829,47 @@ export function readIndividualProject(state, projectId) {
     startedAt: current?.startedAt ?? null, finalDecision: current?.finish ?? null, resolution: resolution ?? null });
 }
 
-export function proposeIndividual(state, request, context = {}) {
+function planFresh(state, request, context, capture) {
   // Gate fresh retirements only. Existing receipts must still verify through
   // acceptIndividual, including retirements confirmed by older clients.
   if (request?.command?.type==='legacy-retire' && state?.program && managementEnded(state) &&
       validTransactionEnvelope(request) && request.careerId===state.careerId) {
     return previousReceipt(state,request) ?? reject('club-career-ended');
   }
-  const result = plan(state, request, context, false);
+  return plan(state, request, context, capture);
+}
+
+export function proposeIndividual(state, request, context = {}) {
+  const result = planFresh(state, request, context, false);
   return result.status === 'candidate' ? { status: result.status, proposal: result.proposal } : result;
 }
 
 // The preview scheduler needs a view of the next legal decision without
 // running a second disposable simulation. It may only use this as a proposal:
 // acceptIndividual still recomputes and verifies each receipt at submission.
-function plannedState(state,result) {
+function plannedState(state,result,indexed=false) {
   const { request: { transactionId, parentRevision, revision, command }, at, proof } = result.proposal;
   const receipt = { transactionId, parentRevision, revision, command, at, proof };
-  return { ...state, ...result.next.patch, revision, clock: result.clock, receipts: [...state.receipts, receipt] };
+  const receipts=indexed?appendReceipt(state.receipts,receipt):[...state.receipts,receipt];
+  return { ...state, ...result.next.patch, revision, clock: result.clock, receipts };
 }
 
 export function projectIndividual(state,request,context={}) {
   if(request?.command?.type==='legacy-retire')return reject('invalid-week-operation');
   const result=plan(state,request,context,false);
-  return result.status==='candidate'?{status:'candidate',projected:plannedState(state,result)}:result;
+  return result.status==='candidate'?{status:'candidate',projected:plannedState(state,result,true)}:result;
+}
+
+// A fresh input is a command, not a receipt: no external proof or result is
+// accepted here. The engine computes the only possible output in this call.
+// Persisted proposals still go through acceptIndividual, including replay.
+export function applyFreshIndividual(state, request, context = {}, { capture = false } = {}) {
+  const result = planFresh(state, request, context, capture);
+  return result.status === 'candidate' ? publishPlan(state, result, capture,true) : result;
+}
+
+function publishPlan(state, result, capture,indexed=false) {
+  return { status: 'accepted', state: plannedState(state,result,indexed), ...(capture ? { clip: result.next.clip ?? null } : {}) };
 }
 
 export function acceptIndividual(state, proposal, context = {}, { capture = false } = {}) {
@@ -804,7 +877,7 @@ export function acceptIndividual(state, proposal, context = {}, { capture = fals
   const result = plan(state, proposal.request, context, capture);
   if (result.status !== 'candidate') return result;
   if (!same(result.proposal, proposal)) return reject('proposal-mismatch');
-  return { status: 'accepted', state: plannedState(state,result), ...(capture ? { clip: result.next.clip ?? null } : {}) };
+  return publishPlan(state, result, capture);
 }
 
 export function verifyIndividualLedger(saved, genesis, contextAt = () => ({})) {

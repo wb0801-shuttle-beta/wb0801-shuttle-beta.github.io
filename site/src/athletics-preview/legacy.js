@@ -1,3 +1,5 @@
+import {clubDraft,cashDraft} from './club-drafts.js';
+import {rankSample} from '../checkpoint/olympus-cold.js';
 import { CATEGORIES,createEntityId,isToken } from '../core/identity.js';
 import { STARTER_PARAMETERS,starterAllocation } from '../core/attributes.js';
 import { createDevelopmentState } from '../core/development.js';
@@ -67,7 +69,7 @@ function recordSources(state) {
   const titles=(state.rankings?.settlements??[]).flatMap(settlement=>{
     const edition=editions.get(settlement.editionId);
     if (!edition) return [];
-    return settlement.events.filter(row=>['champion','runner-up'].includes(row.kind)).map(row=>({
+    return settlement.events.filter(row=>['champion','runner-up','bronze'].includes(row.kind)).map(row=>({
       id:row.id,editionId:edition.id,entrantId:row.entrantId,athleteIds:row.athleteIds,category:row.category,
       level:edition.level,label:edition.name,at:settlement.at,kind:row.kind,representative:row.representative,
       voidedAt:rulings.find(rule=>rule.projectId===settlement.id && rule.participantId===row.participantId)?.at??null,
@@ -76,11 +78,29 @@ function recordSources(state) {
   return {players,pairs,matches,titles,publications:state.rankings?.publications??[],editions};
 }
 
-const standingsAt = (index, entrantId, category) => index.publications.flatMap(pub=> {
-  const row=pub.lists[category].find(entry=>entry.entrantId===entrantId);
-  return row ? [{position:row.position,week:pub.week,asOfWeek:pub.asOfWeek,sourceId:pub.id,points:row.points,
-    athleteIds:row.athleteIds}] : [];
-});
+// Position/points already have exact resident samples on closed pages.
+// Only the first best publication needs its original player-ID order.
+// No retained result cache: a withdrawal, new partner or new publication
+// must be reflected immediately, including weeks with simultaneous #1s.
+function playerStandings({publications},ids) {
+  const firstWeeks=new Set(),latest=publications.at(-1)?.week;
+  const ranking=CATEGORIES.flatMap(category=>[...ids].flatMap(entrantId=>{
+    let peak,position,numberOneWeeks=0,current=null;
+    for(const pub of publications) {
+      const row=rankSample(pub,category,entrantId);
+      if (!row) continue;
+      if (!peak||row.position<position) {peak=pub;position=row.position;}
+      if (row.position===1) {numberOneWeeks++;firstWeeks.add(pub.week);}
+      if (pub.week===latest) current=row.position;
+    }
+    if (!peak) return [];
+    const row=peak.lists[category].find(entry=>entry.entrantId===entrantId);
+    const best={position,week:peak.week,asOfWeek:peak.asOfWeek,sourceId:peak.id,points:row.points,
+      athleteIds:row.athleteIds};
+    return [{category,entrantId,best,numberOneWeeks,current}];
+  }));
+  return {ranking,numberOneWeeks:firstWeeks.size};
+}
 
 function pairRank(index,category,entrantId) {
   return index.publications.at(-1)?.lists[category].find(row=>row.entrantId===entrantId)?.position??null;
@@ -123,15 +143,7 @@ function recordsFor(index,athleteId) {
       winRate:decided?row.wins/decided:null,rival:row.played>=3 && row.wins>0 && row.losses>0 &&
         (row.important>0 || row.finals>0 || row.played>=5)};
   }).sort((a,b)=>Number(b.rival)-Number(a.rival)||b.played-a.played||b.important-a.important||byId(a.id,b.id));
-  const ranking=CATEGORIES.flatMap(category=>[...ids].flatMap(entrantId=>{
-    const history=standingsAt(index,entrantId,category);
-    if (!history.length) return [];
-    const best=history.reduce((a,b)=>b.position<a.position?b:a);
-    return [{category,entrantId,best,numberOneWeeks:history.filter(row=>row.position===1).length,
-      current:history.at(-1).week===index.publications.at(-1).week?history.at(-1).position:null}];
-  }));
-  const numberOneWeeks=new Set(index.publications.filter(pub=>CATEGORIES.some(category=>
-    pub.lists[category].some(row=>row.position===1&&ids.has(row.entrantId)))).map(pub=>pub.week)).size;
+  const {ranking,numberOneWeeks}=playerStandings(index,ids);
   const wins=performances.filter(row=>row.won===true).length;
   const losses=performances.filter(row=>row.won===false).length;
   const honours=index.titles.filter(row=>row.athleteIds.includes(athleteId)).toReversed();
@@ -320,7 +332,7 @@ function addSuccessor(state,request,at) {
   const option=successionOpportunity(state);
   if (!option || option.reason) return {status:'rejected',code:option?.reason??'legacy-unavailable'};
   const {program,development}=state, {profile,ratings}=request.command;
-  const career=structuredClone(development.career);
+  const career=clubDraft(development.career,{append:['athletes','contracts']});
   const club=career.entities.clubs.find(row=>row.id===program.clubId);
   const athleteId=createEntityId(career.careerId,'athlete',career.nextSerial.athlete++);
   const contractId=createEntityId(career.careerId,'contract',career.nextSerial.contract++);
@@ -339,7 +351,7 @@ function addSuccessor(state,request,at) {
     athletes:[...development.development.athletes,tracked].sort((a,b)=>byId(a.athleteId,b.athleteId))},
     ...(development.development.receipts.length?{populationChange:{...population,entered:[...population.entered,athleteId]}}:{})};
   validateDevelopmentSnapshot(snapshot,{verifyTaskReplay:false});
-  const finance=structuredClone(program.finance),ledgerId=bookCash(finance,-option.fee,'recruitment',at,contractId);
+  const finance=cashDraft(program.finance),ledgerId=bookCash(finance,-option.fee,'recruitment',at,contractId);
   const legacy=program.legacy??{rules:LEGACY_RULES,retired:[]};
   const record={athleteId,predecessorId:option.predecessor.id,look,contractId,at};
   return {patch:{development:snapshot,program:{...program,finance,
@@ -357,7 +369,7 @@ export function applyLegacyCommand(state,request,at) {
   const blocked=retirementAvailability(state,athleteId);
   if (blocked) return {status:'rejected',code:blocked};
   const {program,development}=state;
-  const career=structuredClone(development.career);
+  const career=clubDraft(development.career);
   const legacy=program.legacy??{rules:LEGACY_RULES,retired:[]};
   const history=readCareerRecords(state,athleteId);
   const settledRows=history.performances.filter(row=>row.winner!==null);
@@ -367,7 +379,7 @@ export function applyLegacyCommand(state,request,at) {
       return effect ? [{absoluteWeek:row.absoluteWeek,ratings:effect.ratings}] : [];
     }),
     rankingHighs:history.ranking.map(row=>({category:row.category,rank:row.best.position,absoluteWeek:row.best.week,sourceId:row.best.sourceId})),
-    honors:history.honours.filter(row=>!row.voidedAt).map(row=>({name:`${row.label} · ${row.kind==='champion'?'冠军':'亚军'}`,
+    honors:history.honours.filter(row=>!row.voidedAt).map(row=>({name:`${row.label} · ${row.kind==='champion'?'冠军':row.kind==='bronze'?'铜牌':'亚军'}`,
       absoluteWeek:row.at.absoluteWeek,sourceId:row.id})),
     record:settledRows.length?{wins:history.record.wins,losses:history.record.losses,sourceIds:settledRows.map(row=>row.id)}:null,
     opponents:history.opponents.filter(row=>row.athleteIds.length===1).map(row=>({athleteId:row.athleteIds[0],wins:row.wins,

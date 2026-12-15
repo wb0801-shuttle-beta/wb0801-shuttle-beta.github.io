@@ -257,11 +257,19 @@ function individualGroups({ careerId, seedContext, edition, project, participant
   const seededIds = seeds.map(row => row.participantId);
   const ids = [...seededIds, ...locked.map(row => row.id).filter(id => !seededIds.includes(id)).sort(order.compare)];
   const pools = planGroupRounds(group, ids, order.memberOf);
+  const bracket = groupElimination(main, pools.groups, group.advance);
+  // Only this policy has a losers' feed. Keep the terminal key and random
+  // stream of the gold final isolated from the extra match.
+  if (edition.level === 'olympics' && main.key === 'medals' && bracket.drawSize === 4) {
+    const [semis, final] = bracket.rounds;
+    const bronze = { key: 'medals-bronze', inputs: semis.slots.map(({key}) => ({kind:'loser', key})) };
+    bracket.rounds = [semis, {number:2, slots:[bronze]}, {...final, number:3}];
+  }
   return { id, version, projectId: project.id, editionId: edition.id, category: project.category, absoluteWeek: edition.absoluteWeek,
     rulesProfileId: edition.rulesProfileId, policyId: edition.rulesProfileId, rulesetId: project.rulesetId,
     parametersId: project.parametersId, ruleSourceIds: [...edition.ruleSourceIds], venue: { ...edition.venue },
     random: { algorithmId: RNG_ALGORITHM, initial, final: random.snapshot() }, participants: locked, seeds,
-    stages: [pools, groupElimination(main, pools.groups, group.advance)] };
+    stages: [pools, bracket] };
 }
 
 function qualifyFields(stage, entrants, ordering, random, separate) {

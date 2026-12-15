@@ -455,6 +455,14 @@ body:has(.club-scene) #notice:has(>.week-summary)+#reward-toast {
 .recruit-balance span { font-variant-numeric:tabular-nums; }
 .recruit-balance span:last-child { color:var(--au-ssr); }
 .recruitment-room .dialogue { background:var(--au-tint); }
+.recruitment-room :is(#r-pledge,.regular-pool) {
+  display:flex; gap:.14rem .5rem; align-items:center; flex-wrap:wrap;
+  justify-content:space-between; line-height:1.4;
+}
+.recruitment-room #r-pledge { margin-top:.27rem; color:var(--au-ssr); }
+.recruitment-room :is(#r-pledge,.regular-pool) small { font-size:.83rem; color:var(--muted); }
+.recruitment-room :is(#r-pledge,.regular-pool) strong { font-size:.96rem; font-weight:710; }
+.recruitment-room #r-pledge+.primary { margin-top:-.25rem; }
 .recruitment-room [data-action="r-special"] { box-shadow:inset 0 -3px var(--au-gold); background:#332e5d; }
 .recruitment-room [data-action="r-special"] + #r-draw { padding-top:.75rem; border-top:1px solid var(--border); }
 #r-draw .buttons { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }
@@ -464,6 +472,30 @@ body:has(.club-scene) #notice:has(>.week-summary)+#reward-toast {
   .recruit-hero h1 { font-size:1.23rem; }
   .recruit-hero .quiet { padding-inline:.3rem; }
   .recruit-balance>small { font-size:.76rem; }
+}
+/* Keep both choices above the controls on short phones. A help disclosure
+   still gets the whole row; the active draw stage has a separate layout. */
+@media(max-height:38rem) {
+  .content:has(>.recruitment-room) { padding-top:.4rem; }
+  .recruitment-room, .recruitment-room #r-draw { gap:.43rem; }
+  .recruitment-room { padding:.6rem; }
+  .recruitment-room .recruit-hero:has(.scout-deck) { min-height:auto; padding:.5rem; }
+  .recruitment-room .scout-deck { width:clamp(2.75rem,11vw,3.2rem); margin-top:.64rem; }
+  .recruitment-room .recruit-hero>div:first-child>small { margin-top:.12rem; }
+  .recruitment-room #r-pledge { margin-top:.08rem; }
+  .recruitment-room [data-action=r-special]+#r-draw { padding-top:.42rem; }
+}
+@media (min-width:37rem) and (max-height:32.5rem) {
+  .recruitment-room:has(>#r-draw):not(:has(>#recruit-help[open])) {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    align-items:center; align-content:start; gap:.42rem .85rem;
+  }
+  .recruitment-room:has(>#r-draw):not(:has(>#recruit-help[open])) .recruit-hero { grid-column:1; grid-row:1/3; align-self:stretch; }
+  .recruitment-room:has(>#r-draw):not(:has(>#recruit-help[open])) .recruit-balance { grid-column:1; grid-row:3; align-self:start; }
+  .recruitment-room:not(:has(>#recruit-help[open])) #r-pledge { grid-column:2; grid-row:1; }
+  .recruitment-room:not(:has(>#recruit-help[open])) #r-pledge+.primary { grid-column:2; grid-row:2; margin:0; }
+  .recruitment-room:not(:has(>#recruit-help[open])) #r-draw { grid-column:2; grid-row:1/4; }
+  .recruitment-room:not(:has(>#recruit-help[open])) #r-pledge~#r-draw { grid-row:3; }
 }
 .recruit-balance progress,.skill-meter meter { accent-color:var(--au-teal); }
 .skill-meter meter::-webkit-meter-optimum-value { background:var(--au-teal); }
@@ -916,13 +948,25 @@ body[data-screen=ranking] .ranking-title h1 { font-size:1.36rem; }
 @media (min-width:46rem) and (max-height:32.5rem) {
   .event-now .event-heading { padding-inline:.72rem; }
   .event-now .event-heading h2 { font-size:1.12rem; text-wrap:balance; }
-  .event-now .event-project:has(>.event-actions:nth-child(2):last-child>[data-action=entry-picker]:only-child) {
-    grid-template-columns:minmax(10rem,.7fr) minmax(0,1fr); column-gap:.8rem; align-items:center;
-  }
-  .event-now .event-project>.event-actions:nth-child(2):last-child:has(>[data-action=entry-picker]:only-child) {
-    grid-column:auto;
-  }
 }
+/* Multiple open disciplines share one set of rules. Keep the full-size hit
+   area beside the discipline, not a ladder of five full-width submit bars. */
+.event-now .event-project:has(>.event-actions:nth-child(2):last-child>[data-action=entry-picker]:only-child) {
+  grid-template-columns:minmax(5.6rem,1fr) minmax(0,1.5fr); gap:.5rem; align-items:center;
+}
+.event-now .event-project>.event-actions:nth-child(2):last-child:has(>[data-action=entry-picker]:only-child) {
+  grid-column:auto;
+}
+.event-now .event-project:has(>.event-actions:nth-child(2):last-child>[data-action=entry-picker]:only-child) .event-project-heading {
+  flex-wrap:wrap; justify-content:start; gap:.14rem .44rem;
+}
+.event-now .event-body>.event-entry-note + .event-project { margin-top:.42rem; }
+.event-now .event-project-heading:has(>.entry-options) { flex-wrap:wrap; }
+.event-now .entry-options {
+  flex:1 1 100%; font-size:.83rem; line-height:1.3; font-weight:530; color:var(--muted);
+  overflow-wrap:anywhere;
+}
+
 
 /* Leave the practice court and the 44px actions intact on a notched short phone.
    If names wrap, the page grows instead of letting the navigation cover the last row. */
@@ -1390,6 +1434,15 @@ body:not([data-screen=watch]) .bottom-sheet {
 .event-bench p b { flex:none; margin-inline-end:.46rem; color:var(--ink); }
 .event-list :is([data-project],[data-edition]) { scroll-margin-top:84px; }
 .event-list :focus-visible { outline-offset:2px; }
+.event-project[aria-current] .event-project-heading h3,
+.event-preview [data-target-project] {
+  display:flex; gap:.42rem; align-items:center; color:var(--au-teal);
+}
+.event-project[aria-current] .event-project-heading h3::before,
+.event-preview [data-target-project]::before {
+  content:""; width:.65rem; height:.8rem; background:currentColor;
+  clip-path:polygon(0 0,36% 0,36% 16%,68% 16%,68% 33%,100% 33%,100% 67%,68% 67%,68% 84%,36% 84%,36% 100%,0 100%);
+}
 @media(max-width:359px){
   .training-route { gap:.36rem; padding:.5rem; }
   .training-room .training-route button.primary { padding-inline:.47rem; font-size:.84rem; }
@@ -1443,3 +1496,82 @@ body:not([data-screen=watch]) .bottom-sheet {
 .intro-tasks button { min-height:44px; padding:.4rem .65rem; min-width:8em; font-size:.93rem; }
 .intro-tasks li>span { font-size:.93rem; }
 .intro-tasks li>b { color:var(--au-teal); padding-right:.75rem; }
+
+/* The booked tie lives beside its actual starting action. Keep both halves
+   equal even when a name wraps or both doubles partners have long names. */
+.matchday-pair {
+  grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center; gap:.38rem; margin-top:.48rem; padding:.34rem .52rem;
+  background:var(--au-tint); border-inline:3px solid var(--au-dawn);
+  border-inline-start-color:var(--au-teal); border-radius:var(--au-control);
+}
+.matchday-pair>span { display:grid; gap:.22rem; min-width:0; }
+.matchday-pair>span>span {
+  display:flex; align-items:center; min-height:28px; gap:.35rem;
+  font-size:.91rem; line-height:1.34; overflow-wrap:anywhere;
+}
+.matchday-pair>span:last-child>span { flex-direction:row-reverse; text-align:end; }
+.matchday-pair .art-portrait { flex:none; height:28px; width:28px; }
+.matchday-pair small { color:var(--au-teal); font-weight:750; }
+.spectator-label {
+  font-weight:620; font-size:.79rem; line-height:1.35; color:var(--muted); text-align:center;
+}
+@media(max-width:359px),(max-height:460px) {
+  .matchday-pair { gap:.22rem; padding:.25rem; margin-top:.28rem; }
+  .matchday-pair>span>span { font-size:.81rem; gap:.22rem; }
+}
+.event-list .event-results { scroll-margin-top:5rem; }
+
+/* Real milestones from the filtered calendar, not fabricated progress. */
+.home-visit h1 .career-glyph { width:1.12em; height:1.12em; margin-right:.33em; vertical-align:-.19em; }
+.home-court.home-base .home-future .home-visit button.quiet { color:var(--muted); font-weight:550; }
+.home-court.home-base .home-future .home-decision button.primary { font-size:1.08rem; }
+.home-court.home-base .home-future .home-visit h1 { font-size:1.02rem; }
+.home-future .home-fixture { gap:.22rem; }
+.home-court.home-base .hall-signs i { color:#d2e7ef; font-size:.78rem; font-weight:540; }
+body[data-screen=athlete] .athlete-summary .dossier-medal.is-bronze { color:var(--au-warn); }
+body[data-screen=athlete] .athlete-summary .dossier-medal>.career-glyph { width:1.65rem; height:1.65rem; }
+.season-stops,.season-switch {
+  display:flex; align-items:center; color:var(--au-space); justify-content:space-between; gap:.25rem;
+}
+.season-switch { font-size:.91rem; }
+.season-stops {
+  background:var(--au-space); color:white; border-radius:var(--au-control);
+  box-shadow:var(--au-shadow); gap:0; padding:.21rem .15rem;
+}
+.season-stops button.quiet {
+  display:grid; place-items:center; flex:1 1 0; min-width:44px; min-height:48px;
+  background:transparent; border:0; border-radius:0; color:white; line-height:1.4;
+  padding:.22rem .12rem; font-size:.87rem;
+}
+.season-stops button.quiet+button { border-left:1px solid #547189; }
+.season-stops button.quiet:focus-visible { outline:2px solid #bde9eb; outline-offset:-2px; }
+.season-stops button.quiet:active { background:var(--au-blue); }
+.season-stops button.quiet[data-next-stop] b { color:#a6f0ee; }
+.season-stops small { font-weight:530; color:#c9dfed; font-size:.77rem; }
+.season-switch button,.race-stop { min-height:44px; }
+.ranking-tabs + [data-olympic-race] { grid-column:1/-1; border-top:3px solid var(--au-teal); }
+[data-olympic-race]>h4 { font-size:.87rem; font-weight:700; margin:.65rem 0 .2rem; color:var(--au-teal); }
+[data-olympic-race]>.fact>[data-race-own] {
+  padding:.55rem .65rem; background:var(--au-tint); color:var(--au-space);
+  border-left:3px solid var(--au-teal); border-bottom:0;
+}
+[data-olympic-race]>.fact>[data-race-own] p { margin-bottom:0; }
+.ranking-tabs + [data-olympic-race]>.muted { margin-top:.48rem; font-size:.85rem; line-height:1.6; }
+@media(min-width:46rem) {
+  .ranking-tabs + [data-olympic-race]>.fact { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem .95rem; }
+}
+.race-target { display:block; width:100%; margin:.1rem 0 .55rem; font-size:.9rem; min-height:44px; }
+.fixture>summary,[data-olympic-race] { scroll-margin-top:calc(4.25rem + env(safe-area-inset-top)); }
+@media(max-width:360px),(max-height:460px) {
+  .home-court.home-base .home-future .home-decision button.primary { font-size:.94rem; }
+  .season-stops button.quiet { font-size:.8rem; }
+  .season-stops small { font-size:.73rem; }
+}
+.event-preview { display:grid; gap:.34rem; font-size:.9rem; }
+.event-preview>div { display:grid; grid-template-columns:minmax(4.4em,auto) minmax(0,1fr); gap:.7rem; align-items:baseline; }
+.event-preview b { color:var(--tier); font-size:.84rem; }
+.event-preview span { text-align:end; }
+@media (max-height:620px) and (max-width:510px),(max-height:365px) {
+  .home-base .home-actions:has(.matchday-pair):not(:has([data-home-recovery])) .home-decision { order:-1; }
+}

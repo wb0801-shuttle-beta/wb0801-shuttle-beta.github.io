@@ -50,6 +50,7 @@ export function drawArenaMat({ctx,camera,width,height,arena},practice) {
   // are on the *same* plane as the lines. No anonymous sponsor branding.
   const timber=a===halls.localHall||a===halls.training;
   const finals=a===halls.finalsHall;
+  const olympic=finals && arena?.level==='olympics';
   for(const side of [-1,1]){
     const lane=(x1,x2,y1,y2,tint)=>band(x1,x2,side*y1,side*y2,tint);
     if(timber){
@@ -86,7 +87,22 @@ export function drawArenaMat({ctx,camera,width,height,arena},practice) {
           }
         }
       }
-      if(finals){
+      if(olympic){
+        // An inlaid feather on the run-off. It sits entirely past y=3.78,
+        // never on the legal mat or in the white landing lines.
+        lane(-8,8,3.80,5.64,'#273153');
+        lane(-8,8,3.92,3.98,'#b78953');
+        lane(-8,8,5.48,5.62,'#846442');
+        for(const offset of [-4.8,1.9]){
+          for(let k=0;k<4;k++){
+            const x=offset+k*.56;
+            const f=(x,y)=>p(x,side*y);
+            polygon(ctx,['#365082','#407597','#438895','#e9b45d'][k],
+              [f(x,4.21),f(x+.44,4.21),f(x+1.08,5.23),f(x+.42,5.23)]);
+            if(k===3)polygon(ctx,'#ffe4a0',[f(x+.44,4.21),f(x+1.08,5.23),f(x+.69,5.23)]);
+          }
+        }
+      }else if(finals){
         lane(-8,8,4.04,4.08,a.rail);
         for(let x=-6;x<=6;x+=3){
           polygon(ctx,'#4d639762',[p(x-.88,side*5.11),p(x,side*4.16),p(x+.88,side*5.11)]);
@@ -105,12 +121,21 @@ export function drawArenaMat({ctx,camera,width,height,arena},practice) {
       for(let x=-7.5;x<8;x+=1.2)lane(x,x+.045,y,y+.55,'#06162dcc');
     }
     lane(-8,8,6.1,30,'#07192b60');
+    if(olympic&&p(6.7,-6.1).x>18){
+      // Low-contrast textile under the camera gantry in wider views.
+      for(let i=0;i<8;i++){
+        const x=-8+i*2;
+        polygon(ctx,i%2?'#1c3859':'#192e50',[p(x,side*6.1),p(x+1.8,side*6.1),p(x-3,side*16.4)]);
+        lane(x,x+1.84,6.17,6.28,i%2?'#6ba8aa':'#405782');
+        lane(x,x+.45,6.40,6.46,'#e0a45c');
+      }
+    }
   }
   band(-7.33,7.4,-3.78,3.78,'#0c272a');
   band(-7.24,7.4,-3.75,3.75,a.mat);
   for(const side of [-1,1]){
     band(-7.2,7.4,side*3.67,side*3.73,'#a4d7bc44');
-    if(a===halls.tourHall||a===halls.finalsHall){
+    if(!olympic&&(a===halls.tourHall||a===halls.finalsHall)){
       // Run-off markings stay outside the playing mat, well clear of the lines.
       for(const x of [-5.8,2.1]){
         band(x,x+3.6,side*4.6,side*4.66,a.rail);
@@ -214,6 +239,56 @@ function paintRig(ctx,box,width,h,wall,a) {
   }
 }
 
+// Olympic cauldron, twin sail trusses and cutaway pennants. Original ART-K1
+// pixel motif, no rings, national claims, sponsors or invented scores.
+// Called only at scenery-cache construction. The active rally has no update loop here.
+function paintTorchHall(box,width,h,wall) {
+  const center=Math.round(width/2);
+  const base='#102444',ice='#90d1cb',gold='#edb05c',light='#ffe6a2';
+  box(0,0,width,h,base);
+  const scale=Math.max(1,Math.min(3,Math.floor((wall-2)/15)));
+  for(const side of [-1,1]){
+    const mark=(offset,y,w,t,c)=>box(center+(side<0?-offset-w:offset),y,w,t,c);
+    const span=Math.floor(width/2);
+    for(let x=0;x<span;x+=5){
+      const y=Math.floor((1-Math.sin(x/span*Math.PI))*(h-4)*.72);
+      mark(x,y,5,4,'#375881');mark(x,y,5,1,ice);
+      if(x%15===0)mark(x+1,y+2,3,2,light);
+    }
+    // Two descending banners per side, at safe distance from the edition text.
+    for(const [ratio,depth,cloth] of [[.75,.65,'#265667'],[.83,.50,'#46567d']]){
+      const x=Math.round(span*ratio),w=Math.max(7,Math.round(span*.052));
+      const end=Math.round(wall*depth);
+      mark(x-1,0,w+2,end,base);
+      mark(x,0,w,end,cloth);
+      mark(x+1,0,1,end,gold);mark(x+w-2,0,1,end,gold);
+      for(let j=0;j<3;j++)mark(x+Math.round(w/2)-1,3+3*j,2,2,j===1?ice:light);
+      for(let j=0;j<Math.floor(w/2);j++)mark(x+j,end+j,w-2*j,1,j===0?gold:cloth);
+    }
+    for(let j=0;j<3;j++){
+      const x=Math.round(width*.145)+j*7;
+      mark(x,1,7,h-1,'#193757');mark(x+1,3,5,2,light);mark(x+1,6,5,2,ice);
+    }
+    // A stepped dark dais around the flame; no change to tiers or occupancy.
+    for(let i=0;i<5;i++){
+      const w=(i===3?7:7-i)*scale;
+      mark(0,i*3*scale,w+1,3*scale,base);
+      mark(w-1,i*3*scale,1,3*scale,i%2?gold:light);
+    }
+  }
+  const flame=[
+    '............','......o.....','.....oor....','..o..oyro...',
+    '..rooyyroo..','..roywyyor..','..roywwyor..','...oywwyo...',
+    '....oooo....','wwwwwwwwwwww','.yyyyyyyyyy.','...yyyyyy...',
+    '.....ww.....','....yyyy....','..yyyyyyyy..',
+  ];
+  const color={w:'#fff6d6',y:'#ffcc68',o:'#ee8542',r:'#d14b3e'};
+  for(let y=0;y<flame.length;y++)for(let x=0;x<12;x++){
+    const tint=color[flame[y][x]];
+    if(tint)box(center+(x-6)*scale,y*scale,scale,scale,tint);
+  }
+}
+
 // Small, original tier marks: foothill, double peak, tour wing and crown.
 const marks={
   localHall: ['....#....','...#.#...','..#...#..','.#..#..#.','#########'],
@@ -301,6 +376,7 @@ export function drawCourtBackdrop({ctx,camera,width,arena},trainingLabel) {
       }
     }
     if(open)paintPennants(box,width,roof,a);
+    else if(arena?.level==='olympics')paintTorchHall(box,width,roof,wall);
     else if(!local)paintRig(ctx,box,width,roof,wall,a);
   }
   box(0,wall,width,rail,a.panel);box(0,wall,width,2,a.rail);

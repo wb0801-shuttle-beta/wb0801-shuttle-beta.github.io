@@ -18,6 +18,25 @@
   padding:.48rem 0;border-top:1px solid var(--border); }
 .reward-rows li:first-child { border-top:0; }
 .reward-rows small { display:block; }
+.honour-tools { display:flex; align-items:center; gap:.3rem; max-width:25rem; margin:.25rem auto; }
+.honour-tools b { flex:1; text-align:center; font-size:.93rem; font-variant-numeric:tabular-nums; }
+.honour-tools button { min-width:44px; min-height:44px; padding:.25rem; font-size:1.46rem; line-height:1;
+  font-weight:700; color:var(--au-space,#233b54); background:#e4eff5; border:0; }
+.honour-tools button[hidden] { display:none; }
+.honour-tools button[aria-disabled="true"] { color:#668096; background:#f2f5f7; cursor:default; }
+.honour-tools button:last-child { background:var(--au-space,#233b54); color:#ffe09c;
+  font-size:.85rem; padding:0 .6rem; }
+.honour-tools button:focus-visible { outline:3px solid #0684a6; outline-offset:1px; }
+.honour-names { display:block; font-size:.9rem; margin:.14rem 0; color:var(--au-teal,#08636d); overflow-wrap:anywhere; }
+@media(max-width:350px) {
+  .honour-tools b { font-size:.83rem; }
+  .honour-tools button:last-child { padding-inline:.45rem; }
+}
+@media(min-width:690px) {
+  [data-awards] .reward-rows { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1.5rem; }
+  [data-awards] .reward-rows li:nth-child(2) { border-top:0; }
+  [data-awards] .reward-rows li:only-child { grid-column:1/-1; margin:auto; width:min(100%,25rem); }
+}
 .reward-mark { display:grid;place-items:center;width:1.65rem;height:1.65rem;background:transparent;color:#386a4f;border-radius:.45rem; }
 @media(min-width:690px) { .reward-challenges { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 

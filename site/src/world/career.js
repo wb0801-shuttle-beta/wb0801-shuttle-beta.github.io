@@ -300,11 +300,14 @@ export function registrationWindow(trial,edition,project) {
   return {choices:funded,reason:'',action:null};
 }
 
-export function openDoubles(trial) {
+// Ordinary singles stay opt-in. An earned Olympic invitation must never be
+// silently declined when the manager advances a week, even in singles.
+export function openDoubles(trial,{includeCallUps=false}={}) {
   const {state,profile:{source:{context}}}=trial;
   if(!state.program?.operations||context.worldPolicy!==FULL_WORLD_POLICY)return [];
   return dueIndividualEditions(state,context).flatMap(edition=>edition.projects.flatMap(project=>{
-    if(!isPairCategory(project.category))return [];
+    if(!isPairCategory(project.category)&&!(includeCallUps&&edition.level==='olympics'&&
+      edition.eligibility.representation==='national-selection'))return [];
     const {choices}=registrationWindow(trial,edition,project);
     return choices.length?[{edition,project,choices}]:[];
   }));

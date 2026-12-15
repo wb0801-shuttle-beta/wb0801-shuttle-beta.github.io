@@ -165,8 +165,8 @@ function results(rewards, settlement, state, career, clubId, credit) {
   }
   for (const row of settlement.results ?? []) {
     if (row.placement>2 && row.placement<=4 && majors.has(level) && row.winTaskIds.length &&
-        !row.title && isOwned(row,clubId,members)) {
-      credit(`semifinal:${settlement.id}:${row.entrantId}`,`${edition.name}四强`,1,'tournament',settlement.transactionId);
+        (!row.title||row.title==='bronze') && isOwned(row,clubId,members)) {
+      credit(`semifinal:${settlement.id}:${row.entrantId}`,`${edition.name}${row.title==='bronze'?'铜牌':'四强'}`,1,'tournament',settlement.transactionId);
     }
   }
   // A club's six entries in one project are a single participation, not six challenges.
@@ -210,7 +210,9 @@ export function settleRewards(state,next,request,at) {
   const program=next.patch.program ?? state.program;
   const {career}=(next.patch.development ?? state.development);
   const clubId=program.clubId;
-  const rewards=structuredClone(prior);
+  // Only the current season and lifetime counters are edited in place.
+  const rewards={...prior,lifetime:structuredClone(prior.lifetime),season:structuredClone(prior.season),
+    previousSeasons:prior.previousSeasons.slice(),ledger:prior.ledger.slice()};
   const awarded=[];
   const known=new Set(prior.ledger.map(row=>row.id));
   const credit=(id,label,tickets,kind,sourceId=request.transactionId,details={})=>{
@@ -240,7 +242,9 @@ export function settleRewards(state,next,request,at) {
   ladder(titlesLadder,rewards.lifetime.titles,'titles',count=>`俱乐部累计 ${count} 个赛事冠军`);
   ladder(recruitLadder,rewards.lifetime.signings,'signings',count=>`累计签约 ${count} 名新秀`);
   ladder(seasonsLadder,rewards.lifetime.closedSeasons,'seasons',count=>`完成 ${count} 个经营赛季`);
-  if (!awarded.length && JSON.stringify(rewards)===JSON.stringify(prior)) return next;
+  if (!awarded.length && rewards.operatingWeeks===prior.operatingWeeks &&
+      JSON.stringify(rewards.season)===JSON.stringify(prior.season) &&
+      JSON.stringify(rewards.lifetime)===JSON.stringify(prior.lifetime)) return next;
   const total=awarded.reduce((sum,row)=>sum+row.tickets,0);
   rewards.ledger.push(...awarded);
   return {...next,patch:{...next.patch,program:{...program,rewards,
@@ -263,13 +267,38 @@ export function readRewardDashboard(state) {
   };
 }
 
+// This screen asks the same chronological question for hundreds of
+// settlements. Build a per-read index, never shared across mutable branches.
+function historicalMembership(career,clubId,receipts){
+  const exits=new Map(),contracts=new Map();
+  for(const {command,at,proof} of receipts){
+    if(command.type!=='club-management-release'&&command.type!=='legacy-retire')continue;
+    const prior=exits.get(proof.athleteId);
+    if(!prior||at.absoluteWeek<prior.absoluteWeek||(at.absoluteWeek===prior.absoluteWeek&&at.order<prior.order))
+      exits.set(proof.athleteId,at);
+  }
+  for(const row of career.entities.contracts){
+    if(row.clubId!==clubId||row.role!=='athlete'||row.status==='voided')continue;
+    if(!contracts.has(row.athleteId))contracts.set(row.athleteId,[]);
+    contracts.get(row.athleteId).push(row);
+  }
+  return (week,order=Infinity)=>({has(id){
+    const exit=exits.get(id);
+    if(exit&&(exit.absoluteWeek<week||exit.absoluteWeek===week&&exit.order<=order))return false;
+    return id===career.opening.athleteId||Boolean(contracts.get(id)?.some(
+      row=>isContractWeek(week,row.startsAtWeek,row.endsAtWeek)));
+  }});
+}
+
 export function clubHonours(state) {
   const {program,development:{career}}=state;
+  if(!state.rankings?.settlements?.length&&!state.rankings?.publications?.length)return [];
+  const membersAt=historicalMembership(career,program.clubId,state.receipts);
   const titles=(state.rankings?.settlements ?? []).flatMap(settlement=>{
     const edition=calendar(state,settlement.editionId);
     if (!edition) return [];
-    const members=managed(career,program.clubId,settlement.at.absoluteWeek,state.receipts,settlement.at.order);
-    return settlement.events.filter(event=>['champion','runner-up'].includes(event.kind) &&
+    const members=membersAt(settlement.at.absoluteWeek,settlement.at.order);
+    return settlement.events.filter(event=>['champion','runner-up','bronze'].includes(event.kind) &&
       isOwned(event,program.clubId,members)).map(event=>({
       id:event.id,at:event.at,label:edition.name,level:edition.level,category:event.category,
       athleteIds:event.athleteIds,title:event.kind,voided:state.rankings.resultRulings.some(rule=>
@@ -278,7 +307,7 @@ export function clubHonours(state) {
   });
   const firsts=(state.rankings?.publications ?? []).flatMap(publication=>publication.asOfWeek<1?[]:publication.events
     .filter(event=>event.kind==='career-rank-high' && event.position===1 &&
-      isOwned(event,program.clubId,managed(career,program.clubId,publication.asOfWeek,state.receipts)))
+      isOwned(event,program.clubId,membersAt(publication.asOfWeek)))
     .map(event=>({id:event.id,at:event.at,label:'世界排名登顶',category:event.category,athleteIds:event.athleteIds,title:'world-first',
       voided:false})));
   return [...titles,...firsts].sort((a,b)=>b.at.absoluteWeek-a.at.absoluteWeek || b.at.order-a.at.order);

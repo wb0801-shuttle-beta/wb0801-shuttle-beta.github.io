@@ -1,3 +1,4 @@
+import {clubDraft,cashDraft} from './club-drafts.js';
 import { createEntityId } from '../core/identity.js';
 import { MAX_ROSTER_PER_CATEGORY } from '../core/roster.js';
 import { ageWeeksAt,isContractWeek } from '../core/time.js';
@@ -69,7 +70,7 @@ const book=bookCash;
 function found(state,request,at,context) {
   const { program }=state;
   if (!program.permit || program.clubId || program.phase!=='foundation') return reject('m7-permit-unavailable');
-  const career=structuredClone(state.development.career);
+  const career=clubDraft(state.development.career,{append:['clubs'],roster:true});
   const founder=career.entities.athletes.find(row=>row.id===career.opening.athleteId);
   const clubId=allocate(career,'club');
   const { name,crest,pattern,primary,secondary }=request.command;
@@ -99,9 +100,9 @@ function sign(state,request,at,candidate) {
       state.development.activity || at.absoluteWeek<candidate.availableWeek || at.absoluteWeek>=candidate.availableWeek+4) {
     return reject('m7-candidate-unavailable');
   }
-  const career=structuredClone(state.development.career);
+  const career=clubDraft(state.development.career,{append:['athletes','contracts'],roster:true});
   const club=career.entities.clubs.find(row=>row.id===program.clubId);
-  const account=structuredClone(program.finance);
+  const account=cashDraft(program.finance);
   const age=Math.floor(ageWeeksAt(candidate.athlete.bornAtWeek,at.absoluteWeek)/52);
   if (age!==18 || candidate.athlete.associationId!==club.associationId || availableCash(program)<M7_ECONOMY.fee+M7_ECONOMY.wage) return reject('m7-invalid-signing');
   const athlete={...structuredClone(candidate.athlete),id:allocate(career,'athlete'),status:'active'};
@@ -182,7 +183,7 @@ export function clubWeekClose(state,next) {
   if (!state.program.clubId) return next;
   const members=new Set(controlledAthletes(state,{managedAthleteIds:[state.development.career.opening.athleteId]}));
   const career=next.patch.development.career;
-  const account=structuredClone(state.program.finance);
+  const account=cashDraft(state.program.finance);
   const training=receipt.effects.filter(row=>members.has(row.athleteId) && row.plan?.intensity && row.plan.intensity!=='rest').length*M7_ECONOMY.training;
   const wageSource=state.program.operations ? state.development.career : career;
   const management=managementOf(state);

@@ -46,7 +46,8 @@ export function playerMatchAction(trial,id) {
   const result=readIndividualResults(state,id);
   // Group matches have fixed order. The player's next pool fixture cannot
   // skip another pair's earlier round.
-  if(result?.stages[0].kind==='group'&&!result.groupConfirmation)
+  if(result?.stages[0].kind==='group'&&!result.groupConfirmation ||
+      result?.stages.at(-1).key==='medals'&&drawSlots(result).some(slot=>slot.key==='medals-bronze'&&!slot.decided))
     return projectAction(state,id,{managedAthleteIds:[...owned]});
   const entrants=new Set(result?.paths.filter(path=>path.participant.athleteIds.some(athlete=>owned.has(athlete)))
     .map(path=>path.participant.id));
@@ -321,6 +322,7 @@ export function roundLabel(result, stageKey, number) {
   const stage = result.stages.find(row => row.key === stageKey);
   if (!stage) return `第 ${number} 轮`;
   if (stage.kind === 'group') return '小组赛';
+  if (stage.key === 'medals' && number > 1) return number === 2 ? '铜牌赛' : '金牌赛';
   if (stage.key.includes('qual')) return `资格赛第 ${number} 轮`;
   const round = stage.rounds.find(row => row.number === number);
   return ({1:'决赛',2:'半决赛',4:'八强',8:'十六强',16:'三十二强'})[round?.slots.length] ?? `第 ${number} 轮`;
@@ -338,9 +340,14 @@ export function projectPresentation(trial, projectId, athletes = managedIds(tria
     const round = last && roundLabel(result,last.stageKey,last.round);
     const final = last && slotByKey.get(last.slotKey);
     const eliminated = path.eliminated && last;
-    const placement = path.disposition === 'champion' ? '冠军' :
+    const medal = result.stages.at(-1).key === 'medals';
+    const placement = path.disposition === 'champion' ? (medal ? '金牌' : '冠军') :
+      final?.key === 'medals-bronze' && final.outcome?.winnerParticipantId ?
+        (final.winner === path.participant.id ? '铜牌' : '第四名') :
+      !path.eliminated && final?.stageKey === 'medals' && final.winner && final.winner !== path.participant.id ?
+        '将争夺铜牌' :
       eliminated && final?.winner && final.key === result.stages.at(-1).terminal &&
-        ['completed','retirement-in-match'].includes(final.outcome?.kind) ? '亚军' :
+        ['completed','retirement-in-match'].includes(final.outcome?.kind) ? (medal ? '银牌' : '亚军') :
       eliminated ? `止步${round}` : last ? `已到${round}` : '暂无赛果';
     return { path, name:name(path.participant.id), placement,
       matches:path.encounters.map(encounter => ({ encounter, slot:slotByKey.get(encounter.slotKey),

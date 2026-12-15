@@ -1,27 +1,27 @@
-import { acceptIndividual, inspectRankedRegistration, proposeIndividual, readIndividualProject,
+import { applyFreshIndividual, inspectRankedRegistration, proposeIndividual, readIndividualProject,
   readIndividualResults, readTeamEdition } from '../tournament/individual.js';
 import { rankingPublicationAction } from '../tournament/ranking.js';
 import { fieldMinimum } from '../world/competition-policy.js';
 import { loadReview } from '../tournament/adjudication.js';
 import { readConfirmedMatchBoundary } from '../training/settlement.js';
 import { matchTaskId } from '../core/transaction-data.js';
+import { awaitingMedicalReview } from '../training/medical-match.js';
 
 const token = () => crypto.randomUUID().replaceAll('-', '');
 const ranked = entry => ({ type: 'ranked-registration', entry });
 const ranking = action => ({ type: 'ranking', action });
 const actions = stages => stages.flatMap(stage => stage.rounds.flatMap(round => round.slots));
 
-function propose(state, context, command) {
-  const request = { careerId: state.careerId, transactionId: token(), parentRevision: state.revision,
+function envelope(state, command) {
+  return { careerId: state.careerId, transactionId: token(), parentRevision: state.revision,
     revision: token(), command };
-  return proposeIndividual(state, request, context);
 }
 
 // Do not build a disposable second world for an unwatched action. This is NOT
 // an acceptance: the store still replays and checks the exact receipt against
 // its authenticated parent, and publishes only after the durable transaction.
 export function proposeOperation(state, context, command) {
-  const result = propose(state, context, command);
+  const result = proposeIndividual(state, envelope(state, command), context);
   if (result.status !== 'candidate') return result;
   const { request, at, proof } = result.proposal;
   const { transactionId, parentRevision, revision, command: normalized } = request;
@@ -29,9 +29,7 @@ export function proposeOperation(state, context, command) {
 }
 
 export function makeOperation(state, context, command, { capture = false } = {}) {
-  const proposed = propose(state, context, command);
-  if (proposed.status !== 'candidate') return proposed;
-  const accepted = acceptIndividual(state, proposed.proposal, context, { capture });
+  const accepted = applyFreshIndividual(state, envelope(state, command), context, { capture });
   return accepted.status === 'accepted'
     ? { ...accepted, row: accepted.state.receipts.at(-1) } : accepted;
 }
@@ -85,9 +83,12 @@ function matchAction(state, taskId, { acknowledged = [], managedAthleteIds = [],
   if (!taskId) return { kind: 'start', acknowledged, arrangements: { tactics: [0, 1].map(side => ({
     mode: participants[side]?.some(id => managedAthleteIds.includes(id)) ? 'manual' : 'auto',
   })) } };
-  const initial = matchBoundary(state, taskId);
-  if (tactic) return { kind: 'tactic', ...tactic, expectedSeq: initial.seq };
-  const medical = readMedical(state, initial);
+  if (tactic) return { kind: 'tactic', ...tactic, expectedSeq: matchBoundary(state,taskId).seq };
+  // Planning only. The command itself always confirms the precise boundary
+  // and cannot cross a medical interval without an authorized decision.
+  const match=state.development.career.entities.matches.findLast(row=>matchTaskId(row.id)===taskId);
+  const load=match?.status==='live'&&state.development.loads[match.id];
+  const medical=load&&awaitingMedicalReview(load,load.checkpoint.state)&&loadReview(state.development,match.id);
   if (medical) {
     const side = medical.mandatorySide ?? retire;
     if (medical.mustRetire || side === 0 || side === 1) return { kind: 'ruling', ruling: {

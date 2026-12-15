@@ -32,18 +32,26 @@ export function stancePose(detail){
   const turn=clamp(y/3,-1,1);
   const duty=player.footwork?.duty;
   const guard=duty==='receive'?1:duty==='cover'?.55:0;
-  const reaction=landing?ease(landing.progress/.22)*(1-ease((landing.progress-.57)/.43)):0;
-  const won=landing?landing.winner===player.side:undefined;
+  // React only to an adjudication. Partners acknowledge it a few frames
+  // apart. This is sampled from the same 0..1 point clock as the landing:
+  // pause/fast-forward and a terminal redraw cannot repeat or delay the cue.
+  const awarded=landing&&(landing.winner===0||landing.winner===1);
+  const won=awarded?landing.winner===player.side:undefined;
+  const t=awarded?landing.progress:0;
+  const lag=(player.slot&1)*.075;
+  const reaction=t>0&&t<1?ease((t-lag)/.24)*(1-ease((t-.57)/.43)):0;
   const fist=won?reaction:0,slump=won?0:reaction;
+  const pump=fist?fist*ease((t-lag-.08)/.21)*(1-ease((t-lag-.36)/.24)):0;
+  const nod=reaction?(slump*3.3-fist*.55-pump*1.8):0;
   const lean=turn*(brake?-2.6:4.7)-slump*sign*3;
   const lift=0;
   const breath=.09*Math.sin(strideMs*.006+(player.slot??0));
   const bend=clamp(.18+breath+run*.32-.23*Math.abs(stride)+(brake?.38:0)+guard*.2+slump*.42-fist*.26);
   const height=4*bend-lift;
-  const grip=screen(lean+sign*(14+stride*3),-26+height+5*stride-5*guard+6*slump);
-  const head=screen(lean+sign*(20+6*stride+slump*7+run*2),-43+height+stride*7+run*3+20*slump-guard*5);
-  const freeHand=screen(lean-sign*(15-3*stride+fist*3),-19+height-6*stride-24*fist-guard*4);
-  return {grip,head,freeHand,lean,lift,bend,stride,twist:turn*.65+stride*.16,
+  const grip=screen(lean+sign*(14+stride*3+2*pump),-26+height+5*stride-5*guard+7*slump-4*pump);
+  const head=screen(lean+sign*(20+6*stride+slump*10+run*2+4*fist),-43+height+stride*7+run*3+25*slump-guard*5-5*pump);
+  const freeHand=screen(lean-sign*(15-3*stride+fist*3+2*pump-4*slump),-19+height-6*stride-15*fist-17*pump+4*slump-guard*4);
+  return {grip,head,freeHand,lean,lift,bend,stride,nod,reaction,twist:turn*.65+stride*.16,
     spread:clamp(turn*(brake?.82:.42)+sign*guard*.24,-1,1),energy:run,
     style:landing?'point':run>.08?'run':'idle',won,slice:sign*(.32+stride*.28)};
 }

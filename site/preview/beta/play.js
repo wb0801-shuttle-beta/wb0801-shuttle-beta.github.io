@@ -1,6 +1,8 @@
+import { mountOlympusRecovery } from './olympus-recovery.js';
 import { requireWritableCareer } from './career-guard.js';
 import { managementEnded } from '../../src/athletics-preview/management.js';
 import { ATTRIBUTE_KEYS } from '../../src/core/attributes.js';
+import {seasonWeeks} from './growth-journal.js';
 import { applyTemplate, changeDraftRating, createDraft, draftRatingBounds, editDraft, resetDraft } from '../../src/core/creation-draft.js';
 import { createWatch } from '../../src/watch/player.js';
 import { bindCoach, openingOrder, matchCard } from './coach.js';
@@ -9,10 +11,11 @@ import { createReferee } from '../../src/watch/referee.js';
 import { createAthleticsAudio } from '../../src/watch/athletics-audio.js';
 import { seasonDetail } from './event-journey.js';
 import { livingPin } from '../../src/world/mature-history.js';
+import { olympusPin } from '../../src/world/living-history.js';
 import { WRITER_EDITION, newStarterDescriptor } from '../../src/athletics-preview/profile.js';
 import { activeTrial, knownTrials, messageFor, openTrial, restoreTrial, slotName, trialReference } from '../../src/athletics-preview/session.js';
 import { entryActions, projectAction, readMedical, weekAction } from '../../src/athletics-preview/play.js';
-import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, rankingView, rosterPeople, rosterView, soundControls, teamView,
+import { athleteView, creationView, eventsView, fileView, focusOptions, founderLooks, homeView, navView, olympicDestination, rankingView, rosterPeople, rosterView, soundControls, teamView,
   tutorialTrail,trainingContinuation,trainingPlanText,trainingView, watchProjection, watchView, worldView,labelWeek } from './views.js';
 import { appearanceOptions, decoratePixel, mountAppearanceCourt, previewFounder, previewFounding, previewLookOptions, setViewerStyle, visualStorage } from './pixel-ui.js';
 import { projectPresentation,managedIds, pendingPlayerProjects, playerMatchAction, recoveryPlan, trainingRows } from '../../src/athletics-preview/career-view.js';
@@ -30,7 +33,7 @@ import { FOUNDER_LOOK_OPTIONS,atelierLookFromSeed as founderLookFromSeed } from 
 import { createPairId,isPairCategory } from '../../src/core/identity.js';
 import { readClubRoster } from '../../src/core/roster.js';
 import { labels,btn as continueButton } from './ui-parts.js';
-import { careerPulse, rewardsView, rewardNotice } from './rewards-ui.js';
+import { careerPulse, mountRewards, rewardNotice } from './rewards-ui.js';
 import { managementCommandFromDataset,officeFeedback } from './management-ui.js';
 import { successionOpportunity } from '../../src/athletics-preview/legacy.js';
 import { selectAnnualSeason } from './legacy-ui.js';
@@ -40,7 +43,7 @@ import { showWeekSummary } from './week-summary-ui.js';
 import { practiceCue,trainingSupportText } from './training-story.js';
 import { managementTraining } from '../../src/athletics-preview/management.js';
 
-if (location.origin === 'https://wb0801.github.io') throw new Error('Beta requires its own origin');
+if (location.origin !== '127.0.0.1' && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost' && location.hostname !== 'wb0801-shuttle-beta.github.io') throw new Error('OLYMPUS Beta is not available on this host');
 const main = document.querySelector('#main');
 const nav = document.querySelector('#nav');
 const notice = document.querySelector('#notice');
@@ -231,6 +234,39 @@ function updateRosterPeople(form) {
   decoratePixel(list,trial);
 }
 
+// Only live calendar nodes retain their projection. An open season is not a
+// second session cache; leaving Events releases all its detail builders.
+const fixtures=new WeakMap();
+function renderEvents() {
+  const folds=new Map();
+  main.innerHTML=eventsView(trial,scheduleFilter,resultModes,folds);
+  for(const row of main.querySelectorAll('details.fixture'))fixtures.set(row,folds.get(row.dataset.edition));
+}
+
+function expandFixture(row) {
+  const render=fixtures.get(row)?.body;
+  if(!render || !row.isConnected)return;
+  if(!row.querySelector(':scope > .event-body')){
+    row.insertAdjacentHTML('beforeend',render());
+    decoratePixel(row,trial);
+  }
+  row.open=true;
+}
+
+// A deep link can target either the whole edition or one of its projects.
+// Populate synchronously, then measure/focus (native toggle is asynchronous).
+function locateFixture(id) {
+  const key=CSS.escape(id);
+  const selector=`[data-project="${key}"],[data-edition="${key}"]`;
+  for(const row of main.querySelectorAll('details.fixture')){
+    if(row.dataset.edition===id || fixtures.get(row)?.ids.includes(id)){
+      expandFixture(row);
+      return row.querySelector(selector)??row;
+    }
+  }
+  return main.querySelector(selector);
+}
+
 function render(keepVoice = false) {
   clearPlayback(keepVoice);
   revealPlayer?.dispose();revealPlayer=undefined;
@@ -281,12 +317,15 @@ function render(keepVoice = false) {
     if(contract){contract.addEventListener('cancel',event=>{event.preventDefault();returnToCandidates();});contract.showModal();}
   }
   else if (tab === 'club') main.innerHTML=clubView(trial);
-  else if (tab === 'files') main.innerHTML = fileView(trial,Boolean(saved),knownTrials(visualStorage).filter(row => row.slot !== trial?.slot));
-  else if (tab === 'events') main.innerHTML = eventsView(trial,scheduleFilter,resultModes);
+  else if (tab === 'files') {
+    main.innerHTML = fileView(trial,Boolean(saved),knownTrials(visualStorage).filter(row => row.slot !== trial?.slot));
+    mountOlympusRecovery(main,appearanceOptions,trial?.slot);
+  }
+  else if (tab === 'events') renderEvents();
   else if (tab === 'roster') main.innerHTML = rosterControls(trial,Boolean(program && (!program.clubId || gated || batch)),rosterView(trial,rosterFilter));
   else if (tab === 'athlete') main.innerHTML = athleteView(trial,selectedAthlete,profileFrom);
   else if (tab === 'world') main.innerHTML = worldView(trial,worldFilter);
-  else if (tab === 'rewards') main.innerHTML = rewardsView(trial);
+  else if (tab === 'rewards') mountRewards(main,trial);
   else if (tab === 'training') {
     if (draftWeek !== trial.state.clock.absoluteWeek) {
       draftWeek = trial.state.clock.absoluteWeek;
@@ -308,7 +347,17 @@ function render(keepVoice = false) {
       }
     }
   }
-  else if (tab === 'ranking') main.innerHTML = rankingView(trial,rating,rankingFilter);
+  else if (tab === 'ranking') {
+    main.innerHTML=rankingView(trial,rating,rankingFilter);
+    // Keep the existing discipline tabs beside the Olympic table on a
+    // deliberate deep link. Normal ranking visits still lead with the top 10.
+    const race=rankingFilter.olympic && main.querySelector('details[data-olympic-race]');
+    if(race) {
+      main.querySelector('.ranking-tabs').after(race);
+      race.open=true;
+      race.querySelector('summary').insertAdjacentHTML('afterend',olympicDestination(trial,rating));
+    }
+  }
   else if (tab === 'team') main.innerHTML = chooseTeamView();
   else if (tab === 'watch') {
     const projection = watchProjection(trial,selection);
@@ -410,6 +459,7 @@ function routeBackToEvent(program,gated,batch) {
 }
 
 function navigate(next) {
+  if(next!=='ranking' && rankingFilter.olympic)rankingFilter={};
   automatic = false;
   rosterSeat=entryProject=entryReview=undefined;
   tab = next;
@@ -519,10 +569,12 @@ async function register(id,entrantId,reviewed) {
     await commit(weekAction(trial.state));
   }
   if (isWorldTrial(trial)) {
+    let calledUp=false;
     if(entrantId) {
       if(entryProject!==id||!main.querySelector('#player-picker[open]'))return;
       const option=eventEntryOption(trial,id,entrantId);
       if(!option || reviewed&&JSON.stringify(option.choice)!==JSON.stringify(reviewed))return entryChanged();
+      calledUp=option.edition.level==='olympics';
       if(option.choice.injuryReview&&!reviewed) {
         entryReview=option.choice;
         showPicker(entryReviewPicker(trial,option));
@@ -544,8 +596,8 @@ async function register(id,entrantId,reviewed) {
       tab='events';
     }
     render();
-    main.querySelector('[data-project="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'start'});
-    status('报名已确认。签表已自动生成。');
+    locateFixture(id)?.scrollIntoView({block:'start'});
+    status(calledUp?'已接受奥运征召。签表已自动生成。':'报名已确认。签表已自动生成。');
     return;
   }
   const apps = trial.profile.applications[id];
@@ -587,24 +639,27 @@ async function advanceOpponent(id){
   }
   resultModes.set(id,'draw');
   render();
-  main.querySelector('[data-project="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'start'});
-  status('已保存最新对阵，未模拟我方比赛。');
+  locateFixture(id)?.scrollIntoView({block:'start'});
+  if(tab==='home') main.querySelector('.home-decision .primary')?.focus({preventScroll:true});
+  status(saved?'已保存最新对阵，未模拟我方比赛。':'未推进，请核对当前签表。');
 }
 
 function askAboutMatches(pending,teams=[],offers=[],doubles=[]) {
   const entered=pending.length || teams.length;
   const national=offers.length && offers.every(row=>row.kind==='national-team');
-  const heading=entered ? '本周还有我的比赛' : doubles.length ? '还有双打可报名' : national ? '国家队等你答复' : '本周团体赛仍可报名';
+  const games=doubles.some(row=>row.edition.level==='olympics'&&row.edition.eligibility.representation==='national-selection');
+  const heading=entered ? '本周还有我的比赛' : games ? '奥运征召等你答复' : doubles.length ? '还有双打可报名' : national ? '国家队等你答复' : '本周团体赛仍可报名';
   const reviewing=offers.length||doubles.length;
-  const proceed=entered ? (reviewing?'模拟已报名赛事并跳过其他项目':'模拟剩余赛事并推进') :
-    national ? '谢绝征召并推进' : '不报名，推进下一周';
+  const proceed=entered ? (games?'模拟已报名赛事，谢绝其他征召并推进':
+    reviewing?'模拟已报名赛事并跳过其他项目':'模拟剩余赛事并推进') :
+    national||games ? '谢绝征召并推进' : '不报名，推进下一周';
   if (reviewing) scheduleFilter={};
   navigate('events');
   main.insertAdjacentHTML('beforeend',`<dialog id="week-match-review" class="bottom-sheet" aria-labelledby="week-match-title">
     <div class="stack"><h2 id="week-match-title">${heading}</h2><ul class="fact"></ul>
     <button type="button" class="${reviewing?'soft':'primary'}" data-action="resolve-week" data-mode="simulate">${proceed}</button>
     ${!offers.length&&!teams.length&&pending.length>0&&pending.every(row=>row.canWithdraw)?'<button type="button" class="quiet" data-action="resolve-week" data-mode="withdraw">确认退赛并推进</button>':''}
-    <form method="dialog"><button type="submit" ${reviewing?'class="primary" autofocus':'class="soft"'}>${doubles.length?'返回选择双打':offers.length?'查看出场阵容':'留在赛事页'}</button></form></div></dialog>`);
+    <form method="dialog"><button type="submit" ${reviewing?'class="primary" autofocus':'class="soft"'}>${games?'返回选择奥运项目':doubles.length?'返回选择双打':offers.length?'查看出场阵容':'留在赛事页'}</button></form></div></dialog>`);
   const dialog=main.querySelector('#week-match-review');
   const athletes=trial.state.development.career.entities.athletes;
   for (const {edition,project,entries} of pending) {
@@ -615,7 +670,12 @@ function askAboutMatches(pending,teams=[],offers=[],doubles=[]) {
   }
   for(const {project,choices} of doubles){
     const line=document.createElement('li');
-    line.textContent=labels[project.category]+' · '+choices.map(row=>row.name+(row.injuryReview?'（需核对伤情）':'')).join('、')+' · 尚未报名';
+    line.textContent=labels[project.category]+' · '+choices.map(row=>row.name+(row.injuryReview?'（需核对伤情）':'')).join('、')+(games?' · 征召待确认':' · 尚未报名');
+    dialog.querySelector('ul').append(line);
+  }
+  if(games){
+    const line=document.createElement('li');
+    line.textContent='谢绝后将按资格榜递补，推进后不能补报。';
     dialog.querySelector('ul').append(line);
   }
   for (const edition of offers) {
@@ -682,7 +742,7 @@ async function advanceWorldWeek({mode}={}) {
   const teams=pendingPlayerTeams(trial);
   const offers=!mode ? (trial.state.teamEditions??[]).filter(edition=>
     edition.absoluteWeek===week && worldTeamEntry(trial,edition)?.canEnter) : [];
-  const doubles=!mode ? openDoubles(trial) : [];
+  const doubles=!mode ? openDoubles(trial,{includeCallUps:true}) : [];
   if (!mode && (pending.length||teams.length||offers.length||doubles.length)) {
     askAboutMatches(pending,teams,offers,doubles);return;
   }
@@ -1116,7 +1176,7 @@ const shortcuts = {
   'rank-page': data => showRankList({open:true,page:Number(data.page)||0,
     query:data.clear?'':rankingFilter.query}),
   rank: data => {
-    rankingFilter={};
+    rankingFilter=rankingFilter.olympic && main.querySelector('details[data-olympic-race][open]') ? {olympic:true} : {};
     rating=data.category; render();
     main.querySelector('[data-action="rank"][aria-pressed="true"]')?.focus({preventScroll:true});
   },
@@ -1214,9 +1274,8 @@ const shortcuts = {
     const soon=stop.edition.absoluteWeek<=trial.state.clock.absoluteWeek+8;
     scheduleFilter=clear?{}:{jump:true,kind:'individual',category,season:String(stop.season),time:stop.current?'current':soon?'future':'year'};
     navigate('events');
-    const target=main.querySelector('[data-project="'+CSS.escape(stop.project.id)+'"]');
-    const fixture=target?.closest('details.fixture');
-    if(!clear && fixture)fixture.open=true;
+    const target=!clear && locateFixture(stop.project.id);
+    const fixture=target && target.closest('details.fixture');
     const selected=main.querySelector('[data-action="discipline"][data-category="'+category+'"]');
     selected?.focus({preventScroll:true});
     if(!clear && target && target.getBoundingClientRect().bottom>nav.getBoundingClientRect().top)
@@ -1230,25 +1289,54 @@ const shortcuts = {
   'back-to-fixture': ()=>{
     if(eventOrigin && eventOrigin.week===trial.state.clock.absoluteWeek) shortcuts['find-fixture'](eventOrigin);
   },
-  'find-fixture': ({id,time='current',season,filter})=>{
-    scheduleFilter=filter??{time,...(season?{season}:{})};
+  'find-fixture': ({id,time='current',season,filter,arrival})=>{
+    if(arrival==='draw')resultModes.set(id,'draw');
+    scheduleFilter={...(filter??{time,...(season?{season}:{})}),spotlight:id};
     navigate('events');
-    const escaped=CSS.escape(id);
-    const item=main.querySelector(`[data-project="${escaped}"], [data-edition="${escaped}"]`);
+    const item=locateFixture(id);
     if(!item)return;
-    const fold=item.closest('details.fixture');
-    if(fold)fold.open=true;
-    const title=item.querySelector('h3,h2')??item;
-    title.tabIndex=-1;
+    const draw=arrival==='draw' && item.querySelector('details.event-results');
+    if(draw) {
+      draw.open=true;
+      draw.querySelector('summary')?.focus({preventScroll:true});
+      draw.scrollIntoView({block:'start'});
+      return;
+    }
+    const title=item.querySelector(':scope > summary,h3,h2')??item;
+    if(title.tagName!=='SUMMARY')title.tabIndex=-1;
     title.focus({preventScroll:true});
-    item.scrollIntoView({block:'start'});
+    // The first project alone is ambiguous: keep the event name in view.
+    const frame=item.matches('.event-project:first-of-type')&&item.closest('.event-now');
+    (frame||(title.tagName==='SUMMARY'?title:item)).scrollIntoView({block:'start'});
+  },
+  'locate-stop': ({id}) => {
+    const row=locateFixture(id);
+    const summary=row?.querySelector(':scope > summary');
+    summary?.focus({preventScroll:true});
+    summary?.scrollIntoView({block:'start'});
+  },
+  'season-step': ({season}) => {
+    scheduleFilter={...scheduleFilter,season,jump:false,spotlight:undefined};
+    render();
+    const bar=main.querySelector('.season-switch');
+    if(bar) {
+      bar.tabIndex=-1;
+      bar.focus({preventScroll:true});
+      bar.scrollIntoView({block:'nearest'});
+    }
+  },
+  'olympic-standings': ({category})=>{
+    if(Object.hasOwn(labels,category))rating=category;
+    rankingFilter={olympic:true};
+    navigate('ranking');
+    main.querySelector('details[data-olympic-race] > summary')?.focus({preventScroll:true});
   },
   'events-time': ({time}) => {
-    scheduleFilter=scheduleFilter.jump?{time}:{...scheduleFilter,time,...(time==='current'?{season:''}:{})};
+    scheduleFilter=scheduleFilter.jump?{time}:{...scheduleFilter,time,spotlight:undefined,
+      ...(['current','future'].includes(time)?{season:''}:{})};
     render();
     main.querySelector('[data-action="events-time"][aria-pressed="true"]')?.focus({preventScroll:true});
   },
-  'advance-opponent': ({id})=>advanceOpponent(id),
   'result-mode': ({id,mode}) => {
     // Preserve this calendar visit, not all projects viewed in previous weeks.
     const open = new Set([...main.querySelectorAll('.fixture[open]')].map(row=>row.dataset.edition));
@@ -1256,7 +1344,7 @@ const shortcuts = {
     const top = main.querySelector(selector)?.getBoundingClientRect().top;
     resultModes.set(id,mode);
     render();
-    for (const row of main.querySelectorAll('.fixture')) if (open.has(row.dataset.edition)) row.open=true;
+    for (const row of main.querySelectorAll('.fixture')) if (open.has(row.dataset.edition)) expandFixture(row);
     const button = main.querySelector(selector);
     if (button && top!=null) window.scrollBy(0,button.getBoundingClientRect().top-top);
     button?.focus({preventScroll:true});
@@ -1425,6 +1513,9 @@ function focusOfficeReceipt(key) {
 }
 
 const workloads = {
+  // Like simulation, this commits transactions. The ordinary operation lock
+  // also clears the stop flag left behind by navigating back to the calendar.
+  'advance-opponent': ({id})=>advanceOpponent(id),
   'practice-finish': async () => {
     while (!updated && trial.state.program.phase==='challenge') await commit({type:'m7-practice',template:'balanced'});
     if(trial.state.program.phase==='foundation')navigate('home');
@@ -1439,7 +1530,9 @@ const workloads = {
     made.founderLook=founderLook;
     made.eventOpening='five-v1';
     const choice=main.querySelector('#initial-league')?.value;
-    made.circuit=livingPin(made.tokens,choice?Number(choice):undefined);
+    const isolate=appearanceOptions.lightweight===true&&appearanceOptions.olympusDevelopment===true&&
+      ['127.0.0.1','localhost','wb0801-shuttle-beta.github.io'].includes(location.hostname);
+    made.circuit=(isolate?olympusPin:livingPin)(made.tokens,choice?Number(choice):undefined);
     const opened=await openTrial(made,{...appearanceOptions,create:true,slot:slotName()});
     trial=opened;
     prepareViews();
@@ -1693,9 +1786,20 @@ menu.addEventListener('click',() => {
 });
 
 main.addEventListener('toggle',({target})=>{
+  if (target.matches('details.fixture') && fixtures.has(target)) {
+    if(target.open)expandFixture(target);
+    else target.querySelector(':scope > .event-body')?.remove();
+    return;
+  }
   if(!trial||!target.matches('details[data-past-season]'))return;
   const {pastSeason,pastCategory}=target.dataset;
   target.querySelector(':scope > div').innerHTML=target.open?seasonDetail(trial.state,pastCategory,Number(pastSeason)):'';
+},true);
+main.addEventListener('toggle',({target})=>{
+  if(trial&&tab==='athlete'&&target.matches('details[data-journal]')){
+    target.querySelector(':scope > div').innerHTML=target.open?
+      seasonWeeks(trial.state.development.development.receipts,selectedAthlete,Number(target.dataset.journal)):'';
+  }
 },true);
 
 document.addEventListener('change',event => {
@@ -1741,11 +1845,13 @@ document.addEventListener('change',event => {
     refreshWarnings();
   }
   if (form?.id === 'schedule-filter') {
-    scheduleFilter = {...scheduleFilter,jump:false,...Object.fromEntries(new FormData(form))};
-    if(name==='season'&&scheduleFilter.time!=='future')scheduleFilter.time='past';
+    scheduleFilter = {...scheduleFilter,jump:false,spotlight:undefined,...Object.fromEntries(new FormData(form))};
     render();
     const details=main.querySelector('#schedule-filter')?.closest('details');
-    if(details)details.open=true;
+    if(details) {
+      details.open=true;
+      details.querySelector('select[name="'+CSS.escape(name)+'"]')?.focus({preventScroll:true});
+    }
   }
   if (form?.id==='r-pending-discard' && name==='candidate') {
     const count=form.querySelectorAll('input:checked').length;
@@ -1902,6 +2008,7 @@ if (!isSecureContext) {
     if (saved) await load(saved); else render();
   } catch (error) {
     main.innerHTML = fileView(null,false);
+    mountOlympusRecovery(main,appearanceOptions,undefined,true);
     status(messageFor(error));
   }
 }

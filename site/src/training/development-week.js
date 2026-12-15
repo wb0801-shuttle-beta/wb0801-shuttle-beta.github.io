@@ -1,9 +1,10 @@
+import {isClosedGrowth} from '../checkpoint/olympus-results.js';
 import { ATTRIBUTE_KEYS, isCareerRating, isRatingVector, ratingToTicks, RATING_SCALE } from '../core/attributes.js';
 import { validateCareer } from '../core/career.js';
 import { createDevelopmentState, developAthlete, DEVELOPMENT_TRIAL } from '../core/development.js';
 import { findConfirmedMatchLoad, findConfirmedRulingLoad, validateMatchLoadHistory } from './settlement.js';
 import { isToken } from '../core/identity.js';
-import { acceptTransaction, proposeTransaction } from '../core/transactions.js';
+import { applyCurrentTransaction, checkCurrentCareer, receiptById } from '../core/transactions.js';
 import { exact, isWeekAdvance } from '../core/transaction-data.js';
 import { isMatchRuling, terminalRuling } from '../core/match-rulings.js';
 import { applyHealthForm, createCondition, FORM_PARAMETERS, normalizeTrainingPlan, recoverCondition, TRAINING_INTENSITIES,
@@ -50,10 +51,12 @@ export function createDevelopmentSnapshot(career, conditions = {}) {
 
 // Admission verifies the original M1 match RNG and requires every M1 week
 // advance to have its corresponding M4.2 state and effects.
-export function validateDevelopmentSnapshot(snapshot, { verifyTaskReplay = true } = {}) {
+export function validateDevelopmentSnapshot(snapshot, { verifyTaskReplay = true, checkCareerReplay = false } = {}) {
   const { career, development, activity, week } = snapshot ?? {};
   const fail = () => { throw new TypeError('invalid development snapshot'); };
-  if (!career?.settlement || !validateCareer(career, { verifyTaskReplay }).ok ||
+  // Recheck all M1 random cursors once at native admission, independently
+  // of archived rally replay. There is no opt-out of an existing strict check.
+  if (!career?.settlement || !checkCurrentCareer(career, { verifyTaskReplay:verifyTaskReplay||checkCareerReplay===true }).ok ||
       development?.modelId !== DEVELOPMENT_WEEK_ID || !same(development.versions, versions) ||
       !Array.isArray(development.athletes) || !Array.isArray(development.receipts) || Boolean(activity) !== Boolean(week)) fail();
   const accepted = career.settlement.receipts.filter(row => isWeekAdvance(row.command));
@@ -66,7 +69,8 @@ export function validateDevelopmentSnapshot(snapshot, { verifyTaskReplay = true 
         !Array.isArray(receipt.effects) || !Array.isArray(receipt.withdrawals)) fail();
     if (verifyTaskReplay || i === accepted.length - 1) {
       const previous = new Map(development.receipts[i - 1]?.effects.map(effect => [effect.athleteId, effect]));
-      if (receipt.effects.some(effect => !validGrowthReport(effect, previous.get(effect.athleteId)) ||
+      if (receipt.effects.some(effect => i < accepted.length - 1 && isClosedGrowth(effect,receipt.absoluteWeek) ? false :
+          !validGrowthReport(effect, previous.get(effect.athleteId)) ||
           !verifyInjuryRandom(effect.athleteId, receipt.absoluteWeek, career.settlement.seedContext, effect.random))) fail();
     }
   }
@@ -109,6 +113,20 @@ export function validateDevelopmentSnapshot(snapshot, { verifyTaskReplay = true 
       acuteAtWeek.set(key, review.episode);
     }
   }
+  // Confirm a closed match's historical injury against that athlete's real
+  // published weekly episode; a summary cannot invent, move or duplicate it.
+  for (const [id,row] of Object.entries(snapshot.settledMatches??{})) {
+    const absoluteWeek=row.summary?.absoluteWeek;
+    if (!verifyTaskReplay&&absoluteWeek!==last?.absoluteWeek) continue;
+    for (const ruling of row.rulings??[]) for(const review of ruling.reviews) {
+      if(!review.episode)continue;
+      const key=absoluteWeek+':'+review.athleteId;
+      if(!Number.isSafeInteger(absoluteWeek)||absoluteWeek>=career.clock.absoluteWeek||
+         row.summary.matchId!==id||review.episode.occurredWeek!==absoluteWeek||
+         acuteAtWeek.has(key))fail();
+      acuteAtWeek.set(key,review.episode);
+    }
+  }
   for (const receipt of development.receipts) {
     if (!verifyTaskReplay && receipt !== last) continue;
     for (const effect of receipt.effects) {
@@ -116,8 +134,10 @@ export function validateDevelopmentSnapshot(snapshot, { verifyTaskReplay = true 
       const published = effect.health?.active?.source.phase === 'in-match' &&
         effect.health.active.occurredWeek === receipt.absoluteWeek ? effect.health.active : null;
       if (!same(acute, published)) fail();
+      if(acute)acuteAtWeek.delete(receipt.absoluteWeek+':'+effect.athleteId);
     }
   }
+  for(const key of acuteAtWeek.keys())if(!activity||!key.startsWith(activity.absoluteWeek+':'))fail();
   return true;
 }
 
@@ -234,9 +254,7 @@ export function startDevelopmentMatch(snapshot, { matchId, transactionId, revisi
   const request = { careerId: career.careerId, transactionId, parentRevision: career.revision, revision,
     command: { type: 'start-match', matchId, rulesetId: event.rulesetId, parametersId: event.parametersId } };
   if (state.rulesetId !== event.rulesetId || state.parametersId !== event.parametersId) return reject('version-mismatch');
-  const proposal = proposeTransaction(career, request);
-  if (proposal.status !== 'candidate') return proposal;
-  const next = acceptTransaction(career, proposal.proposal);
+  const next = applyCurrentTransaction(career,request,snapshot.tournamentExecution);
   if (next.status !== 'accepted') return next;
   return { status: 'started', restrictions, snapshot: { ...snapshot, career: next.state,
     activity: { ...activity, starts: [...activity.starts, { matchId, revision, acknowledged: [...acknowledged] }] },
@@ -353,10 +371,24 @@ export function prepareDevelopmentClose(snapshot, { transactionId, revision }, t
 }
 
 export function submitDevelopmentClose(adapter, proposed, trainingSupport) {
+  return publishClose(adapter,proposed,trainingSupport,false);
+}
+
+// Fresh authoritative action only: neither a pre-computed packet nor the
+// resulting growth is accepted from the caller. No external writes before
+// validation. The proposal path above still reproduces untrusted effects.
+export function closeCurrentDevelopment(before, request, trainingSupport){
+  const current=prepareDevelopmentClose(before,request,trainingSupport);
+  let snapshot=before;
+  const result=publishClose({read:()=>before,write:value=>{snapshot=value}},current,trainingSupport,true);
+  return {...result,snapshot};
+}
+
+function publishClose(adapter, proposed, trainingSupport, local) {
   const before = adapter.read(), { career } = before;
   if (proposed?.careerId !== career.careerId) return reject('wrong-career');
   const known = before.development.receipts.find(row => row.absoluteWeek === proposed.absoluteWeek);
-  const reused = career.settlement.receipts.find(row => row.transactionId === proposed.transactionId);
+  const reused = receiptById(career,proposed.transactionId);
   if (reused && (!known || reused.revision !== known.revision)) return reject('transaction-conflict');
   if (known) {
     const authorization = career.settlement.receipts.find(row => row.revision === known.revision && isWeekAdvance(row.command));
@@ -366,13 +398,11 @@ export function submitDevelopmentClose(adapter, proposed, trainingSupport) {
   }
   if (proposed.parentRevision !== career.revision) return reject('stale-parent');
   let expected;
-  try { expected = prepareDevelopmentClose(before, proposed, trainingSupport); } catch { return reject('invalid-development-week'); }
-  if (!same(expected, proposed)) return reject('development-proof-conflict');
+  try { expected = local ? proposed : prepareDevelopmentClose(before, proposed, trainingSupport); } catch { return reject('invalid-development-week'); }
+  if (!local&&!same(expected, proposed)) return reject('development-proof-conflict');
   const { careerId, transactionId, parentRevision, revision, absoluteWeek, effects, withdrawals } = expected;
-  const candidate = proposeTransaction(career, { careerId, transactionId, parentRevision, revision,
-    command: { type: 'advance-development-week', absoluteWeek, parametersId: DEVELOPMENT_WEEK_ID } });
-  if (candidate.status !== 'candidate') return candidate;
-  const accepted = acceptTransaction(career, candidate.proposal);
+  const accepted = applyCurrentTransaction(career, { careerId, transactionId, parentRevision, revision,
+    command: { type: 'advance-development-week', absoluteWeek, parametersId: DEVELOPMENT_WEEK_ID } },local);
   if (accepted.status !== 'accepted') return accepted;
   const byAthlete = new Map(effects.map(row => [row.athleteId, row.ratings]));
   const nextCareer = { ...accepted.state, entities: { ...accepted.state.entities,

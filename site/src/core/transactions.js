@@ -1,4 +1,5 @@
 import { validateCareer } from './career.js';
+import { makeMatchValidator } from './match-window.js';
 import { createEntityId } from './identity.js';
 import { createRandomCursor, deriveTaskStream, RNG_ALGORITHM } from './random.js';
 import { isClock, proposeCommit, proposeNextWeek } from './time.js';
@@ -33,6 +34,16 @@ export function openMatchRandom(career, matchId) {
   return createRandomCursor(task.algorithmId, task.cursor);
 }
 
+export function receiptById(career,id){
+  const rows=career.settlement.receipts, index=matchValidator.lookup(rows);
+  return index?index.byId.get(id):rows.find(row=>row.transactionId===id);
+}
+
+export function receiptsForMatch(career,id){
+  const rows=career.settlement.receipts, index=matchValidator.lookup(rows);
+  return index?(index.matches.get(id)?.slice()??[]):rows.filter(row=>row.command.matchId===id);
+}
+
 function plan(career, input) {
   if (!validTransactionEnvelope(input)) return reject('invalid-envelope');
   if (career?.careerId !== input.careerId) return reject('wrong-career');
@@ -42,13 +53,19 @@ function plan(career, input) {
   const { value: command, error } = normalizeCommand(career.careerId, input.command);
   if (error) return reject(error);
   const key = commandKey(career.careerId, command);
-  const sameId = settlement.receipts.find(row => row.transactionId === input.transactionId);
+  const index=matchValidator.lookup(settlement.receipts);
+  const source=index ? index.matches.get(command.matchId)??[] : settlement.receipts;
+  const sameId = receiptById(career,input.transactionId);
   if (sameId && !sameCommand(normalizeCommand(career.careerId, sameId.command).value, command)) return reject('transaction-conflict');
-  const known = sameId ?? settlement.receipts.find(({ command: stored }) => commandKey(career.careerId, stored) === key);
+  const known = sameId ?? source.find(({ command: stored }) =>
+    stored.type === command.type && stored.matchId === command.matchId && commandKey(career.careerId, stored) === key);
   if (known) return sameCommand(normalizeCommand(career.careerId, known.command).value, command)
     ? { status: 'already-processed', transactionId: known.transactionId, revision: known.revision }
     : reject('logical-conflict');
-  const revisionError = checkTransactionRevision(career, settlement.receipts, input);
+  // The index can prove absence of a revision, not that the parent or
+  // genesis is valid. Run the normal revision guard in either case.
+  const revisions=index&&!index.revisions.has(input.revision)?[settlement.receipts[0]]:settlement.receipts;
+  const revisionError = checkTransactionRevision(career, revisions, input);
   if (revisionError) return reject(revisionError);
 
   if (isWeekAdvance(command)) {
@@ -70,7 +87,7 @@ function plan(career, input) {
   const taskIndex = settlement.tasks.findIndex(row => row.matchId === match.id);
   const stored = settlement.tasks[taskIndex];
   if (isMatchRuling(command)) {
-    const prior = settlement.receipts.findLast(row => row.command.matchId === match.id && !isMatchControl(row.command));
+    const prior = source.findLast(row => row.command.matchId === match.id && !isMatchControl(row.command));
     if (!rulingFitsMatch(command.ruling, match.status, prior?.command)) return reject('ruling-boundary-conflict');
     if (command.fromDraw !== (stored?.cursor.draws ?? null)) return reject('cursor-conflict');
     if (career.clock.lastEventOrder === Number.MAX_SAFE_INTEGER) return reject('sequence-exhausted');
@@ -90,7 +107,7 @@ function plan(career, input) {
       task.algorithmId !== RNG_ALGORITHM || !validCursor(task.cursor)) return reject('invalid-match-task');
   if (!starting && command.fromDraw !== task.cursor.draws) return reject('cursor-conflict');
   if (!starting) {
-    const prior = settlement.receipts.findLast(row => row.command.matchId === command.matchId && !isMatchControl(row.command));
+    const prior = source.findLast(row => row.command.matchId === command.matchId && !isMatchControl(row.command));
     if (!validMatchContinuation(command, prior?.command)) return reject('match-boundary-conflict');
   }
   if (career.clock.lastEventOrder === Number.MAX_SAFE_INTEGER) return reject('sequence-exhausted');
@@ -117,13 +134,30 @@ export function proposeTransaction(career, request) {
   return result.status === 'candidate' ? { status: result.status, proposal: result.proposal } : result;
 }
 
-function recordReceipt(career, proposal, clock, { entities, nextSerial, tasks, effects, cursor }) {
+const matchValidator=makeMatchValidator();
+// Validated immutable careers have unique entity IDs; the live match and
+// its references are usually the newest. Mutable candidates retain the
+// original forward resolution, including malformed duplicate-ID inputs.
+export function entityFor(career,table,id){
+  const rows=career.entities[table];
+  return matchValidator.admitted(career)?rows.findLast(row=>row.id===id):rows.find(row=>row.id===id);
+}
+export function checkCurrentCareer(career,options){
+  return matchValidator.check(career,options);
+}
+function recordReceipt(career, proposal, clock, { entities, nextSerial, tasks, effects, cursor }, local) {
   const { at, request: { transactionId, parentRevision, revision, command } } = proposal;
   const { settlement } = career;
-  const receipts = [...settlement.receipts, { transactionId, parentRevision, revision, at, command, effects, cursor }];
+  const receipt = { transactionId, parentRevision, revision, at, command, effects, cursor };
   const state = { ...career, parentRevision, revision, clock, entities, nextSerial,
-    settlement: { ...settlement, tasks, receipts } };
+    settlement: { ...settlement, tasks } };
   // Snapshot admission validates historical RNG. Here only the new command consumes draws.
+  if(local){
+    const checked=matchValidator.append(career,state,receipt);
+    return checked.report.ok ? {status:'accepted',state:checked.state} :
+      {status:'rejected',code:'invalid-state',issues:checked.report.issues};
+  }
+  state.settlement.receipts=[...settlement.receipts,receipt];
   const verification = validateCareer(state, { verifyTaskReplay: false });
   if (!verification.ok) return { status: 'rejected', code: 'invalid-state', issues: verification.issues };
   return { status: 'accepted', state };
@@ -131,17 +165,32 @@ function recordReceipt(career, proposal, clock, { entities, nextSerial, tasks, e
 
 // Re-plan against the current snapshot. Inputs and intermediate outputs remain untouched.
 export function acceptTransaction(career, candidate) {
+  return commitTransaction(career,candidate,false);
+}
+
+// Internal in-memory commands never cross a proposal/commit boundary. Plan
+// them once and use their freshly validated values, never a supplied proof.
+export function applyCurrentTransaction(career, request, local=false) {
+  const planned=plan(career,request);
+  return planned.status==='candidate'?commitPlan(career,planned,local):planned;
+}
+
+function commitTransaction(career,candidate,local) {
   if (!exact(candidate, ['request', 'logicalKey', 'at'])) return reject('invalid-candidate');
   const planned = plan(career, candidate.request);
   if (planned.status !== 'candidate') return planned;
-  const { proposal, timing, matchIndex, match, entrants, taskIndex, task } = planned;
-  const { at, request: { command } } = proposal;
+  const { proposal } = planned, { at } = proposal;
   if (candidate.logicalKey !== proposal.logicalKey || !exact(candidate.at, ['absoluteWeek', 'order']) ||
       candidate.at.absoluteWeek !== at.absoluteWeek || candidate.at.order !== at.order) return reject('candidate-mismatch');
+  return commitPlan(career,planned,local);
+}
 
+function commitPlan(career,planned,local){
+  const { proposal, timing, matchIndex, match, entrants, taskIndex, task } = planned;
+  const { at, request: { command } } = proposal;
   const { entities, settlement, careerId } = career;
   if (isWeekAdvance(command)) return recordReceipt(career, proposal, timing.clock,
-    { entities, nextSerial: career.nextSerial, tasks: settlement.tasks, effects: null, cursor: null });
+    { entities, nextSerial: career.nextSerial, tasks: settlement.tasks, effects: null, cursor: null },local);
   if (isMatchRuling(command)) {
     const status = resultingMatchStatus(command.ruling);
     const { ruling: previousRuling, ...original } = match;
@@ -149,12 +198,13 @@ export function acceptTransaction(career, candidate) {
       { ...original, status, at, ruling: command.ruling };
     return recordReceipt(career, proposal, timing.clock, { entities: { ...entities,
       matches: entities.matches.with(matchIndex, nextMatch) }, nextSerial: career.nextSerial,
-    tasks: settlement.tasks, effects: null, cursor: task?.cursor ?? null });
+    tasks: settlement.tasks, effects: null, cursor: task?.cursor ?? null },local);
   }
   const cursor = createRandomCursor(task.algorithmId, task.cursor);
-  for (let i = 0; i < (command.draws ?? 0); i++) cursor.uint32();
+  cursor.consume(command.draws ?? 0);
   const nextTask = { ...task, cursor: cursor.snapshot() };
-  const tasks = taskIndex < 0 ? [...settlement.tasks, nextTask] : settlement.tasks.with(taskIndex, nextTask);
+  const tasks = local ? matchValidator.change(settlement.tasks, taskIndex, nextTask) :
+    taskIndex < 0 ? [...settlement.tasks, nextTask] : settlement.tasks.with(taskIndex, nextTask);
   const nextEntities = { ...entities };
   const nextSerial = { ...career.nextSerial };
   let effects = null;
@@ -175,5 +225,5 @@ export function acceptTransaction(career, candidate) {
   }
   return recordReceipt(career, proposal, timing.clock, {
     entities: nextEntities, nextSerial, tasks, effects, cursor: nextTask.cursor,
-  });
+  },local);
 }

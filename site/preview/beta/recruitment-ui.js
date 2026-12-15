@@ -129,11 +129,20 @@ export function recruitmentView(trial,{sex='',category='',page=0,bulk=false,pool
   if(state.batch)return revealView(state);
   const chosen=state.candidates.find(row=>row.id===selected);
   const guided=program.phase==='recruitment-next',review=program.phase==='candidate-review';
-  const special=state.guarantee.status==='reserved-for-r-m1'&&!review?
-    btn('r-special',guided?'好友十连 · 10 券':'专属 SSR 十连 · 10 券','primary',state.balance<10?'disabled':''):'';
-  const normal=guided||review?'':`<form id="r-draw" class="stack">${chips('pool',pools,pool,'卡池')}
-    <div class="buttons"><button type="submit" name="count" value="1" class="soft" ${state.balance<1?'disabled':''}>单抽 · 1 券</button>
-    <button type="submit" name="count" value="10" class="primary" ${state.balance<10?'disabled':''}>十连 · 10 券</button></div></form>`;
+  const reserved=state.guarantee.status==='reserved-for-r-m1'&&!review;
+  const promote=reserved&&!guided&&program.mode==='direct-club';
+  const enough=state.balance>=10;
+  const sexLabel=state.guarantee.oppositeTo==='male'?'女子':'男子';
+  const special=reserved?`
+    ${promote?`<div id="r-pledge"><strong>必得一名${sexLabel} SSR</strong>
+      <small>${enough?'随机池 · 限一次':'还差 '+(10-state.balance)+' 券'}</small></div>`:''}
+    ${btn('r-special',guided?'好友十连 · 10 券':'专属 SSR 十连 · 10 券','primary',
+      (enough?'':'disabled ')+(promote?'aria-describedby="r-pledge"':''))}`:'';
+  const normal=guided||review?'':`<form id="r-draw" class="stack">
+    ${promote?'<div class="regular-pool"><strong>常规招募</strong><small>不占用专属名额</small></div>':''}
+    ${chips('pool',pools,pool,'卡池')}
+    <div class="buttons"><button type="submit" name="count" value="1" class="${!enough&&state.balance?'primary':'soft'}" ${state.balance<1?'disabled':''}>单抽 · 1 券</button>
+    <button type="submit" name="count" value="10" class="${!reserved&&enough?'primary':'soft'}" ${enough?'':'disabled'}>十连 · 10 券</button></div></form>`;
   const empty=state.candidates.length===0;
   const room=`<section class="card stack recruitment-room">
     <div class="recruit-hero">

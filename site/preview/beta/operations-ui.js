@@ -148,7 +148,7 @@ export function entryReviewPicker(trial,{edition,project,choice}) {
     '<p>'+html(fixtureName(edition))+' · '+html(choice.name)+'</p>'+
     '<p>预计预留 <strong>'+money(choice.cost)+' TST</strong>。带伤参赛可能加重伤势。</p>'+
     '<p>请逐人核对。确认仅限本次报名，开赛前还会重新检查。</p>'+checks+
-    btn('entry-medical-confirm','确认报名','primary','disabled')+
+    btn('entry-medical-confirm',edition.level==='olympics'?'接受征召并报名':'确认报名','primary','disabled')+
     '<form method="dialog" class="buttons"><button class="quiet">暂不报名</button></form>');
 }
 
@@ -158,14 +158,14 @@ export function eventEntryPicker(trial,projectId) {
   const {players,pairs,roster,people}=rosterData(trial);
   const choices=options.map(choice=>({
     id:choice.id,rows:(pairs.get(choice.id)?.athleteIds??[choice.id]).map(id=>players.get(id)).filter(Boolean),
-    note:(choice.injuryReview?'核对伤情':'确认报名')+' · 预计预留 '+money(choice.cost)+' TST',
+    note:(choice.injuryReview?'核对伤情':edition.level==='olympics'?'接受征召并报名':'确认报名')+' · 预计预留 '+money(choice.cost)+' TST',
   }));
   const eligible=new Set(choices.map(choice=>choice.id));
   const excluded=roster.categories.find(row=>row.category===project.category).slots.filter(member=>!eligible.has(member.id)).map(member=>{
     const rows=people(member).map(id=>players.get(id)).filter(Boolean);
     return {id:member.id,rows,reason:rows.some(row=>row.locked)?'本周已锁定参赛':'当前不符合本站资格或已报名'};
   });
-  return pickerPanel(labels[project.category]+' · 参赛阵容','<p>'+html(fixtureName(edition))+'</p>'+choiceList({choices,excluded,action:'entry-choice',
+  return pickerPanel(labels[project.category]+(edition.level==='olympics'?' · 奥运征召':' · 参赛阵容'),'<p>'+html(fixtureName(edition))+'</p>'+choiceList({choices,excluded,action:'entry-choice',
     empty:'本周没有可报名的已安排球员或组合。请核对资格及其他赛事锁定。'}));
 }
 

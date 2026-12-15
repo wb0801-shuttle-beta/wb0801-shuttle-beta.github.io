@@ -9,8 +9,8 @@ import { drawPracticeBackdrop,drawPracticeShuttle } from '../../src/watch/practi
 import { mountDrills } from './training-action.js';
 
 export const pixelEnabled = document.documentElement.dataset.visual === PIXEL_VARIANT;
-const preference = 'sd:beta:view';
-const realm = 'sd:beta:';
+const preference = 'sd:olympus-beta:view';
+const realm = 'sd:olympus-beta:';
 const api = {
   getItem:key => localStorage.getItem(realm+key),
   setItem:(key,value) => localStorage.setItem(realm+key,value),
@@ -22,7 +22,7 @@ const storage = new Proxy(api,{
   getOwnPropertyDescriptor:() => ({ enumerable:true,configurable:true }),
 });
 export const visualStorage = pixelEnabled ? storage : localStorage;
-export const appearanceOptions = pixelEnabled ? { database:"shuttle-dynasty-pg4-isolated-beta",storage } : {};
+export const appearanceOptions = pixelEnabled ? { database:"shuttle-dynasty-pg4-isolated-olympus-beta",storage,lightweight:true,olympusDevelopment:true } : {};
 export const requestedStyle = () => pixelEnabled && localStorage.getItem(preference) !== 'classic';
 export function setViewerStyle(next) { localStorage.setItem(preference,next); }
 let catalogPromise, catalog;
@@ -32,7 +32,7 @@ function load() {
   return catalogPromise ??= loadPixelCatalog().then(value => (catalog=value));
 }
 
-const gearKey = trial => 'sd:beta:kit:'+trial.state.careerId;
+const gearKey = trial => 'sd:olympus-beta:kit:'+trial.state.careerId;
 function gearOf(trial) {
   let stored;
   try { stored=JSON.parse(localStorage.getItem(gearKey(trial))); } catch { /* Reset local cosmetics only. */ }

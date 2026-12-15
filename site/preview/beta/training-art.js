@@ -40,8 +40,10 @@ const art={
   preparation:p(ink,'M6 3H9V4H21V11H15V12H9V19H6Z')+p(white,'M7 4H8V18H7Z')+
     p(gold,'M9 5H15V6H20V10H15V9H9Z')+p(coral,'M10 6H13V8H10Z'),
 };
+const room=key=>key==='recovery'?'recovery':key==='physical'?'gym':
+  key==='tactics'||key==='mental'?'strategy':'court';
 const badges=Object.fromEntries(Object.entries(art).map(([key,image])=>[key,
-  '<svg class="training-icon" width="52" height="44" viewBox="0 0 26 22" aria-hidden="true" focusable="false" shape-rendering="crispEdges">'+day+image+'</svg>']));
+  '<svg class="training-icon" data-room="'+room(key)+'" width="52" height="44" viewBox="0 0 26 22" aria-hidden="true" focusable="false" shape-rendering="crispEdges">'+day+image+'</svg>']));
 export function trainingIcon(plan) {
   return plan && plan.intensity!=='rest' && Object.hasOwn(badges,plan.direction) ? badges[plan.direction] : badges.recovery;
 }

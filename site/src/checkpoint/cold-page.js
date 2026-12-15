@@ -4,7 +4,7 @@
 // match into a previous 64 KiB window. Do not nest or encode the editable head.
 const marker='SDC1:', maxBlock=2*1024*1024;
 const encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
-export const coldWorld=state=>/^revival02:\d+:[a-f0-9]{64}$/.test(state?.world?.circuit);
+export const coldWorld=state=>/^revival02:\d+:[a-f0-9]{64}(?::olympus1)?$/.test(state?.world?.circuit);
 const b64=bytes=>{
   if(typeof bytes.toBase64==='function')return bytes.toBase64();
   let raw='';

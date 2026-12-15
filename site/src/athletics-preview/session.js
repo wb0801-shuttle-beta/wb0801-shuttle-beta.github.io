@@ -1,3 +1,4 @@
+import { openOlympusTrial } from './olympus-trial.js';
 import { openIncrementalStore } from '../checkpoint/incremental-store.js';
 import { BACKUP_MAX_BYTES, encodeCareerBackup, restoreCareerBackup } from '../checkpoint/portable-backup.js';
 import { parseStrictJSON } from '../checkpoint/encoding.js';
@@ -119,7 +120,21 @@ export function messageFor(value) {
 }
 
 export async function openTrial(descriptor, { slot, create = false, backup, storage = localStorage,
-  writerEpoch = WRITER_EDITION, diagnostics = false, database = DATABASE } = {}) {
+  writerEpoch = WRITER_EDITION, diagnostics = false, database = DATABASE, lightweight = false, recovery } = {}) {
+  if (lightweight) {
+    // PG5 admission is deliberately isolated: no active profile, outbox,
+    // writer epoch or stored career in the player's old database is touched.
+    const legacy=backup?.startsWith('{"version":"shuttle-career-replay-v1"') ? async()=>{
+      const temporary={getItem(k){return this[k]??null;},setItem(k,v){this[k]=v;},removeItem(k){delete this[k];}};
+      const name='shuttle-dynasty-pg4-isolated-migrate-'+crypto.randomUUID();
+      try {
+        const trial=await openTrial(descriptor,{backup,storage:temporary,database:name,writerEpoch});
+        return {state:trial.state,pending:trial.pending,blocked:trial.blocked,download:trial.download,
+          close(){trial.close();indexedDB.deleteDatabase(name);}};
+      }catch(error){indexedDB.deleteDatabase(name);throw error;}
+    }:undefined;
+    return openOlympusTrial(descriptor,{create,backup,legacy,storage,database,writerEpoch,slot,recovery});
+  }
   const latest=[M7_PROFILE,RECRUITMENT_PROFILE,OPERATIONS_PROFILE,FULL_GAME_PROFILE].includes(descriptor?.format);
   if (create && !latest) throw new RangeError('历史开局只可读取或恢复');
   const profile = createPlayProfile(descriptor);

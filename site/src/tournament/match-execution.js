@@ -6,8 +6,8 @@ import { competitionParameters } from '../match/doubles.js';
 import { DOUBLES_RULESET_ID, LAWS } from '../match/rules.js';
 import { openDevelopmentWeek, startDevelopmentMatch } from '../training/development-week.js';
 import { awaitingMedicalReview, latestAcuteInjury, medicalRestrictions } from '../training/medical-match.js';
-import { commitLoadTactic, prepareLoadSegment, submitLoadSegment } from '../training/settlement.js';
-import { loadReview, prepareMatchRuling, readCompetitionOutcome, submitMatchRuling } from './adjudication.js';
+import { advanceLoadSegment, commitLoadTactic } from '../training/settlement.js';
+import { loadReview, decideMatchRuling, readCompetitionOutcome } from './adjudication.js';
 
 export const DRAW_EXECUTION_VERSION = 1;
 const matchActions = ['start', 'advance', 'tactic', 'ruling'];
@@ -187,12 +187,18 @@ export function readDrawMatchAvailability(snapshot, task, acknowledged = []) {
 
 export function readDrawMatchMedicalReview(snapshot, task) {
   if (!existingBinding(snapshot, task)) return null;
+  return boundReview(snapshot,task);
+}
+function boundReview(snapshot,task) {
   const load = snapshot.loads[task.matchId];
   return load && awaitingMedicalReview(load, load.checkpoint.state) ? loadReview(snapshot, task.matchId) : null;
 }
 
 export function readDrawMatchOutcome(snapshot, task) {
   const binding = existingBinding(snapshot, task);
+  return boundOutcome(snapshot,task,binding);
+}
+function boundOutcome(snapshot,task,binding) {
   if (!binding) return null;
   const actual = readCompetitionOutcome(snapshot, task.matchId, {
     stage: task.stage?.kind === 'group' || task.source.teamKind ? 'group' : 'knockout',
@@ -235,23 +241,25 @@ export function applyDrawMatch(snapshot, task, action, { capture = false } = {})
     return { ...outcome, snapshot: outcome.snapshot ?? snapshot, matchId, outcome: null };
   }
   let confirmed;
-  const store = { read: () => working, write: value => { confirmed = value; } };
   if (action.kind === 'advance') {
     const match = working.career.entities.matches.find(row => row.id === matchId);
     if (match?.status !== 'live') return reject(snapshot, 'draw-match-not-live');
-    const review = readDrawMatchMedicalReview(working, task);
+    const review = boundReview(working,task);
     if (review) return { status: 'medical-review', snapshot, matchId, review };
-    const candidate = prepareLoadSegment(working, matchId, { ...stamps, stop: action.stop, capture });
-    outcome = submitLoadSegment(store, candidate);
-    if (outcome.status === 'accepted' && capture) clip = { initial: candidate.initial, state: candidate.checkpoint.state, batches: candidate.batches };
+    const { snapshot: updated, clip: captured, ...result } = advanceLoadSegment(working, matchId, { ...stamps, stop: action.stop, capture });
+    confirmed = updated;
+    clip = captured;
+    outcome = result;
   } else {
     try {
       if (!isRecord(action.ruling)) return reject(snapshot, 'invalid-tournament-ruling');
       const { kind, officialId, reason, side } = action.ruling;
-      const candidate = prepareMatchRuling(working, { kind, officialId, reason, side, ...stamps, matchId });
-      outcome = submitMatchRuling(store, candidate);
+      const {snapshot:updated,...result}=decideMatchRuling(working,{kind,officialId,reason,side,...stamps,matchId});
+      confirmed=updated;
+      outcome=result;
     } catch { return reject(snapshot, 'invalid-tournament-ruling'); }
   }
   const next = confirmed ?? snapshot;
-  return { ...outcome, snapshot: next, matchId, outcome: readDrawMatchOutcome(next, task), ...(clip ? { clip } : {}) };
+  return { ...outcome, snapshot: next, matchId, outcome: boundOutcome(next,task,known??existingBinding(next,task)),
+    ...(clip ? { clip } : {}) };
 }

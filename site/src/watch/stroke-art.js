@@ -66,6 +66,16 @@ function prepare({sprite,skin,uniform,view,left}) {
       c.restore();
     }
   }
+  // Two tiny expression patches share the spare area on this athlete's
+  // existing 96x64 motion sheet. Hair, headband, jaw and eyes remain theirs.
+  if(view==='front'){
+    const [victory,defeat]=[
+      ['lllllll','XXXXXXX','XwwwwwX','lXXXXXl'],
+      ['lllllll','llXXXll','lXlllXl','lllllll'],
+    ];
+    stamp(60,34,victory);
+    stamp(68,34,defeat);
+  }
   dressRig(c,sprite.costume,skin);
   atlasBySprite.set(sprite,sheet);
   return sheet;
@@ -141,7 +151,7 @@ export function paintService(ctx,detail,pose) {
     ctx.drawImage(sheet,handTile,0,7,7,handX-3.5,handY-3.5,7,7);
   }
   const pinching=pose.shuttle&&Math.abs(freeX-(pose.shuttle.x-x)/sx)<7&&freeY<(pose.shuttle.y-y)/sy;
-  const freeTile=pose.won?56:pinching?48:32;
+  const freeTile=pose.won&&pose.reaction>.2?56:pinching?48:32;
   const behind=turn>.22&&twist*sign*(detail.view==='rear'?1:-1)>0;
   if(behind)arm(-sign,freeX,freeY,freeTile);
   // The torso layer carries the real front crest. A single shear leans the
@@ -156,12 +166,14 @@ export function paintService(ctx,detail,pose) {
   if(!behind)arm(-sign,freeX,freeY,freeTile);
   arm(sign,gripX,gripY,40);
   ctx.save();
-  ctx.translate(center+lean+twist,cy+drop);
+  ctx.translate(center+lean+twist,cy+drop+(pose.nod||0));
   ctx.rotate((lean*.013+twist*.067)*(pose.style==='smash'?1.35:1));
   if(turn>=.42)ctx.drawImage(sheet,twist<0?0:30,34,26,28,-13,hy-cy,26,28);
   else {
     ctx.scale((left?-1:1)*(1-turn*.12),1);
     ctx.drawImage(sprite.head,-14,hy-cy);
+    if(detail.view==='front'&&pose.reaction>.52)
+      ctx.drawImage(sheet,pose.won?60:68,34,7,4,-3,hy-cy+18,7,4);
   }
   ctx.restore();
   // Keep the native racket palette and the centre of the string bed.

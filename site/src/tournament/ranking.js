@@ -1,3 +1,4 @@
+import {rankSample} from '../checkpoint/olympus-cold.js';
 import { openingBest } from '../world/living-history.js';
 import { openingCredits } from '../world/mature-history.js';
 import { CATEGORIES, createPairId, isPairCategory } from '../core/identity.js';
@@ -381,7 +382,7 @@ export function readRankingCareer(state, category, entrantId, week) {
   const rank = state.rankings;
   const publication = fromWeek(rank, ranking.week);
   const rows = rank.publications.filter(pub => pub.week <= ranking.week).flatMap(pub => {
-    const row = actualAt(pub, category, entrantId);
+    const row = rankSample(pub, category, entrantId);
     return row ? [{ publicationId: pub.id, week: pub.week, position: row.position, points: row.points }] : [];
   });
   const current = ranking.rows.find(row => row.entrantId === entrantId) ?? null;

@@ -108,6 +108,9 @@ const admissionPoints = row => Math.max(0, ...['actual', 'adjusted', 'notional',
 function placementConflicts(state, target, application, athleteIds, context, ignoreEntryId, finalize) {
   const conflicts = [];
   for (const entry of state.entries) {
+    // Historical entrants do not compete for this week's court. Project
+    // identity still takes precedence, even on a mismatched source week.
+    if (entry.absoluteWeek !== target.edition.absoluteWeek && entry.application?.projectId !== application.projectId) continue;
     if (entry.id === ignoreEntryId || !active(entry) || !entry.athleteIds.some(id => athleteIds.includes(id))) continue;
     if (entry.application.projectId === application.projectId) {
       conflicts.push({ code: entry.application.entrant.id === application.entrant.id ? 'duplicate-entry' : 'same-project-other-partner',
@@ -143,7 +146,8 @@ export function inspectEligibility(state, input, context, { ignoreEntryId, final
   const athletes = athleteIds.map(id => career.entities.athletes.find(row => row.id === id));
   const blockers = [], warnings = [], needsConfirmation = [];
   const health = [];
-  const previous = state.entries.find(row => row.id === entryIdFor(career.careerId, application));
+  const proposedId = entryIdFor(career.careerId, application);
+  const previous = state.entries.find(row => row.id === proposedId);
   if (previous?.status === 'withdrawn' && previous.participant) blockers.push('locked-reentry-policy-required');
   if (athleteIds.length !== (isPairCategory(project.category) ? 2 : 1) ||
       athleteIds.some(id => readEntitySerial(career.careerId, 'athlete', id) === null) ||
